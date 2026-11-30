@@ -355,6 +355,8 @@ ABC 상태 줄이 저점일지에 남던 버그). 스캔형 탭 전용 요소를
 
 **두 종목 비교 `/compare`(v5.404, 2026-11-27 사용자 "두 종목 비교로하자. 티커나 종목명 넣으면 볼수있게")** — 표시 전용, 판정 없음. KR만(이름 검색 = `marketValue` 전 종목 목록, `ac.stock.naver.com`은 이 컨테이너에서 막힘). 확정 봉까지 자른 통합 일봉 + 투자자별 20일(기관 세부 없음). **주의: `app._lp_watch_mod()`가 `scripts/measurements`를 sys.path 앞에 넣어서 그 폴더의 `investor_flow.py`가 루트 `investor_flow.py`를 가린다** — `stock_compare.py`는 그래서 `investor_flow`를 먼저 import하고 screens 경로는 뒤에 붙인다. 같은 이름의 모듈을 새로 만들 때 이 가림을 확인할 것.
 
+**주도 섹터 판 `/leaders`(v5.406, 2026-11-30 사용자 "지금 강한종목, 강한 섹터를 따라가는것이야" → "응 붙이고 매일루틴을 알림으로 받으면좋겠어. 웹에도 보여주고.")** — 섹터 = 테마 바구니. `leaders.py`(순수) 점수 = 5일·20일 중앙 수익률 · 50일선 위 비율 · 거래대금 상위 20 안 종목 수의 섹터 간 백분위 평균(같은 무게, AI 어림값). 그날 거래대금 순위 기록이 없으면 그 항목은 None으로 빼고 3항목 평균(0으로 세면 점수가 흐려진다). 대장 = 스캔 번들 `rs_ranks` 순(캐시가 비면 20일 수익률 순 + 화면 경고). 일봉은 번들 데이터가 그날까지 있으면 그것, 아니면 종목별 naver 400일(`_downcast`). 스케줄러 `_maybe_build_leaders` — 마지막 확정 거래일 판이 없으면 만들고, 오늘 판은 `turnover_rank.json`에 오늘이 기록된 뒤. `leaders.json` 60일, GET `/api/leaders`(봇 읽기), 얼마냐봇 v2.98 매일 루틴 알림. 관심 신호 · 측정 전.
+
 **`.../api/stocks/theme`·`.../api/stocks/theme/{no}`** — 네이버 테마 목록·구성 종목. 테마 바구니 씨앗(`theme_baskets_seed.json`)을 만들 때 **한 번** 읽었다(v5.396) — 운영 코드는 부르지 않는다. 테마 바구니 등락률은 `marketValue` 목록을 전 종목 훑어 얻는다(`naver_kr.fetch_market_quotes`, 5분 캐시).
 
 **이 사고 유형의 공통 방어(3건 모두 같은 방식)**: 소스 상태를 매 스캔 TIMING에 남기고(`kr_universe_source`/`kr_mcap_filter_source`/`kr_earnings_source`), 0건·전량 실패면 경고 로그 + 상태줄 배지를 띄운다. **새 외부 소스를 붙일 때 이 세 가지(상태 필드·경고 로그·화면 배지)를 같이 넣을 것** — 조용한 빈 결과는 몇 달 뒤에나 발견된다.

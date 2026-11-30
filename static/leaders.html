@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>주도 섹터</title>
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* v5.406 주도 섹터 판 — 사용자 2026-11-30 "지금 강한종목, 강한 섹터를 따라가는것이야" "매일루틴을 알림으로 … 웹에도 보여주고".
+   색은 두 종목 비교·추적 장부와 같은 토큰. 관심 신호 · 측정 전. */
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-sub:#3f4a45;--n-muted:#5f6b65;--n-accent:#1d6b58;--n-row:#eef1ec;--n-bad:#b8352a;--c-up:#d13b3b;--c-dn:#2d5ccc;--on:#ffffff}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-sub:#bcc6c1;--n-muted:#97a39d;--n-accent:#5ec2a4;--n-row:#1b221f;--n-bad:#ff7a6b;--c-up:#ff6464;--c-dn:#5f8fff;--on:#0d1a15;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.5}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.wrap{max-width:980px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-left)) 80px;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top h1{font-family:'Gowun Batang',serif;font-size:26px;margin:0;color:var(--n-accent)}.sp{flex:1}
+a.back{color:var(--n-muted);text-decoration:none;font-size:13px}
+form{background:var(--n-panel);border:1px solid var(--n-line2);border-radius:14px;padding:12px 14px;display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+form .col{display:flex;flex-direction:column;gap:6px;min-width:0}
+form .lab{font-size:12px;font-weight:700;color:var(--n-accent)}
+form input{font:inherit;width:100%;min-width:0;border:1px solid var(--n-line2);background:var(--n-bg);color:var(--n-text);border-radius:8px;padding:7px 9px}
+form .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+form .row3 input{font-size:13px;padding:6px 7px}
+form .act{grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn{font:inherit;font-weight:600;border:1px solid var(--n-accent);background:var(--n-accent);color:var(--on);border-radius:8px;padding:7px 16px;cursor:pointer}
+.help{color:var(--n-muted);font-size:12px}
+.msg{color:var(--n-bad);font-size:13px}
+.box{background:var(--n-panel);border:1px solid var(--n-line2);border-radius:14px;overflow:hidden}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:7px 10px;border-bottom:1px solid var(--n-line);vertical-align:top;text-align:left}
+thead th{font-size:13px;background:var(--n-row);position:sticky;top:0}
+thead th a{color:var(--n-text);text-decoration:none}
+tr.sec td{background:var(--n-row);font-weight:700;font-size:12px;color:var(--n-accent);letter-spacing:.02em}
+td.k{width:34%;font-size:13px}td.k .h{display:block;font-size:11px;color:var(--n-muted)}
+td.v{width:33%;font-size:13px}
+.up{color:var(--c-up)}.dn{color:var(--c-dn)}.mut{color:var(--n-muted)}
+@media (max-width:560px){form{grid-template-columns:1fr}td.k{width:30%}th,td{padding:6px 7px}}
+
+.verdict{font-weight:700;font-size:15px}.verdict.go{color:var(--c-up)}.verdict.no{color:var(--c-dn)}
+ol.rt{margin:6px 0 0;padding-left:20px}ol.rt li{margin:3px 0}
+td.n{text-align:right;white-space:nowrap}th.n{text-align:right}
+tr.b{cursor:pointer}tr.b:hover td{background:var(--n-row)}tr.lead td.nm{font-weight:700}
+tr.mem td{font-size:12.5px;background:var(--n-bg)}
+.pill{display:inline-block;font-size:11px;border:1px solid var(--n-line2);border-radius:999px;padding:0 7px;margin-left:4px;color:var(--n-muted)}
+.pill.hot{border-color:var(--c-up);color:var(--c-up)}
+.pad{padding:12px 14px}
+select{font:inherit;border:1px solid var(--n-line2);background:var(--n-panel);color:var(--n-text);border-radius:8px;padding:4px 8px}
+</style></head><body>
+<div class="wrap">
+  <div class="top"><h1>주도 섹터</h1><span class="sub help" id="day"></span><span class="sp"></span><select id="pick" onchange="load(this.value)"></select><a class="back" href="/compare">두 종목 비교</a><a class="back" href="/track">추적 장부</a><a class="back" href="/">← 스캐너</a></div>
+  <div class="box pad"><b>매일 루틴</b> <span class="help">(종가 확정 20:10 뒤)</span>
+    <ol class="rt"><li><b>시장</b> — 지수가 50일선 위인가 (아래면 새 매수는 쉬기)</li>
+    <li><b>섹터</b> — 표 위쪽 섹터 중 <b>며칠째</b> 상위 5에 있는 곳</li>
+    <li><b>대장</b> — 그 섹터의 RS 1~2등, 52주 고점 가까운 종목</li>
+    <li><b>자리</b> — 대장이 돌파·눌림목 탭에 떴나. 안 떴으면 관심 목록에 두고 기다리기</li></ol></div>
+  <div id="out"><p class="help">불러오는 중…</p></div>
+  <p class="help">섹터 = 내 테마 바구니. 점수 = 5일·20일 중앙 수익률, 50일선 위 종목 비율, 거래대금 상위 20 안 종목 수를 섹터끼리 순위 매긴 백분위의 평균(같은 무게 — AI 어림값). 상위 5가 "주도", 유지 = 연속으로 상위 5에 든 날 수. 대장 = RS 높은 순. 일봉 종가 기준이라 증권사 화면 등락률과 다를 수 있어. <b>관심 신호 · 측정 전</b> — 위쪽 섹터가 더 오른다는 건 잰 적 없어.</p>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+function fmtPct(x,d=1){if(x==null||!isFinite(x))return '—';const v=x*100;return `<span class="${v>0?'up':v<0?'dn':''}">${v>0?'+':''}${v.toFixed(d)}%</span>`}
+function tv(t){return `https://www.tradingview.com/chart/?symbol=KRX:${esc(String(t).slice(0,6))}`}
+function marketHTML(s){
+  const v=s.verdict||'',cls=v.startsWith('공격')?'go':v.startsWith('쉬기')?'no':'';
+  const rows=(s.market||[]).map(m=>m?`<tr><td>${esc(m.name)}</td><td class="n mono">${(+m.close).toLocaleString('en-US')}</td><td>${m.above50?'50일선 위':'<span class="dn">50일선 아래</span>'}${m.ma50_up?'':' <span class="mut">(50일선 내려가는 중)</span>'}</td><td class="n mono">${fmtPct(m.ret5)}</td><td class="n mono">${fmtPct(m.ret20)}</td></tr>`:'<tr><td colspan="5" class="mut">지수 일봉 없음</td></tr>').join('');
+  return `<div class="box"><div class="pad"><span class="help">① 시장</span> <span class="verdict ${cls}">${esc(v)}</span></div><div class="scroll"><table><thead><tr><th>지수</th><th class="n">종가</th><th>50일선</th><th class="n">5일</th><th class="n">20일</th></tr></thead><tbody>${rows}</tbody></table></div></div>`}
+function leaderText(l){return `<a href="${tv(l.ticker)}" target="_blank" rel="noopener">${esc(l.name)}</a><span class="mut"> RS ${l.rs??'—'} · 고점 ${fmtPct(l.off_high,0)}${l.top20_rank?` · 대금 ${l.top20_rank}위`:''}</span>`}
+function basketRows(s){
+  const lead=new Set(s.lead_ids||[]);
+  return (s.baskets||[]).map((b,i)=>{
+    const head=`<tr class="b${lead.has(b.id)?' lead':''}" onclick="tog('m${i}')"><td class="n mono">${b.rank??'—'}</td><td class="nm">${esc(b.name)}${lead.has(b.id)?`<span class="pill hot">주도 ${b.lead_days}일째</span>`:''}</td><td class="n mono">${b.score??'—'}</td><td class="n mono">${fmtPct(b.ret5)}</td><td class="n mono">${fmtPct(b.ret20)}</td><td class="n mono">${b.above50==null?'—':Math.round(b.above50*100)+'%'}</td><td class="n mono">${b.top20==null?'—':b.top20}</td><td>${(b.leaders||[]).slice(0,2).map(leaderText).join('<br>')||'<span class="mut">—</span>'}</td></tr>`;
+    const mem=(b.rows||[]).filter(r=>r.ok).map(r=>`<tr class="mem m${i}" hidden><td></td><td><a href="${tv(r.ticker)}" target="_blank" rel="noopener">${esc(r.name)}</a></td><td class="n mono">${r.rs??'—'}</td><td class="n mono">${fmtPct(r.ret5)}</td><td class="n mono">${fmtPct(r.ret20)}</td><td class="n">${r.above50?'위':'<span class="mut">아래</span>'}</td><td class="n mono">${r.top20_rank?r.top20_rank+'위'+(r.top20_days>1?` ${r.top20_days}일째`:''):''}</td><td class="mut">고점 ${fmtPct(r.off_high,0)}</td></tr>`).join('');
+    return head+mem}).join('')}
+function boardHTML(s){
+  const warn=[!s.top20_known?'이 날 거래대금 순위 기록이 없어서 "대금 상위" 칸은 비어 있어':'',!s.rs_known?'스캔 캐시가 비어 RS가 없어 — 대장은 20일 수익률 순':'',s.n_ok===0?'종목 일봉을 하나도 못 받았어':''].filter(Boolean).map(w=>`<div class="msg">⚠ ${esc(w)}</div>`).join('');
+  return `${marketHTML(s)}${warn}<div class="box scroll"><table><thead><tr><th class="n">#</th><th>② 섹터</th><th class="n">점수</th><th class="n">5일</th><th class="n">20일</th><th class="n">50일선 위</th><th class="n">대금 상위20</th><th>③ 대장 (RS 순)</th></tr></thead><tbody>${basketRows(s)}</tbody></table></div><p class="help">섹터 줄을 누르면 종목 전체(RS 순)가 펼쳐져. 종목 ${s.n_ok}/${s.n_tickers}개 받음 · 만든 시각 ${esc((s.built_at||'').replace('T',' ').slice(0,16))}</p>`}
+function tog(c){document.querySelectorAll('tr.'+c).forEach(e=>e.hidden=!e.hidden)}
+async function load(day){
+  try{const r=await fetch('/api/leaders'+(day?'?day='+encodeURIComponent(day):''));const j=await r.json();if(!j.ok)throw new Error(j.error||r.status);
+    if(!j.snapshot){$('out').innerHTML='<p class="help">아직 판이 없어 — 거래일 20:10(한국 시간) 뒤, 거래대금 순위가 기록되면 처음 만들어져.</p>';return}
+    const s=j.snapshot;$('day').textContent=s.day+' 종가 기준';
+    $('pick').innerHTML=j.days.slice().reverse().map(d=>`<option${d===s.day?' selected':''}>${esc(d)}</option>`).join('');
+    $('out').innerHTML=boardHTML(s)}
+  catch(err){$('out').innerHTML=`<p class="msg">불러오지 못했어: ${esc(err.message)}</p>`}}
+load('');
+</script>
+</body></html>

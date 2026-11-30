@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.406 [주도 섹터 판 /leaders — 사용자 2026-11-30 "지금 강한종목, 강한 섹터를 따라가는것이야" → "응 붙이고 매일루틴을 알림으로 받으면좋겠어. 웹에도 보여주고."
+  leaders.py(순수): 테마 바구니마다 5일·20일 중앙 수익률 · 50일선 위 비율 · 거래대금 상위 20 안 종목 수 → 섹터 간 백분위 평균 = 점수(AI 어림값).
+  상위 5 = 주도, 연속 일수 · 섹터 대장(RS 순) · 지수 50일선 상태. KR 종가 확정 뒤 거래대금 순위 기록 다음에 하루 1회 leaders.json(60일).
+  GET /api/leaders(봇 읽기) · /leaders 화면(홈 섹터 머리줄·추적 장부·두 종목 비교에 링크). 얼마냐봇 v2.98이 매일 루틴 알림. 관심 신호 · 측정 전.]
 v5.405 [/compare 한 종목만 넣어도 조회 — 사용자 2026-11-27 "한종목만 적어도 검색되게 해줘". B 칸은 비워도 되고, 둘 다 비면 안내.]
 v5.404 [두 종목 비교 점검표 /compare — 사용자 2026-11-27 "지금 이 전체 항목들을 체크할수있는 페이지 붙여줘. 두 종목 비교로하자. 티커나 종목명 넣으면 볼수있게."]
   바이넥스·아남전자 비교에서 쓴 항목 그대로: 고점·저점 대비 위치, 이평 거리·기울기(20·60·120·240·600), 바닥 폭(60·120·8일),
@@ -9135,6 +9139,8 @@ _BOT_READ_EXACT_PATHS = {
     "/api/theme-baskets",
     # v5.403: 거래대금 상위 순위 읽기(GET·읽기 전용 — turnover_rank_api 본문에 쓰기 없음).
     "/api/turnover-rank",
+    # v5.406: 주도 섹터 판 읽기(GET·읽기 전용 — leaders_api 본문에 쓰기 없음).
+    "/api/leaders",
     # v5.141: Claude API 일일 상한 경고/차단 텔레그램 발송도 마찬가지로
     # stock-alert 쪽에 이 경로를 폴링하는 코드가 추가돼야 실제 발송이 된다 —
     # 여기서는 데이터(pending_alert)만 열어둠.
@@ -9324,7 +9330,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.405"
+VERSION = "v5.406"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -13660,6 +13666,7 @@ async def _scheduler_loop():
             _maybe_refresh_macro_calendar()   # v5.108: 캘린더 탭 매크로 일정, 주 1회
             await _maybe_run_weekly_money_flow()   # v5.147: 돈의흐름 주 1회 전환
             await _maybe_record_turnover_rank()   # v5.403: 거래대금 상위 순위 하루 1회(KR 종가 확정 뒤)
+            await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
             _journal_daily_backup()   # v5.300: 날짜별 일지 사본(그날 없을 때만)
             _daily_backup(LP_TRADES_PATH, "lowpoint_trades", lock=_LP_TRADES_LOCK)   # v5.302
             _daily_backup(LP_EVALS_PATH, "lowpoint_evals", lock=_LP_EVALS_LOCK)      # v5.317
@@ -22728,6 +22735,143 @@ async def turnover_rank_api(day: str = "", hist: int = 10):
     grid = [{"day": d, "top": [{"rank": r["rank"], "code": r["code"], "name": r["name"]} for r in days[d][:tr.SHOW_TOP]]} for d in order]
     return JSONResponse(_clean_nan({"ok": True, "analysis": a, "grid": grid,
                                     "rule": {"show": tr.SHOW_TOP, "keep": tr.KEEP_TOP, "record_after_hm": KR_CLOSE_CONFIRMED_HM}}))
+
+
+# ── v5.406 주도 섹터 판 — leaders.py ────────────────────────────────────────────────
+# 사용자 2026-11-30 "지금 강한종목, 강한 섹터를 따라가는것이야" → "응 붙이고 매일루틴을 알림으로 받으면좋겠어. 웹에도 보여주고."
+# 테마 바구니(18개)를 섹터로 쓴다. KR 종가 확정 뒤 하루 1회 만들어 leaders.json에 저장(최근 60일), GET /api/leaders(봇 읽기)·/leaders.
+# 관심 신호 · 측정 전 — 점수 위쪽 섹터가 이후 더 오른다는 건 잰 적 없다.
+LEADERS_PATH = _resolve_persistent_path("leaders.json")
+_LEADERS_LOCK = _threading.RLock()
+_leaders_running = False
+
+
+def _leaders_load() -> dict:
+    if not os.path.exists(LEADERS_PATH):
+        return {}
+    with open(LEADERS_PATH, encoding="utf-8") as f:
+        return (_json.load(f) or {}).get("days") or {}
+
+
+def _leaders_write(days: dict) -> None:
+    tmp = LEADERS_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        _json.dump({"days": days}, f, ensure_ascii=False)
+    os.replace(tmp, LEADERS_PATH)
+
+
+def _last_kr_trading_day(through: str) -> str:
+    d = datetime.fromisoformat(through).date()
+    for _ in range(15):
+        if is_trading_day("kr", str(d)):
+            return str(d)
+        d -= timedelta(days=1)
+    return through
+
+
+def _leaders_member_df(t: str, bdata: dict, day: str):
+    """스캔 번들의 일봉이 day까지 있으면 그것, 아니면 naver에서 400일 받아 정제. day까지 자른다."""
+    import pandas as pd
+    df = bdata.get(t)
+    if df is None or df.empty or str(df.index[-1])[:10] < day:
+        df = naver_kr.fetch_history(t, days=400)
+        df = _downcast(df) if df is not None and not df.empty else None
+    if df is None or df.empty:
+        return None
+    return df[pd.to_datetime(df.index).normalize() <= pd.Timestamp(day)]
+
+
+def _leaders_build_blocking(day: str) -> str:
+    import pandas as pd
+    import leaders as ld
+    from concurrent.futures import ThreadPoolExecutor
+    with _THEME_BASKETS_LOCK:
+        baskets = [b for b in _theme_baskets_load() if b.get("status") != "종료"]
+    bundle = _peek_market_bundle("kr") or {}
+    bdata, rs = bundle.get("data") or {}, bundle.get("rs_ranks") or {}
+    tks = sorted({m["ticker"] for b in baskets for m in b["members"] if naver_kr.is_kr(m["ticker"])})
+    with ThreadPoolExecutor(8) as ex:
+        dfs = dict(zip(tks, ex.map(lambda t: _leaders_member_df(t, bdata, day), tks)))
+    stats = {t: ld.member_stats(df) for t, df in dfs.items()}
+    stale = [t for t, s in stats.items() if s and s["date"] != day]
+    for t in stale:                       # day까지 봉이 없으면(정지 등) 그 종목은 빼고 센다 — 날짜가 다른 값을 섞지 않는다
+        stats[t] = None
+    with _TURNOVER_RANK_LOCK:
+        tdays = _turnover_rank_load()
+    top20 = ld.top20_streaks(tdays, day)
+    ranked = ld.rank_baskets([ld.basket_stats(b, stats, rs, top20) for b in baskets])
+    mk = []
+    for code, name in (("KOSPI", "코스피"), ("KOSDAQ", "코스닥")):
+        h = naver_kr.fetch_index_history(code, days=160)
+        if h is not None and not h.empty:
+            h = h[pd.to_datetime(h.index).normalize() <= pd.Timestamp(day)]
+        mk.append(ld.market_block(name, h))
+    lead_ids = [b["id"] for b in ranked if b["rank"] and b["rank"] <= ld.LEAD_TOP]
+    with _LEADERS_LOCK:
+        days = _leaders_load()
+        streak = ld.lead_streaks(days, day, lead_ids)
+        for b in ranked:
+            b["lead_days"] = streak.get(b["id"], 0)
+        n_ok = sum(1 for s in stats.values() if s)
+        snap = {"day": day, "built_at": datetime.now(KST).isoformat(timespec="seconds"), "market": mk, "verdict": ld.market_verdict(mk),
+                "baskets": ranked, "lead_ids": lead_ids, "top20_known": bool(top20), "rs_known": bool(rs),
+                "n_tickers": len(tks), "n_ok": n_ok, "n_stale": len(stale)}
+        days[day] = snap
+        _leaders_write(ld.trim(days))
+    if n_ok == 0:
+        return f"{day} — 종목 {len(tks)}개 중 일봉 받은 것 0개(저장은 함, 화면에 경고)"
+    return (f"{day} 기록 — 섹터 {len(ranked)} · 1위 {ranked[0]['name']} · 종목 {n_ok}/{len(tks)} · 날짜 다른 종목 {len(stale)} · "
+            f"거래대금 상위 {'있음' if top20 else '없음'} · RS {'있음' if rs else '없음(스캔 캐시 비어 있음)'}")
+
+
+async def _maybe_build_leaders():
+    """스케줄러(4분마다) — 마지막 확정 거래일 판이 없으면 만든다. 오늘 판은 거래대금 순위가 기록된 뒤(그래야 상위 20을 센다).
+    유료 API 아님(naver)."""
+    global _leaders_running
+    if _leaders_running:
+        return
+    now = datetime.now(KST)
+    thru = _lp_watch_mod().confirmed_through("KR", now.isoformat())
+    if not thru:
+        return
+    day = _last_kr_trading_day(thru)
+    try:
+        if day in _leaders_load():
+            return
+        if day == now.strftime("%Y-%m-%d") and day not in _turnover_rank_load():
+            return
+    except (OSError, ValueError) as e:
+        print(f"[leaders] 파일 읽기 실패: {e}", flush=True)
+        return
+    _leaders_running = True
+    try:
+        msg = await asyncio.get_event_loop().run_in_executor(_executor, _leaders_build_blocking, day)
+        print(f"[leaders] {msg}", flush=True)
+    except Exception as e:
+        print(f"[leaders] 만들기 실패: {type(e).__name__}: {e}", flush=True)
+    finally:
+        _leaders_running = False
+
+
+@app.get("/api/leaders")
+async def leaders_api(day: str = ""):
+    """주도 섹터 판(봇 읽기 개방 — GET·읽기 전용, 쓰기 0건). day 없으면 마지막 판. 관심 신호 · 측정 전."""
+    import leaders as ld
+    try:
+        with _LEADERS_LOCK:
+            days = _leaders_load()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"판 읽기 실패: {e}"}, status_code=500)
+    if not days:
+        return JSONResponse({"ok": True, "snapshot": None, "days": []})
+    d = day if day in days else sorted(days)[-1]
+    return JSONResponse(_clean_nan({"ok": True, "snapshot": days[d], "days": sorted(days),
+                                    "rule": {"lead_top": ld.LEAD_TOP, "min_px": ld.MIN_PX, "metrics": list(ld.METRICS)}}))
+
+
+@app.get("/leaders")
+async def leaders_page():
+    return FileResponse("static/leaders.html", headers=_NO_CACHE_HEADERS)
 
 
 THEME_BASKETS_PATH = _resolve_persistent_path("theme_baskets.json")
