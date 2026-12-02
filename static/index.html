@@ -1509,7 +1509,7 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
   <div class="hdr-row">
     <div class="hdr-brand">
       <span class="hdr-title">눌림목 스캐너</span>
-      <span class="ver mono" id="verBadge">v5.406</span>
+      <span class="ver mono" id="verBadge">v5.407</span>
       <a class="hdr-guide" href="/guide" target="_blank" title="활용 가이드 — 챕터별 탭 사용법·매매 규칙·루틴">가이드</a>
     </div>
     <div class="hdr-navs">
@@ -1592,7 +1592,8 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
   <!-- v5.304(사용자 지시) 테마 토글. 헤더 윗줄은 1440px에서도 탭 줄이 이미 41px 모자라(탭 609px / 자리 568px)
        버튼을 더 넣으면 '저점' 탭이 가려진다 — 그래서 헤더 띠 오른쪽 끝에 둔다. -->
   <!-- v5.389 추적 장부(/track, 새 탭). 헤더 윗줄은 자리가 없어(위 v5.304 메모 — 브랜드 옆·탭 줄 둘 다 시험해 보니 저점일지·코인일지가 가려졌다) 띠에 강조색 채운 버튼으로. -->
-  <a class="hdr-track" href="/track" target="_blank" rel="noopener" title="추적 장부 — 내가 그은 선을 등록하면 봇이 접근·돌파·이탈을 알려 줌">추적장부 ↗</a>
+  <!-- v5.407 전체 메뉴(대문) 하나로 — 추적장부·주도 섹터·비교·회사 정보·저점·일지·공부·봇 알림을 /hub에 모았다(사용자 "스캐너 하나로 합치기"). -->
+  <a class="hdr-track" href="/hub" title="만든 것 전부 — 찾기·저점·기록·공부·알림">☰ 전체 메뉴</a>
   <button type="button" class="hdr-theme" id="themeToggle" onclick="toggleTheme()" title="라이트/다크 테마 전환"><span data-theme-btn="light">라이트</span>/<span data-theme-btn="dark">다크</span></button>
 </div>
 <!-- v5.297(사용자 지시): 탭 전용 필터(주도주만·손절좁은순·손절폭▾·적격만·매집순·슈퍼대장만·숨김)
@@ -6350,10 +6351,8 @@ function renderHomeSectors() {
   else body = homeSectorGridHtml((d.panels || {})[homeSectorPanel], homeSectorPanel === 'US', HOME_SECTOR_MAX);
   const meta = d && d.asof ? `${String(d.asof).slice(5)} KST 수집 · 마지막 봉 등락` : '';
   // v5.397(사용자 "추적장부가 어딘지모르겠네"): 내가 묶은 테마·내 선은 /track에 있다 — 이 구역(업종 자동 분류)과 헷갈려서 여기서 바로 가게 한다.
-  const trackLink = `<a class="hdr-track" href="/track" target="_blank" rel="noopener" title="내가 묶은 테마 18개(엔터·반도체·로봇 …)와 내가 그은 선">내 테마 · 추적장부 ↗</a>`;
-  const leadLink = `<a class="hdr-track" href="/leaders" target="_blank" rel="noopener" title="테마 바구니별 점수 — 시장·섹터·대장 매일 루틴">주도 섹터 ↗</a>`;   // v5.406
-  const cmpLink = `<a class="hdr-track" href="/compare" target="_blank" rel="noopener" title="두 종목을 위치·매물대·RSI·거래대금·수급으로 나란히">두 종목 비교 ↗</a>`;   // v5.404
-  box.innerHTML = `<section class="bf-sec" aria-label="섹터별 특징 종목">${_briefHead(5, '섹터별 특징 종목', meta, tabs + trackLink + cmpLink + leadLink)}${body}</section>`;
+  const menuLink = `<a class="hdr-track" href="/hub" title="주도 섹터·회사 정보·두 종목 비교·추적 장부 — 전체 메뉴에 모음">☰ 전체 메뉴</a>`;   // v5.407: 링크 셋을 하나로
+  box.innerHTML = `<section class="bf-sec" aria-label="섹터별 특징 종목">${_briefHead(5, '섹터별 특징 종목', meta, tabs + menuLink)}${body}</section>`;
 }
 async function loadHomeSectors(force) {
   if (!force && _homeSectors && !_homeSectors.pending && Date.now() - _homeSectorsTs < 300000) return renderHomeSectors();

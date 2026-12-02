@@ -80,7 +80,7 @@ def test_routes_and_links():
     assert src.count('@app.get("/api/compare")') == 1 and src.count('@app.get("/compare")') == 1
     assert open(os.path.join(ROOT, "static", "track.html"), encoding="utf-8").read().count('href="/compare"') == 1
     idx = open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8").read()
-    assert idx.count('href="/compare"') == 1 and "tabs + trackLink + cmpLink" in idx
+    assert "tabs + menuLink" in idx and open(os.path.join(ROOT, "static", "hub.html"), encoding="utf-8").read().count('href="/compare"') == 1   # v5.407: 전체 메뉴로 옮김
 
 
 def _fn(src, name):

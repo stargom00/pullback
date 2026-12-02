@@ -113,7 +113,7 @@ def test_routes_links_and_scheduler_call():
     paths = {getattr(r, "path", None) for r in app.app.routes}
     assert {"/api/leaders", "/leaders"} <= paths
     idx = open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8").read()
-    assert 'href="/leaders"' in idx and "tabs + trackLink + cmpLink + leadLink" in idx
+    assert "tabs + menuLink" in idx and open(os.path.join(ROOT, "static", "hub.html"), encoding="utf-8").read().count('href="/leaders"') == 1   # v5.407
     for f in ("track.html", "compare.html"):
         assert open(os.path.join(ROOT, "static", f), encoding="utf-8").read().count('href="/leaders"') == 1
 

@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.407 [회사 정보 /company + 전체 메뉴 /hub — 사용자 2026-12-02 "종목 넣으면 그 회사에 대한 정보를 볼수있는 페이지 만들어서 붙여줘" · "지금까지 만든것들을 한눈에 볼수있게 사이트 정리가 필요할거같아 … 스캐너랑 홈매매페이지" → "스캐너 하나로 합치기".
+  company_info.py: naver 모바일 JSON(integration·finance annual/quarter·업종·뉴스·공시) → 최근 분기 단독 YoY/QoQ · 최근 4분기 합 vs 직전 연간 · 연간 3년 · PER/PBR/ROE · 위험 체크(표시 전용, 문턱 AI 어림값) · 업종 등락 · 내 테마 · 차트 위치·수급(두 종목 비교 블록 재사용). 사업 설명 문장은 소스가 없어 못 넣음.
+  /hub: 찾기·저점·기록·공부(Claude 페이지)·봇 알림 시간표·명령 — 헤더 띠 추적장부 버튼과 섹터 머리줄 링크 셋을 "☰ 전체 메뉴" 하나로.]
 v5.406 [주도 섹터 판 /leaders — 사용자 2026-11-30 "지금 강한종목, 강한 섹터를 따라가는것이야" → "응 붙이고 매일루틴을 알림으로 받으면좋겠어. 웹에도 보여주고."
   leaders.py(순수): 테마 바구니마다 5일·20일 중앙 수익률 · 50일선 위 비율 · 거래대금 상위 20 안 종목 수 → 섹터 간 백분위 평균 = 점수(AI 어림값).
   상위 5 = 주도, 연속 일수 · 섹터 대장(RS 순) · 지수 50일선 상태. KR 종가 확정 뒤 거래대금 순위 기록 다음에 하루 1회 leaders.json(60일).
@@ -9330,7 +9333,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.406"
+VERSION = "v5.407"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -22658,6 +22661,85 @@ async def compare_api(a: str = "", b: str = "", pa: str = "", sa: str = "", ta: 
 @app.get("/compare")
 async def compare_page():
     return FileResponse("static/compare.html", headers=_NO_CACHE_HEADERS)
+
+
+# ── v5.407 회사 정보 페이지 — company_info.py ─────────────────────────────────────────
+# 사용자 2026-12-02 "종목 넣으면 그 회사에 대한 정보를 볼수있는 페이지 만들어서 붙여줘. 이런 내용으로." (채널 종목 소개 글 캡처 3장)
+# naver 모바일 JSON 6종(integration·finance annual/quarter·업종·뉴스·공시) + 두 종목 비교의 가격·수급 블록 재사용. 읽기 전용, 10분 캐시.
+_COMPANY_CACHE: dict = {}
+_COMPANY_TTL = 600
+
+
+def _naver_json(path: str, params: dict | None = None):
+    """naver 모바일 JSON — 실패하면 (None, 이유). 조용히 빈 값으로 넘기지 않고 이유를 화면에 보인다."""
+    import requests
+    try:
+        r = requests.get(f"https://m.stock.naver.com{path}", params=params, headers=naver_kr._HEADERS, timeout=10)
+        if r.status_code != 200:
+            return None, f"{path} HTTP {r.status_code}"
+        return r.json(), None
+    except Exception as e:
+        return None, f"{path} {type(e).__name__}"
+
+
+def _company_blocking(ticker: str, name: str, through: str) -> dict:
+    import company_info as ci
+    from concurrent.futures import ThreadPoolExecutor
+    hit = _COMPANY_CACHE.get((ticker, through))
+    if hit and time.time() - hit[0] < _COMPANY_TTL:
+        return hit[1]
+    code = ticker.split(".")[0]
+    jobs = {"integ": (f"/api/stock/{code}/integration", None), "ann": (f"/api/stock/{code}/finance/annual", None),
+            "qtr": (f"/api/stock/{code}/finance/quarter", None), "news": (f"/api/news/stock/{code}", {"pageSize": 10}),
+            "disc": (f"/api/stock/{code}/disclosure", {"pageSize": 6})}
+    with ThreadPoolExecutor(6) as ex:
+        futs = {k: ex.submit(_naver_json, p, q) for k, (p, q) in jobs.items()}
+        price_f = ex.submit(_compare_block_blocking, ticker, through)
+        res = {k: f.result() for k, f in futs.items()}
+        price = price_f.result()
+    errors = [e for _, e in res.values() if e]
+    integ = res["integ"][0] or {}
+    infos = ci.total_infos(integ)
+    earn = ci.earnings_block(ci.parse_finance(res["ann"][0]), ci.parse_finance(res["qtr"][0]))
+    ind = None
+    if integ.get("industryCode"):
+        js, err = _naver_json(f"/api/stocks/industry/{integ['industryCode']}", {"page": 1, "pageSize": 100})
+        ind = ci.industry_block(js, code) if js else None
+        if err:
+            errors.append(err)
+    with _THEME_BASKETS_LOCK:
+        themes = [b["name"] for b in _theme_baskets_load() if any(m["ticker"] == ticker for m in b.get("members") or [])]
+    out = {"ticker": ticker, "name": name, "code": code, "infos": infos, "earnings": earn,
+           "risks": ci.risk_flags(earn, infos), "industry": ind, "themes": themes,
+           "news": ci.news_rows(res["news"][0]), "disclosures": ci.disclosure_rows(res["disc"][0], code),
+           "price": None if price.get("error") else price, "price_error": price.get("error"), "errors": errors,
+           "through": through}
+    if not errors:
+        _COMPANY_CACHE[(ticker, through)] = (time.time(), out)
+    return out
+
+
+@app.get("/api/company")
+async def company_api(q: str = ""):
+    """회사 정보(GET·읽기 전용 — 저장 없음). q = 종목명 또는 6자리 코드. KR만."""
+    loop = asyncio.get_event_loop()
+    r = await loop.run_in_executor(_executor, _compare_resolve, q)
+    if r.get("error"):
+        return JSONResponse({"ok": False, "error": r["error"]})
+    through = _lp_watch_mod().confirmed_through("KR", datetime.now(KST).isoformat())
+    out = await loop.run_in_executor(_executor, _company_blocking, r["ticker"], r["name"], through)
+    return JSONResponse(_clean_nan({"ok": True, "candidates": r.get("candidates") or [], **out}))
+
+
+@app.get("/company")
+async def company_page():
+    return FileResponse("static/company.html", headers=_NO_CACHE_HEADERS)
+
+
+@app.get("/hub")
+async def hub_page():
+    """v5.407 전체 메뉴(대문) — 스캐너·저점·기록·공부(Claude 페이지)·봇 알림을 한 화면에(정적)."""
+    return FileResponse("static/hub.html", headers=_NO_CACHE_HEADERS)
 
 
 TURNOVER_RANK_PATH = _resolve_persistent_path("turnover_rank.json")
