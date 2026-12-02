@@ -132,7 +132,12 @@ def test_list_view_fields_and_price_failure_visible(store):
 
 def test_bot_read_open_and_writes_need_session():
     assert "/api/track-lines" in app._BOT_READ_EXACT_PATHS
-    assert not any(p.startswith("/api/track-lines/") for p in app._BOT_READ_EXACT_PATHS)
+    # v5.408: 하위 경로는 읽기 전용 돌파 거래량 점검 하나만 — 그것도 GET만(PUT/DELETE /api/track-lines/{id}는 세션 필요)
+    assert {p for p in app._BOT_READ_EXACT_PATHS if p.startswith("/api/track-lines/")} == {"/api/track-lines/breakout-vol"}
+    assert app._is_bot_read_path("GET", "/api/track-lines/breakout-vol")
+    assert not app._is_bot_read_path("PUT", "/api/track-lines/breakout-vol")
+    assert not app._is_bot_read_path("DELETE", "/api/track-lines/breakout-vol")
+    assert not app._is_bot_read_path("GET", "/api/track-lines/tl_hybe_top")
 
 
 def test_page_and_header_link():

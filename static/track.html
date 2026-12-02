@@ -53,6 +53,7 @@ a.back{color:var(--n-muted);text-decoration:none;font-size:13px}a.back:hover{col
 .ln .to{font-size:12px;color:var(--n-muted);min-width:64px;text-align:right}
 .ln.near{background:var(--near-bg)}.ln.near .to{color:var(--near-fg);font-weight:600}.ln.near .lb{color:var(--near-fg);font-weight:600}
 .ln.end{opacity:.5}
+.det .vol{font-size:12px;color:var(--n-muted);margin:4px 0}
 .now{display:grid;grid-template-columns:76px 1fr auto;gap:10px;align-items:center;padding:6px 14px;background:var(--now-bg);color:var(--now-fg)}
 .now .lb{font-size:11px;font-weight:700;letter-spacing:.02em}.now .px{font-weight:600;font-size:15px}.now .to{font-size:11px;opacity:.75;text-align:right}
 .det{grid-column:1/-1;border-top:1px dashed var(--n-line2);margin-top:6px;padding-top:8px;display:flex;flex-direction:column;gap:6px;cursor:default}
@@ -116,7 +117,7 @@ textarea{font:inherit;font-size:14px;color:var(--n-text);background:var(--n-pane
 </div>
 <script>
 // v5.390 추적 장부 — 값·거리 계산은 전부 서버(track_lines.py view)가 한다. 여기는 묶어서 보여 주기와 양식만.
-const S={lines:[],labels:['빗각','채널 상단','채널 하단','수평선','기타'],near:3,form:null,theme:'',msg:'',err:'',open:null,showEnd:false,delAsk:null,chart:null,charts:{}};
+const S={vol:{},lines:[],labels:['빗각','채널 상단','채널 하단','수평선','기타'],near:3,form:null,theme:'',msg:'',err:'',open:null,showEnd:false,delAsk:null,chart:null,charts:{}};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const isKR=t=>/^[0-9][0-9A-Z]{5}(\.K[SQ])?$/.test(t);
@@ -252,10 +253,19 @@ function formHTML(){const f=S.form;if(!f)return '';const flat=f.label==='수평�
      <span class="help">트레이딩뷰에서 선 더블클릭 → <b>Coordinates</b> 탭의 점 #1·#2 날짜와 가격을 옮겨 적기 · 가격축 간격이 위로 갈수록 넓으면 로그</span></div>`}
    ${S.msg?`<div class="msg">${esc(S.msg)}</div>`:''}
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" onclick="save(false)">저장</button>${f._new?'<button class="btn" onclick="save(true)">저장하고 이 종목 선 하나 더</button>':''}<button class="btn ghost" onclick="S.form=null;S.msg=\'\';render()">취소</button></div></div>`}
+function volNum(v){if(v==null)return '—';const a=Math.abs(v);return a>=1e8?(v/1e8).toFixed(1)+'억':a>=1e4?Math.round(v/1e4).toLocaleString('en-US')+'만':Math.round(v).toLocaleString('en-US')}
+// v5.408 돌파 거래량 점검(책 규칙: 뚫는 봉 거래량 ≥ 기준봉의 절반) — 서버 결과 한 건 → 한 줄. 판정은 서버, 여기는 글만.
+function volText(r){if(!r)return '';const head='돌파 거래량(책 규칙 4): ';if(r.reason)return head+r.reason;
+  const pos=r.close_vs_line_pct==null?'':` · 종가가 선 ${r.close_vs_line_pct>=0?'위':'아래'} ${Math.abs(r.close_vs_line_pct).toFixed(1)}%`;
+  return head+`${r.bar_date} ${volNum(r.bar_vol)} ÷ 기준봉 ${r.ref_date} ${volNum(r.ref_vol)} = ${r.ratio.toFixed(2)}배 ${r.ok?'✓ 절반 이상':'✗ 절반 미만'}${pos} · 마지막 봉 기준(장중이면 잠정) · 돌파 성패는 다음 며칠 거래량으로`}
+function volLoadText(id){const r=S.vol[id];return r==='loading'?'돌파 거래량 계산 중…':r&&r.err?'돌파 거래량: '+r.err:volText(r)}
+async function loadVol(id){S.vol[id]='loading';render();try{const r=await fetch('/api/track-lines/breakout-vol?ids='+encodeURIComponent(id));const j=await r.json();if(!j.ok)throw new Error(j.error||r.status);
+  S.vol[id]=j.lines[id]||{err:'선을 못 찾았어'}}catch(e){S.vol[id]={err:'못 불러왔어 — '+e.message}}render()}
+function openLine(id){S.delAsk=null;if(S.open===id){S.open=null;render();return}S.open=id;if(!S.vol[id]||S.vol[id].err)loadVol(id);else render()}
 function lineHTML(x){const v=x.view||{},end=x.status==='종료',near=!end&&v.zone==='near',op=S.open===x.id;
-  return `<div class="ln${near?' near':''}${end?' end':''}" onclick="S.open=S.open==='${esc(x.id)}'?null:'${esc(x.id)}';S.delAsk=null;render()" title="${esc(x.note||'')}">
+  return `<div class="ln${near?' near':''}${end?' end':''}" onclick="openLine('${esc(x.id)}')" title="${esc(x.note||'')}">
    <span class="lb">${esc(x.label||'선')}${near?' · 근처':''}${end?' · 종료':''}</span><span class="px mono">${fmt(v.value,x.ticker)}</span><span class="to mono">${end?'':toTxt(v.to_line_pct)}</span>
-   ${op?`<div class="det" onclick="event.stopPropagation()">${x.note?`<div class="note">${esc(x.note)}</div>`:''}<div class="pts mono">${esc(x.p1[0])} ${fmt(x.p1[1],x.ticker)} → ${esc(x.p2[0])} ${fmt(x.p2[1],x.ticker)}${x.scale==='linear'?' · 일반 차트':''}</div>
+   ${op?`<div class="det" onclick="event.stopPropagation()">${x.note?`<div class="note">${esc(x.note)}</div>`:''}${end?'':`<div class="vol">${esc(volLoadText(x.id))}</div>`}<div class="pts mono">${esc(x.p1[0])} ${fmt(x.p1[1],x.ticker)} → ${esc(x.p2[0])} ${fmt(x.p2[1],x.ticker)}${x.scale==='linear'?' · 일반 차트':''}</div>
      <div class="acts"><button class="btn sm" onclick="openForm(S.lines.find(l=>l.id==='${esc(x.id)}'))">고치기</button><button class="btn sm" onclick="setStatus('${esc(x.id)}','${end?'추적':'종료'}')">${end?'다시 추적':'추적 종료'}</button><button class="btn sm warn" onclick="del('${esc(x.id)}')">${S.delAsk===x.id?'한 번 더 누르면 지워져':'지우기'}</button></div></div>`:''}</div>`}
 function cardHTML(g){const above=g.lines.filter(l=>g.close==null||(l.view?.value??0)>=g.close),below=g.lines.filter(l=>g.close!=null&&(l.view?.value??0)<g.close);
   const co=S.chart===g.ticker,cd=S.charts[g.ticker];
@@ -268,7 +278,7 @@ function render(){document.getElementById('np').textContent=S.near;document.getE
   const act=S.lines.filter(l=>l.status!=='종료'),nEnd=S.lines.length-act.length,themes=[...new Set(S.lines.map(l=>l.theme).filter(Boolean))];
   document.getElementById('sum').textContent=`종목 ${new Set(act.map(l=>l.ticker)).size}개 · 선 ${act.length}개`;
   const G=groupStocks(S.lines,S.theme,S.showEnd);const nears=G.flatMap(g=>g.near.map(l=>({g,l}))).sort((a,b)=>Math.abs(a.l.view.to_line_pct)-Math.abs(b.l.view.to_line_pct));
-  document.getElementById('nearBox').innerHTML=S.lines.length?(nears.length?`<div class="nearbox"><b class="h">오늘 볼 것 · 선 근처 ${nears.length}</b>${nears.map(({g,l})=>`<button class="nchip" onclick="S.open='${esc(l.id)}';render();document.getElementById('c-${esc(g.ticker)}').scrollIntoView({behavior:'smooth',block:'center'})"><b>${esc(g.name)}</b><span class="l">${esc(l.label||'선')}</span><span class="p mono">${toTxt(l.view.to_line_pct)}</span></button>`).join('')}</div>`:`<div class="calm">지금 선 근처(±${S.near}%)에 온 종목은 없어.</div>`):'';
+  document.getElementById('nearBox').innerHTML=S.lines.length?(nears.length?`<div class="nearbox"><b class="h">오늘 볼 것 · 선 근처 ${nears.length}</b>${nears.map(({g,l})=>`<button class="nchip" onclick="S.open=null;openLine('${esc(l.id)}');document.getElementById('c-${esc(g.ticker)}').scrollIntoView({behavior:'smooth',block:'center'})"><b>${esc(g.name)}</b><span class="l">${esc(l.label||'선')}</span><span class="p mono">${toTxt(l.view.to_line_pct)}</span></button>`).join('')}</div>`:`<div class="calm">지금 선 근처(±${S.near}%)에 온 종목은 없어.</div>`):'';
   document.getElementById('tabs').innerHTML=(themes.length?[['','전체']].concat(themes.map(t=>[t,t])).map(([k,n])=>`<button class="tab${S.theme===k?' on':''}" onclick="S.theme='${esc(k)}';render()">${esc(n)}<span>${new Set((k?S.lines.filter(l=>l.theme===k):S.lines).filter(l=>l.status!=='종료').map(l=>l.ticker)).size}</span></button>`).join(''):'')
     +(nEnd?`<button class="tab${S.showEnd?' on':''}" onclick="S.showEnd=!S.showEnd;render()">종료한 선${S.showEnd?' 숨기기':' 보기'}<span>${nEnd}</span></button>`:'');
   document.getElementById('list').innerHTML=(S.err?`<div class="msg">${esc(S.err)}</div>`:'')+(G.length?`<div class="grid">${G.map(cardHTML).join('')}</div>`:(S.err?'':'<div class="empty">아직 등록한 선이 없어. 오른쪽 위 "+ 선 등록"으로 시작해.</div>'));

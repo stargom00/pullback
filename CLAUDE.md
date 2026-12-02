@@ -359,6 +359,8 @@ ABC 상태 줄이 저점일지에 남던 버그). 스캔형 탭 전용 요소를
 
 **회사 정보 `/company` · 전체 메뉴 `/hub`(v5.407, 2026-12-02 사용자 "종목 넣으면 그 회사에 대한 정보를 볼수있는 페이지" · "지금까지 만든것들을 한눈에 … 스캐너랑 홈매매페이지" → "스캐너 하나로 합치기")** — `company_info.py`(순수) + naver 모바일 JSON: `/api/stock/{code}/integration`(PER·PBR·시총·업종코드) · `finance/{annual,quarter}` · `/api/stocks/industry/{no}`(업종 이름·등락) · `/api/news/stock/{code}` · `/api/stock/{code}/disclosure`(제목만 — 모바일 공시 주소는 종목 첫 화면으로 돌려보낸다). **사업 설명 문장 소스 없음**(integration.description이 비어 있음, wisereport는 서버에서 막힘). 분기 표가 5분기뿐이라 올해 누적 YoY는 못 내고 최근 분기 단독·최근 4분기 합으로 보인다. 위험 체크 문턱은 AI 어림값·표시 전용. `/hub`는 정적 목록 — 스캐너 탭 링크는 `/#tab=<탭 이름>&page=<저점일지 하위>` 해시(restoreTabFromHash)로 열고, `test_hub.py`가 탭 이름·하위 페이지·라우트가 실제로 있는지 고정한다. **탭 이름을 바꾸면 hub.html 링크도 같이 바꿀 것**(테스트가 FAIL로 알려 준다). 매매 훈련 홈(Claude 페이지)은 공부 전용으로 두고 기록·분석은 스캐너로(훈련 홈 계획서는 0건이라 옮길 데이터가 없었다).
 
+**추적 장부 돌파 거래량(v5.408, 2026-12-03 사용자 "A+C, 그리고 F 해봐")** — 책(지지·저항 장) 규칙 4 "뚫는 봉 거래량 ≥ 기준봉의 절반". `track_lines.breakout_volume`: 판정 봉 = 마지막 봉, 기준봉 = 선 첫 점 이후·최근 250봉 안에서 선 ±3%를 지나간 봉 중 거래량 최대(정의·250봉 = AI 판단). `GET /api/track-lines/breakout-vol`(봇 읽기, GET만) → /track 선 상세 + 얼마냐봇 v3.01 종가 "돌파" 줄. 표시·알림 전용 · 측정 전 — 규칙 자체의 측정은 `docs/breakout_volume_half.md`.
+
 **`.../api/stocks/theme`·`.../api/stocks/theme/{no}`** — 네이버 테마 목록·구성 종목. 테마 바구니 씨앗(`theme_baskets_seed.json`)을 만들 때 **한 번** 읽었다(v5.396) — 운영 코드는 부르지 않는다. 테마 바구니 등락률은 `marketValue` 목록을 전 종목 훑어 얻는다(`naver_kr.fetch_market_quotes`, 5분 캐시).
 
 **이 사고 유형의 공통 방어(3건 모두 같은 방식)**: 소스 상태를 매 스캔 TIMING에 남기고(`kr_universe_source`/`kr_mcap_filter_source`/`kr_earnings_source`), 0건·전량 실패면 경고 로그 + 상태줄 배지를 띄운다. **새 외부 소스를 붙일 때 이 세 가지(상태 필드·경고 로그·화면 배지)를 같이 넣을 것** — 조용한 빈 결과는 몇 달 뒤에나 발견된다.

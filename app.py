@@ -5,6 +5,14 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.408 [추적 장부 돌파 거래량 점검 — 사용자 2026-12-03 지지·저항 책 장(사진 19장) "이걸 체화시키고싶어. 아이디어줘봐" → "A+C, 그리고 F 해봐"(C).
+        책 규칙 4: 저항을 뚫는 봉의 거래량이 그 저항을 만든 기준봉 거래량의 **절반 이상**이어야 진짜 돌파.
+        track_lines.breakout_volume(line, df): 마지막 봉 = 판정 봉. 기준봉 = 선의 첫 점 이후·최근 REF_LOOKBACK(250)봉 안에서 그날 선 ±3%를
+        지나간 봉 중 거래량 최대(AI 판단 정의 — 책은 "그 자리를 만든 큰 거래량 봉"뿐, 250봉 상한도 AI 어림값). VOL_HALF 0.5 = 책 원문.
+        GET /api/track-lines/breakout-vol?ids=… (봇 읽기 개방 · GET·읽기 전용, 일봉 조회만) — /track 선 상세를 열면 한 줄로 보이고,
+        얼마냐봇 v3.01이 종가 점검의 "돌파" 줄 밑에 붙인다. 표시·알림 전용 · 측정 전(F 측정이 따로 잰다).
+        실데이터 확인: 두산에너빌리티 25,950 수평선 2025-04-24 돌파 = 0.13배(기준봉 2025-02-14 5,555만 주) ✗ — 그 뒤로 크게 올랐다.
+        test_track_breakout_vol.py(실데이터 픽스처 포함), 사보타주 7건 FAIL 확인(1건은 처음 통과 → 테스트 추가).]
 v5.407 [회사 정보 /company + 전체 메뉴 /hub — 사용자 2026-12-02 "종목 넣으면 그 회사에 대한 정보를 볼수있는 페이지 만들어서 붙여줘" · "지금까지 만든것들을 한눈에 볼수있게 사이트 정리가 필요할거같아 … 스캐너랑 홈매매페이지" → "스캐너 하나로 합치기".
   company_info.py: naver 모바일 JSON(integration·finance annual/quarter·업종·뉴스·공시) → 최근 분기 단독 YoY/QoQ · 최근 4분기 합 vs 직전 연간 · 연간 3년 · PER/PBR/ROE · 위험 체크(표시 전용, 문턱 AI 어림값) · 업종 등락 · 내 테마 · 차트 위치·수급(두 종목 비교 블록 재사용). 사업 설명 문장은 소스가 없어 못 넣음.
   /hub: 찾기·저점·기록·공부(Claude 페이지)·봇 알림 시간표·명령 — 헤더 띠 추적장부 버튼과 섹터 머리줄 링크 셋을 "☰ 전체 메뉴" 하나로.]
@@ -9138,6 +9146,8 @@ _BOT_READ_EXACT_PATHS = {
     "/api/rs-drawdown",
     # v5.386: 추적 장부 읽기(GET만 — PUT/DELETE는 경로가 /api/track-lines/{id}라 여기 안 걸리고 세션이 필요하다).
     "/api/track-lines",
+    # v5.408: 돌파 거래량 점검(GET·읽기 전용 — track_lines_breakout_vol 본문에 쓰기 없음, 일봉 조회만).
+    "/api/track-lines/breakout-vol",
     # v5.393: 테마 바구니 읽기(GET만 — PUT/DELETE는 /api/theme-baskets/{id}라 세션이 필요하다).
     "/api/theme-baskets",
     # v5.403: 거래대금 상위 순위 읽기(GET·읽기 전용 — turnover_rank_api 본문에 쓰기 없음).
@@ -9333,7 +9343,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.407"
+VERSION = "v5.408"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23184,6 +23194,38 @@ async def track_lines_chart(ticker: str):
     if not body["bars"]:
         return JSONResponse({"ok": False, "error": "그 기간의 일봉이 없어요"}, status_code=502)
     return JSONResponse(_clean_nan({"ok": True, "ticker": t, **body}))
+
+
+@app.get("/api/track-lines/breakout-vol")
+async def track_lines_breakout_vol(ids: str = ""):
+    """v5.408 돌파 거래량 점검(책 규칙: 뚫는 봉 거래량 ≥ 기준봉의 절반) — 선마다 마지막 봉 기준. 봇 읽기 개방(GET·읽기 전용, 쓰기 0건).
+    ids = 쉼표로 구분한 선 id(비우면 추적 중인 선 전부). 표시·알림 전용 · 측정 전."""
+    import track_lines as tl
+    want = [x for x in (ids or "").split(",") if x.strip()]
+    with _TRACK_LINES_LOCK:
+        try:
+            lines = [x for x in _track_lines_load() if x.get("status") != "종료" and (not want or x.get("id") in want)]
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"장부 읽기 실패: {e}"}, status_code=500)
+    by_tk: dict = {}
+    for x in lines:
+        by_tk.setdefault(x["ticker"], []).append(x)
+    loop = asyncio.get_event_loop()
+
+    def _one(tk, ls):
+        try:
+            df = _track_bars(tk, tl.chart_start(ls))
+        except Exception as e:
+            print(f"[track-lines] {tk} 돌파 거래량 일봉 조회 실패: {e}", flush=True)
+            df = None
+        return {x["id"]: tl.breakout_volume(x, df) for x in ls}
+    res = await asyncio.gather(*[loop.run_in_executor(_executor, _one, tk, ls) for tk, ls in by_tk.items()])
+    out = {}
+    for r in res:
+        out.update(r)
+    missing = [i for i in want if i not in out]
+    return JSONResponse(_clean_nan({"ok": True, "vol_half": tl.VOL_HALF, "touch_pct": tl.TOUCH_PCT,
+                                    "lines": out, "unknown_ids": missing}))
 
 
 @app.get("/track")

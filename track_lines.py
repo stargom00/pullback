@@ -159,3 +159,58 @@ def chart_payload(df, lines: list) -> dict:
     bars = [[str(dd), float(r.Open), float(r.High), float(r.Low), float(r.Close)] for dd, r in zip(days, d.itertuples())]
     return {"tf": tf, "bars": bars, "future": [str(x) for x in fut], "lines": out_lines, "start": str(start),
             "log": any(x.get("scale") != "linear" for x in lines)}
+
+
+# ── v5.408 돌파 거래량 점검(사용자 2026-12-03 "A+C, 그리고 F 해봐" — C) ─────────────────────────────────────
+# 책(지지·저항 장) 규칙: 저항을 뚫는 봉의 거래량이 그 저항을 만든 기준봉(압도 거래량)의 **절반 이상**이어야 진짜 돌파.
+#   VOL_HALF 0.5 = 책 규칙 원문(사용자가 보낸 사진, 2026-12-03). 측정 전 — F 측정(docs/breakout_volume_half.md)이 따로 잰다.
+# 기준봉 정의(AI 판단 — 책은 "그 자리를 만든 큰 거래량 봉"이라고만 함): 선의 가장 이른 점부터 판정 봉 전날까지(최근 REF_LOOKBACK봉 안),
+#   그날 선 값 ±TOUCH_PCT 안을 지나간 봉(저가 ≤ 선×(1+b) 그리고 고가 ≥ 선×(1−b)) 중 거래량 최대인 봉.
+#   TOUCH_PCT 3 = 접근 판정 NEAR_PCT와 같은 값(새 숫자를 만들지 않음).
+#   REF_LOOKBACK 250봉(약 1년) = AI 어림값(책에 없음) — 몇 년 전 거래량은 상장 주식 수·관심 수준이 달라 비교 기준이 못 된다고 봄
+#   (두산에너빌리티 25,950 수평선: 상한 없이 재면 2021-06 8,178만 주가 기준봉이 돼 2025-04 돌파가 0.09배로 나옴). 재검토 대상.
+VOL_HALF = 0.5
+TOUCH_PCT = NEAR_PCT
+REF_LOOKBACK = 250
+
+
+def breakout_volume(line: dict, df) -> dict:
+    """df(일봉 OHLCV, 날짜 인덱스)의 **마지막 봉**을 판정 봉으로 보고 기준봉 거래량과 비교한다. 표시·알림 전용.
+    반환: {bar_date, bar_vol, line_value, close_vs_line_pct, ref_date, ref_vol, ratio, ok, reason}
+    reason은 판정 못 한 이유(None이면 판정함). 내부 요구 봉 수: 2(판정 봉 + 기준봉 후보 1개), 보는 범위는 최대 REF_LOOKBACK+1봉."""
+    import pandas as pd
+    out = {"bar_date": None, "bar_vol": None, "line_value": None, "close_vs_line_pct": None,
+           "ref_date": None, "ref_vol": None, "ratio": None, "ok": None, "reason": None}
+    if df is None or len(df) == 0 or "Volume" not in df:
+        out["reason"] = "일봉 없음"
+        return out
+    d = df[["High", "Low", "Close", "Volume"]].dropna()
+    days = [pd.Timestamp(x).date() for x in d.index]
+    if not days:
+        out["reason"] = "일봉 없음"
+        return out
+    last = d.iloc[-1]
+    on = days[-1]
+    v = line_value(line, on)
+    out.update(bar_date=str(on), bar_vol=float(last.Volume), line_value=v,
+               close_vs_line_pct=(float(last.Close) / v - 1) * 100)
+    first = min(_d(line["p1"][0]), _d(line["p2"][0]))
+    b = TOUCH_PCT / 100
+    best = None
+    lo = max(0, len(days) - 1 - REF_LOOKBACK)
+    for dd, r in zip(days[lo:-1], d.iloc[lo:-1].itertuples()):
+        if dd < first:
+            continue
+        lv = line_value(line, dd)
+        if float(r.Low) <= lv * (1 + b) and float(r.High) >= lv * (1 - b) and float(r.Volume) > 0:
+            if best is None or float(r.Volume) > best[1]:
+                best = (dd, float(r.Volume))
+    if best is None:
+        out["reason"] = "선을 지나간 봉이 없음(기준봉 없음)"
+        return out
+    if not out["bar_vol"]:
+        out["reason"] = "판정 봉 거래량 0"
+        return out
+    out.update(ref_date=str(best[0]), ref_vol=best[1], ratio=out["bar_vol"] / best[1])
+    out["ok"] = out["ratio"] >= VOL_HALF
+    return out
