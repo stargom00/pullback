@@ -114,10 +114,96 @@ def test_company_summary_status_and_actions():
     assert "/track?add=277810&name=" in h and "&add=277810.KQ" in h and 'id="wbtn"' in h
 
 
+# v5.411 스캐너(index) 설명 접기 — 사용자 "스캐너 탭 안의 긴 설명 글 … 바꿔줘"
+HELP_LONG = [  # ⓘ를 켜야 보이는 긴 설명(원문 보존)
+    "슈퍼대장은 되돌림을 기다리지 않고 즉시 진입하는 탭입니다",
+    "유동성 필터 적용 후에도 무작위 대조군 대비",
+    "유동성 매칭 대조군 재측정에서 상승 우위는",
+    "기초지수 5일 등락</b>이 마이너스",
+    "정적 rank는 테마 매핑 생성 시",
+    "이 탭에서 판정에 쓰는 항목",
+    "저점 히트 종가(기준가) 대비 +${pct}% 도달을 추적해요",
+    "유형 = ABC A 판정",
+    "<b>무효선</b> — 기준일부터",
+    "주봉 히트는 매주, 월봉 히트는 매월",
+    "자동 판정은 서버가 그 종목만 조회해",
+    "게이트 상태는 개별 신호의 EV를",
+    "매매 기록의 보유 종목(추가·종료·수정이 바로 반영)",
+]
+SHORT_VISIBLE = [  # 접혀도 보이는 한 줄 — 경고는 남긴다
+    "⚠️ 즉시 진입 탭 · 손절폭 넓음(중앙 10%) → 포지션 작게",
+    "⚠️ 진입 신호 아님 — 후보 발굴 참고용",
+    "⚠️ 진입 신호로는 미검증 — 후보 발굴 참고용",
+    "🔻 인버스 = 지수 하락 베팅 · 강도 점수 높을수록 하락 국면",
+    "기준가 대비 <b>+${pct}%</b> 도달 추적",
+    "<b>관심 신호 학습용 · 측정 결론 아님.</b> 기한: 다음 거래일 09:00 KST",
+]
+
+
+def _help_spans(src):
+    """class에 help가 붙은 요소의 본문(중첩 태그 깊이로 닫는 태그까지)."""
+    import re
+    out = []
+    for m in re.finditer(r'<(span|div|ul|p)\s+class="([^"]*)"[^>]*>', src):
+        if "help" not in m.group(2).split():
+            continue
+        tag, depth, k = m.group(1), 1, m.end()
+        while depth and k < len(src):
+            o, c = src.find("<" + tag, k), src.find("</" + tag + ">", k)
+            if c < 0:
+                break
+            if 0 <= o < c:
+                depth, k = depth + 1, o + 1
+            else:
+                depth, k = depth - 1, c + 1
+        out.append(src[m.start():k])
+    return out
+
+
+def test_index_help_folding():
+    src = open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8").read()
+    assert "\n<body data-ui-help>\n" in src
+    spans = _help_spans(src)
+    for t in HELP_LONG:
+        assert any(t in h for h in spans), t
+    for t in SHORT_VISIBLE:
+        assert src.count(t) == 1, t
+        assert not any(t in h for h in spans), t
+    js = open(os.path.join(ROOT, "static", "ui.js"), encoding="utf-8").read()
+    assert "document.getElementById('hdrStrip')" in js and "#themeToggle" in js
+
+
+def test_index_help_toggle_browser():
+    pw = pytest.importorskip("playwright.sync_api")
+    html = open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8").read()
+    i, j = html.index('<div class="hdr-strip" id="hdrStrip">'), html.index("</div>", html.index('id="themeToggle"')) + 6
+    page_html = ("<!doctype html><html><head></head><body data-ui-help>" + html[i:j]
+                 + '<div class="surge-warn">⚠️ 짧게<span class="help">긴 설명</span></div></body></html>')
+    try:
+        with pw.sync_playwright() as p:
+            b = p.chromium.launch()
+    except Exception as e:  # 브라우저 없음 = 도구 부재
+        pytest.skip(str(e))
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_page()
+        pg.set_content(page_html)
+        pg.add_script_tag(path=os.path.join(ROOT, "static", "ui.js"))  # 주석 속 </script> 때문에 인라인 금지
+        btn = pg.locator("#hdrStrip .ui-help-btn")
+        assert btn.count() == 1
+        assert pg.evaluate("document.querySelector('#hdrStrip .ui-help-btn').nextElementSibling.id") == "themeToggle"
+        assert not pg.locator(".help").is_visible()
+        btn.click()
+        assert pg.locator(".help").is_visible()
+        b.close()
+
+
 SABOTAGE = """
 1. upsert에서 .KS/.KQ 접미사 정규화 제거         → test_watch_list_upsert_memo_remove FAIL
 2. memo 키 없어도 메모를 비움                     → test_watch_list_upsert_memo_remove FAIL
 3. remove/upsert를 토큰 쓰기 집합에서 뺌          → test_watch_list_auth_paths FAIL
 4. krCode 정규식에서 %3A 제거                     → test_ui_krcode FAIL
 5. statusOf 돌파 up 조건에서 vol_ok 빼기          → test_company_summary_status_and_actions FAIL
+6. 저점 관찰 무효선 정의 목록에서 help 클래스 빼기 → test_index_help_folding FAIL
+7. ui.js에서 #hdrStrip 앵커 빼기(.top만)          → test_index_help_toggle_browser FAIL
 """

@@ -1,4 +1,4 @@
-/* v5.410 공통 화면 틀 — 사용자 2026-12-03 "간결하고 한눈에 보기쉽게, 메뉴도 찾기쉽게 … 아이폰 화면처럼 … 서로 연결".
+/* v5.410(v5.411 스캐너 설명 접기 추가) 공통 화면 틀 — 사용자 2026-12-03 "간결하고 한눈에 보기쉽게, 메뉴도 찾기쉽게 … 아이폰 화면처럼 … 서로 연결".
    모든 페이지 아래에 같은 탭 4칸(홈·종목·내 선·일지), 설명 글은 ⓘ로 접기, 국장 종목 이름 옆에 "종목" 칩(→ /company).
    <script src="/static/ui.js" defer></script> 한 줄로 붙인다. <body data-ui-help>면 .help 글을 ⓘ 버튼으로 접는다. */
 (function () {
@@ -20,6 +20,7 @@ body.ui-has-tabbar{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
 body.ui-has-tabbar #journalConflictBar{bottom:calc(76px + env(safe-area-inset-bottom,0px))!important}
 body.ui-has-tabbar #saveErrorBar{bottom:calc(60px + env(safe-area-inset-bottom,0px))!important}
 body[data-ui-help]:not(.ui-help-on) .help{display:none!important}
+.hdr-strip .ui-help-btn{width:24px;height:24px;font-size:12px;flex:none}
 .ui-help-btn{font:inherit;font-size:13px;border:1px solid var(--n-line2,#d6dbd5);background:transparent;color:var(--n-muted,#5f6b65);
   border-radius:999px;width:28px;height:28px;cursor:pointer;line-height:1}
 body.ui-help-on .ui-help-btn{background:var(--n-accent,#1d6b58);color:var(--on,#fff);border-color:var(--n-accent,#1d6b58)}
@@ -48,7 +49,8 @@ a.ui-co:hover{opacity:1}`;
   }
   function helpToggle() {
     if (!document.body.hasAttribute('data-ui-help')) return;
-    const top = document.querySelector('.top');
+    // 작은 페이지는 .top 머리줄, 스캐너(index)는 헤더 띠(#hdrStrip) 테마 버튼 앞 — v5.411
+    const top = document.querySelector('.top') || document.getElementById('hdrStrip');
     if (!top) return;
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'ui-help-btn'; b.textContent = 'ⓘ';
@@ -61,7 +63,8 @@ a.ui-co:hover{opacity:1}`;
       document.body.classList.toggle('ui-help-on', on);
       try { localStorage.setItem('uiHelp', on ? '1' : '0'); } catch (e) {}
     };
-    top.appendChild(b);
+    const theme = top.querySelector('#themeToggle');
+    if (theme) top.insertBefore(b, theme); else top.appendChild(b);
   }
   // 국장 TradingView 링크 옆에 "종목" 칩 — 이름은 그대로 차트로, 칩은 종목 페이지로
   function krCode(href) {
