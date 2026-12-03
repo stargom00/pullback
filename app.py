@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.409 [지지·저항 지금 — 사용자 2026-12-03 "지나간거말고 지금 현재 상태로 지지와 저항, 그리고 돌파를 알수있게".
+        sr_now.analyze(확정 일봉): 기준봉(거래량 ≥ 20일 평균×2, 최근 250봉) 윗꼬리·아랫꼬리 구간(겹치면 합침)으로 지금가 위 저항 3·아래 지지 3·
+        걸친 구간, 안 메워진 갭, 최근 5봉 종가 돌파·이탈(한 봉 한 방향 하나 = 거래량 가장 큰 구간)과 거래량 ≥ 기준봉 절반 ✓/✗·그 뒤 유지(−3%) 여부.
+        폭 10% 넘으면 "넓음"(책). 2배·250봉·5봉은 AI 어림값. _compare_block_blocking에 sr 블록 → /company "🧱 지지·저항 지금" 카드(#sr),
+        /track KR 카드 "지지·저항" 버튼, /hub 설명. 표시 전용. test_sr_now.py(실데이터 두산 포함) 사보타주 7건 FAIL 확인(2건은 처음 통과 → 테스트 고침).]
 v5.408 [추적 장부 돌파 거래량 점검 — 사용자 2026-12-03 지지·저항 책 장(사진 19장) "이걸 체화시키고싶어. 아이디어줘봐" → "A+C, 그리고 F 해봐"(C).
         책 규칙 4: 저항을 뚫는 봉의 거래량이 그 저항을 만든 기준봉 거래량의 **절반 이상**이어야 진짜 돌파.
         track_lines.breakout_volume(line, df): 마지막 봉 = 판정 봉. 기준봉 = 선의 첫 점 이후·최근 REF_LOOKBACK(250)봉 안에서 그날 선 ±3%를
@@ -9343,7 +9348,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.408"
+VERSION = "v5.409"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -22629,6 +22634,8 @@ def _compare_block_blocking(ticker: str, through: str) -> dict:
     if len(df) < 130:
         return {"error": f"{ticker}: 확정 일봉이 {len(df)}개뿐이라(130개 미만) 비교하지 않아"}
     blk = sc.price_block(df)
+    import sr_now                       # v5.409 지지·저항 지금(표시 전용) — 같은 확정 일봉으로
+    blk["sr"] = sr_now.analyze(df)
     raw = naver_kr.fetch_investor_trend(ticker, days=20)
     blk["flow"] = sc.flow_block(sc.parse_flow_rows(raw))
     blk["flow_error"] = None if raw is not None else "투자자별 매매를 받지 못했어"

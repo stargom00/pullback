@@ -50,6 +50,7 @@ ul.l{margin:4px 0 0;padding-left:18px}ul.l li{margin:3px 0;font-size:13px}
 .me{font-weight:700}
 td.n{text-align:right;white-space:nowrap}th.n{text-align:right}
 .links a{margin-right:10px}
+.card h3{font-size:13px;margin:10px 0 4px;color:var(--n-muted)}
 </style></head><body>
 <div class="wrap">
   <div class="top"><h1>회사 정보</h1><span class="sp"></span><a class="back" href="/hub">☰ 전체 메뉴</a><a class="back" href="/compare">두 종목 비교</a><a class="back" href="/leaders">주도 섹터</a><a class="back" href="/">← 스캐너</a></div>
@@ -102,19 +103,36 @@ function chartHTML(j){const p=j.price;if(!p)return `<div class="card"><h2>📈 �
   <li>1년 고점 대비 ${fmtPct(p.pos['250'].from_high)} · 저점 대비 ${fmtPct(p.pos['250'].from_low)}</li><li>${ma}</li>
   <li>위에 물린 물량(최대 구간): ${sup}</li><li>RSI 일 ${fmtNum(p.rsi.day)} · 주 ${esc((p.rsi.week4||[]).slice(-1)[0]??'—')} · 월 ${esc((p.rsi.month3||[]).slice(-1)[0]??'—')}</li>
   <li>ATR ${fmtNum(p.atr.atr)} (${fmtPct(p.atr.atr_pct)}) · 1.5 ATR 손절선 ${fmtNum(p.atr.stop_1_5)}</li><li>거래대금 20일 중앙값 ${fmtEok(p.turnover.median20)} · 평균 ${fmtEok(p.turnover.avg20)}</li></ul></div>`}
+function srRow(z,side){return `<tr><td class="mono">${fmtNum(z.lo)}~${fmtNum(z.hi)}${z.wide?' <span class="dn">넓음</span>':''}</td><td class="n mono">${fmtPct(z.dist_pct/100)}</td><td class="n mono">${z.width_pct!=null?z.width_pct.toFixed(1)+'%':'—'}</td><td>${esc(z.kind)} · ${esc(z.ref_date.slice(2))} <span class="mut">거래량 ${z.ref_mult}배${z.n_refs>1?' 외 '+(z.n_refs-1)+'봉':''}</span></td></tr>`}
+// v5.409 지지·저항 지금 — 서버(sr_now.analyze)가 계산, 여기는 글만
+function srText(e){const vol=e.ratio==null?'거래량 —':`거래량 ${e.ratio.toFixed(2)}배 ${e.vol_ok?'✓ 절반 이상':'✗ 절반 미만'}`;
+  const when=e.days_ago===0?'오늘(마지막 봉)':`${e.days_ago}거래일 전`;
+  const hold=e.days_ago===0?'— 다음 며칠 종가·거래량으로 확인':e.holding?(e.kind==='돌파'?'· 그 뒤 구간 위 유지 중':'· 그 뒤 구간 아래 유지 중'):(e.kind==='돌파'?'· 그 뒤 구간 아래로 되밀림':'· 그 뒤 구간 위로 회복');
+  return `${e.date.slice(5)} ${when} 종가 ${e.kind} — ${fmtNum(e.lo)}~${fmtNum(e.hi)} (기준봉 ${e.ref_date.slice(2)}) · ${vol} ${hold}`}
+function srHTML(j){const r=j.price&&j.price.sr;if(!r)return '';if(r.error)return `<div class="card" id="sr"><h2>🧱 지지·저항 지금</h2><div class="msg">${esc(r.error)}</div></div>`;
+  const head='<thead><tr><th>구간</th><th class="n">지금가 대비</th><th class="n">폭</th><th>기준봉</th></tr></thead>';
+  const tbl=(rows,side,empty)=>rows.length?`<div class="scroll"><table>${head}<tbody>${rows.map(z=>srRow(z,side)).join('')}</tbody></table></div>`:`<div class="mut">${empty}</div>`;
+  const g=(a,lab)=>a.length?`<li>${lab}: ${a.map(x=>`${fmtNum(x.lo)}~${fmtNum(x.hi)} <span class="mut">(${esc(x.date.slice(2))} 갭)</span>`).join(' · ')}</li>`:'';
+  return `<div class="card" id="sr"><h2>🧱 지지·저항 지금 <span class="mut">${esc(r.date)} 종가 ${fmtNum(r.close)}</span></h2>
+  <h3>최근 돌파·이탈 (${r.params.recent}거래일)</h3>${r.events.length?`<ul class="l">${r.events.map(e=>`<li class="${e.kind==='돌파'?'up':'dn'}">${esc(srText(e))}</li>`).join('')}</ul>`:'<div class="mut">없음 — 구간 안에서 움직이는 중</div>'}
+  ${r.inside.length?`<h3>지금 걸쳐 있는 구간</h3>${tbl(r.inside,'res','')}`:''}
+  <h3>위 — 저항 (가까운 순)</h3>${tbl(r.resistance,'res','위에 기준봉 구간 없음(1년 안)')}
+  <h3>아래 — 지지 (가까운 순)</h3>${tbl(r.support,'sup','아래에 기준봉 구간 없음(1년 안)')}
+  ${(r.gaps_above.length||r.gaps_below.length)?`<h3>안 메워진 갭</h3><ul class="l">${g(r.gaps_above,'위')}${g(r.gaps_below,'아래')}</ul>`:''}
+  <p class="help">기준봉 = 거래량이 20일 평균의 ${r.params.ref_mult}배 이상인 봉(최근 ${r.params.lookback}봉). 구간 = 그 봉의 윗꼬리(몸통 위~고가)·아랫꼬리(저가~몸통 아래), 겹치면 합침. 폭 ${r.params.wide_pct}% 넘으면 '넓음' — 분봉으로 좁혀 볼 것(책). 돌파 거래량 ≥ 기준봉의 절반 = 책 규칙(측정 중). 기준봉 2배·1년은 어림값. 표시 전용 — 매수·매도 판단 아님.</p></div>`}
 function flowHTML(j){const f=j.price&&j.price.flow;if(!f)return '';
   const r=(k,n)=>`<li>${n} ${fmtEok(f[k].eok)} <span class="mut">· ${f[k].buy_days}/${f.days}일 순매수</span></li>`;
   return `<div class="card"><h2>💸 수급 (최근 ${f.days}거래일)</h2><ul class="l">${r('foreign','외국인')}${r('organ','기관')}${r('individual','개인')}</ul></div>`}
 function listHTML(title,rows,fn){return `<div class="card"><h2>${title}</h2>${rows&&rows.length?`<ul class="l">${rows.map(fn).join('')}</ul>`:'<div class="mut">없음</div>'}</div>`}
 function pageHTML(j){
   const warn=(j.errors||[]).map(e=>`<div class="msg">⚠ 일부를 못 받았어: ${esc(e)}</div>`).join('')+((j.candidates||[]).length?`<div class="help">비슷한 이름: ${j.candidates.map(esc).join(' · ')}</div>`:'');
-  return warn+heroHTML(j)+earnHTML(j.earnings)+valueHTML(j)+riskHTML(j.risks)+sectorHTML(j)+chartHTML(j)+flowHTML(j)+
+  return warn+heroHTML(j)+earnHTML(j.earnings)+valueHTML(j)+riskHTML(j.risks)+sectorHTML(j)+chartHTML(j)+srHTML(j)+flowHTML(j)+
     listHTML('📄 최근 공시',j.disclosures,d=>`<li>${esc(d.title)} <span class="mut">${esc((d.datetime||'').slice(0,10))}</span></li>`)+
     listHTML('📰 뉴스',j.news,n=>`<li>${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>`:esc(n.title)} <span class="mut">${esc(n.office||'')} ${esc((n.datetime||'').slice(4,8).replace(/(..)(..)/,'$1-$2'))}</span></li>`)}
 async function go(ev){if(ev)ev.preventDefault();const q=$('q').value.trim();if(!q){$('msg').textContent='종목을 넣어 줘';return}
-  $('msg').textContent='불러오는 중…';history.replaceState(null,'','?q='+encodeURIComponent(q));
+  $('msg').textContent='불러오는 중…';history.replaceState(null,'','?q='+encodeURIComponent(q)+location.hash);
   try{const r=await fetch('/api/company?q='+encodeURIComponent(q));const j=await r.json();if(!j.ok){$('msg').textContent=j.error||'실패';$('out').innerHTML='';return}
-    $('msg').textContent='';$('out').innerHTML=pageHTML(j)}catch(e){$('msg').textContent='불러오지 못했어: '+e.message}}
+    $('msg').textContent='';$('out').innerHTML=pageHTML(j);if(location.hash==='#sr'){const e=document.getElementById('sr');if(e)e.scrollIntoView()}}catch(e){$('msg').textContent='불러오지 못했어: '+e.message}}
 const q0=new URLSearchParams(location.search).get('q');if(q0){$('q').value=q0;go()}
 </script>
 </body></html>
