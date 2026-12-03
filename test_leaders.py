@@ -114,8 +114,7 @@ def test_routes_links_and_scheduler_call():
     assert {"/api/leaders", "/leaders"} <= paths
     idx = open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8").read()
     assert "tabs + menuLink" in idx and open(os.path.join(ROOT, "static", "hub.html"), encoding="utf-8").read().count('href="/leaders"') == 1   # v5.407
-    for f in ("track.html", "compare.html"):
-        assert open(os.path.join(ROOT, "static", f), encoding="utf-8").read().count('href="/leaders"') == 1
+    # v5.410: 페이지마다 따로 달던 링크 줄 → 공통 아래 탭(ui.js) + 홈 아이콘. 주도 섹터는 홈 아이콘에서 연다.
 
 
 def test_api_latest(monkeypatch):

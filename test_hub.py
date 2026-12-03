@@ -44,7 +44,14 @@ def test_page_links_are_routes():
 
 
 def test_menu_links_everywhere():
-    assert IDX.count('href="/hub"') == 2                       # 헤더 띠 + 섹터 머리줄
-    for f in ("track", "leaders", "compare", "company"):
-        assert open(os.path.join(ROOT, "static", f"{f}.html"), encoding="utf-8").read().count('href="/hub"') == 1, f
+    """v5.410: 페이지마다 링크 줄 대신 공통 아래 탭(static/ui.js) 한 줄. 스캐너 머리 띠 '⌂ 홈' 2곳."""
+    assert IDX.count('href="/hub"') == 2 and IDX.count("⌂ 홈") == 2
+    for f in ("index", "track", "leaders", "compare", "company", "hub"):
+        src = open(os.path.join(ROOT, "static", f"{f}.html"), encoding="utf-8").read()
+        assert src.count('<script src="/static/ui.js?v=') == 1, f
+        assert 'class="back"' not in src, f
+    ui = open(os.path.join(ROOT, "static", "ui.js"), encoding="utf-8").read()
+    for href in ("'/hub'", "'/company'", "'/track'", "'/#tab=추추일지'"):
+        assert ui.count(href) >= 1, href
     assert HUB.count("claude.ai/artifact/") == 4 and HUB.count("<tr>") >= 20
+    assert open(os.path.join(ROOT, "static", "manifest.json"), encoding="utf-8").read().count('"start_url": "/hub"') == 1

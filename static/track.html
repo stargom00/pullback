@@ -105,8 +105,8 @@ input:focus,select:focus{outline:2px solid var(--n-accent);outline-offset:-1px}
 .mc.x{opacity:.55}.mc .ld{width:6px;height:6px;border-radius:50%;background:var(--n-accent);align-self:center}
 textarea{font:inherit;font-size:14px;color:var(--n-text);background:var(--n-panel);border:1px solid var(--n-line2);border-radius:8px;padding:8px 9px;width:100%;min-height:150px;resize:vertical}
 @media (max-width:760px){.frow{grid-template-columns:1fr 1fr}.wrap{padding:16px 14px 60px}.grid{grid-template-columns:1fr}}
-</style></head><body><div class="wrap">
-<div class="top"><h1>추적 장부</h1><span class="sub" id="sum"></span><span class="sp"></span><a class="back" href="/hub">☰ 전체 메뉴</a><a class="back" href="/leaders">주도 섹터</a><a class="back" href="/compare">두 종목 비교</a><a class="back" href="/">← 스캐너</a><button class="btn pri" onclick="openForm()">+ 선 등록</button></div>
+</style></head><body data-ui-help><div class="wrap">
+<div class="top"><h1>내 선</h1><span class="sub" id="sum"></span><span class="sp"></span><button class="btn pri" onclick="openForm()">+ 선 등록</button></div>
 <div id="formBox"></div>
 <div id="nearBox"></div>
 <div id="rankBox"></div>
@@ -270,7 +270,7 @@ function lineHTML(x){const v=x.view||{},end=x.status==='종료',near=!end&&v.zon
 function cardHTML(g){const above=g.lines.filter(l=>g.close==null||(l.view?.value??0)>=g.close),below=g.lines.filter(l=>g.close!=null&&(l.view?.value??0)<g.close);
   const co=S.chart===g.ticker,cd=S.charts[g.ticker];
   return `<div class="card${g.near.length?' hasnear':''}${co?' wide':''}" id="c-${esc(g.ticker)}"><div class="chd"><a class="nm" href="${tv(g.ticker)}" target="_blank" rel="noopener" title="트레이딩뷰에서 열기">${esc(g.name)}</a><span class="tk mono">${esc(g.ticker)}</span>${g.theme?`<span class="chip">${esc(g.theme)}</span>`:''}<span class="sp"></span>
-    <button class="btn sm${co?'':' ghost'}" title="캔들 위에 내 선을 그려 보기" onclick="toggleChart('${esc(g.ticker)}')">${co?'차트 닫기':'차트'}</button>${isKR(g.ticker)?`<a class="btn sm ghost" title="기준봉으로 본 지금 위·아래 지지·저항과 최근 돌파" href="/company?q=${encodeURIComponent(g.ticker.split('.')[0])}#sr">지지·저항</a>`:''}
+    <button class="btn sm${co?'':' ghost'}" title="캔들 위에 내 선을 그려 보기" onclick="toggleChart('${esc(g.ticker)}')">${co?'차트 닫기':'차트'}</button>
     <button class="btn sm ghost" title="이 종목에 선 추가" onclick="openForm(null,{ticker:'${esc(g.ticker)}',name:'${esc(g.name)}',theme:'${esc(g.theme)}'})">+ 선</button></div>
    ${co?`<div class="chart">${!cd?'<div class="wait">차트 불러오는 중…</div>':cd.error?`<div class="cerr">${esc(cd.error)}</div>`:`<div class="cap"><span>${cd.tf==='week'?'주봉':'일봉'} · ${esc(cd.bars[0][0])} ~ ${esc(cd.bars[cd.bars.length-1][0])}${cd.log?' · 로그':''}</span>${cd.lines.map((l,i)=>`<span><i style="border-color:${LINE_COLORS[i%LINE_COLORS.length]}"></i>${esc(l.label)}</span>`).join('')}<span>점선 = 오늘 뒤로 늘린 선</span></div><div class="cscroll">${chartSVG(cd,isKR(g.ticker)?0:2)}</div>`}</div>`:''}
    <div class="lad">${above.map(lineHTML).join('')}${g.close!=null?`<div class="now"><span class="lb">지금</span><span class="px mono">${cur(g.ticker)}${fmt(g.close,g.ticker)}</span><span class="to mono">${esc(g.date.slice(5))} 종가</span></div>`:'<div class="nopx">가격을 못 받았어 — 거리 없이 표시</div>'}${below.map(lineHTML).join('')}</div></div>`}
@@ -284,4 +284,7 @@ function render(){document.getElementById('np').textContent=S.near;document.getE
   document.getElementById('list').innerHTML=(S.err?`<div class="msg">${esc(S.err)}</div>`:'')+(G.length?`<div class="grid">${G.map(cardHTML).join('')}</div>`:(S.err?'':'<div class="empty">아직 등록한 선이 없어. 오른쪽 위 "+ 선 등록"으로 시작해.</div>'));
   document.querySelectorAll('.cscroll').forEach(e=>{e.scrollLeft=e.scrollWidth})}
 load();renderThemes();loadBaskets();loadRank();
-</script></body></html>
+// v5.410 종목 페이지 "+ 선 긋기" → /track?add=코드&name=이름 으로 바로 등록 양식
+(function(){const q=new URLSearchParams(location.search),a=q.get('add');if(a){openForm(null,{ticker:a.toUpperCase(),name:q.get('name')||''});history.replaceState(null,'','/track')}})();
+</script><script src="/static/ui.js?v=5.410" defer></script>
+</body></html>

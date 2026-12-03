@@ -40,9 +40,9 @@ td.k{width:34%;font-size:13px}td.k .h{display:block;font-size:11px;color:var(--n
 td.v{width:33%;font-size:13px}
 .up{color:var(--c-up)}.dn{color:var(--c-dn)}.mut{color:var(--n-muted)}
 @media (max-width:560px){form{grid-template-columns:1fr}td.k{width:30%}th,td{padding:6px 7px}}
-</style></head><body>
+</style></head><body data-ui-help>
 <div class="wrap">
-  <div class="top"><h1>두 종목 비교</h1><span class="sp"></span><a class="back" href="/hub">☰ 전체 메뉴</a><a class="back" href="/leaders">주도 섹터</a><a class="back" href="/track">추적 장부</a><a class="back" href="/">← 스캐너</a></div>
+  <div class="top"><h1>두 종목 비교</h1><span class="sp"></span></div>
   <form id="f" onsubmit="go(event)">
     <div class="col"><span class="lab">A</span><input id="a" placeholder="종목명 또는 코드 (예: 바이넥스)" autocomplete="off">
       <div class="row3"><input id="pa" inputmode="decimal" placeholder="매수가"><input id="sa" inputmode="decimal" placeholder="손절"><input id="ta" inputmode="decimal" placeholder="1차 목표"></div></div>
@@ -118,4 +118,5 @@ async function go(e){if(e)e.preventDefault();const q=new URLSearchParams();for(c
   catch(err){$('out').innerHTML='';$('msg').textContent='불러오지 못했어: '+err.message}}
 (function init(){const q=new URLSearchParams(location.search);let any=false;for(const k of F){if(q.get(k)){$(k).value=q.get(k);any=true}}if(any&&(q.get('a')||q.get('b')))go()})();
 </script>
+<script src="/static/ui.js?v=5.410" defer></script>
 </body></html>

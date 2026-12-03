@@ -2,7 +2,7 @@
   "name": "눌림목 스캐너",
   "short_name": "눌림목",
   "description": "한국/미국 시장 눌림목 스캐너 · 개인용",
-  "start_url": "/",
+  "start_url": "/hub",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0C111B",

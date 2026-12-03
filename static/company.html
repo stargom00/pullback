@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>회사 정보</title>
+<title>종목</title>
 <script>
 try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
 </script>
@@ -51,11 +51,26 @@ ul.l{margin:4px 0 0;padding-left:18px}ul.l li{margin:3px 0;font-size:13px}
 td.n{text-align:right;white-space:nowrap}th.n{text-align:right}
 .links a{margin-right:10px}
 .card h3{font-size:13px;margin:10px 0 4px;color:var(--n-muted)}
-</style></head><body>
+
+/* v5.410 한눈 요약 — 사용자 2026-12-03 "간결하고 한눈에 보기쉽게" */
+.sum{background:var(--n-panel);border:1px solid var(--n-line2);border-radius:14px;padding:14px 16px;margin:10px 0}
+.sum .hd{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.sum .hd .nm{font-size:20px;font-weight:700}.sum .hd .px{margin-left:auto;font-size:18px;font-weight:600}
+.st{margin:10px 0;padding:9px 12px;border-radius:10px;font-size:14px;font-weight:600;background:var(--n-row)}
+.st.up{background:color-mix(in srgb,var(--c-up) 12%,transparent)}.st.dn{background:color-mix(in srgb,var(--c-dn) 12%,transparent)}
+.st.warn{background:color-mix(in srgb,#e0a548 22%,transparent);color:var(--n-text)}
+.r{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--n-line);font-size:14px}.r:first-of-type{border-top:0}
+.r span:first-child{color:var(--n-muted);white-space:nowrap}.r span:last-child{text-align:right}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.acts a,.acts button{font:inherit;font-size:13px;font-weight:600;text-decoration:none;color:var(--n-text);background:transparent;border:1px solid var(--n-line2);border-radius:999px;padding:5px 12px;cursor:pointer}
+.acts .on{background:var(--n-accent);color:var(--on);border-color:var(--n-accent)}
+form#f{display:flex;gap:8px;align-items:center;padding:8px 10px}form#f .col{flex:1}form#f .act{flex:none;grid-column:auto}form#f .act .help,form#f .act .msg:empty{display:none}
+details.more>summary{cursor:pointer;list-style:none;text-align:center;font-size:13px;color:var(--n-muted);padding:10px;border:1px dashed var(--n-line2);border-radius:12px;margin-top:6px}
+details.more>summary::-webkit-details-marker{display:none}details.more[open]>summary{margin-bottom:4px}
+</style></head><body data-ui-help>
 <div class="wrap">
-  <div class="top"><h1>회사 정보</h1><span class="sp"></span><a class="back" href="/hub">☰ 전체 메뉴</a><a class="back" href="/compare">두 종목 비교</a><a class="back" href="/leaders">주도 섹터</a><a class="back" href="/">← 스캐너</a></div>
+  <div class="top"><h1>종목</h1><span class="sp"></span></div>
   <form id="f" onsubmit="go(event)">
-    <div class="col"><input id="q" placeholder="종목명 또는 코드 (예: 태경산업)" autocomplete="off"></div>
+    <div class="col"><input id="q" placeholder="종목 이름이나 코드" autocomplete="off" enterkeyhint="search"></div>
     <div class="act"><button class="btn" type="submit">보기</button><span class="help">KR만 · 실적은 네이버 재무 표 · 가격은 확정 종가(20:10) 기준</span><span class="msg" id="msg"></span></div>
   </form>
   <div id="out"></div>
@@ -124,15 +139,52 @@ function flowHTML(j){const f=j.price&&j.price.flow;if(!f)return '';
   const r=(k,n)=>`<li>${n} ${fmtEok(f[k].eok)} <span class="mut">· ${f[k].buy_days}/${f.days}일 순매수</span></li>`;
   return `<div class="card"><h2>💸 수급 (최근 ${f.days}거래일)</h2><ul class="l">${r('foreign','외국인')}${r('organ','기관')}${r('individual','개인')}</ul></div>`}
 function listHTML(title,rows,fn){return `<div class="card"><h2>${title}</h2>${rows&&rows.length?`<ul class="l">${rows.map(fn).join('')}</ul>`:'<div class="mut">없음</div>'}</div>`}
-function pageHTML(j){
+// v5.410 한눈 요약 — 맨 위 4~5줄 + 다음 행동 버튼. 나머지는 "자세히 보기" 안으로.
+function srShort(e){const v=e.ratio==null?'':(e.vol_ok?' · 거래량 충분':' · 거래량 약함');
+  const w=e.days_ago===0?'오늘':`${e.days_ago}일 전`;
+  const h=e.days_ago===0?' · 며칠 더 봐야 함':e.holding?' · 유지 중':(e.kind==='돌파'?' · 되밀림':' · 회복');
+  return `${e.kind} ${w}${v}${h}`}
+function statusOf(j){const r=j.price&&j.price.sr;if(!r||r.error||!r.events)return {cls:'',text:'지지·저항 계산 안 됨'};
+  const e=r.events[0];if(!e)return {cls:'',text:r.inside&&r.inside.length?'구간 안에서 움직이는 중':'최근 5일 돌파·이탈 없음'};
+  return {cls:e.kind==='돌파'?(e.vol_ok&&e.holding?'up':'warn'):'dn',text:srShort(e)}}
+function zoneShort(z){return z?`${fmtNum(z.lo)}~${fmtNum(z.hi)} <span class="mut">(${z.dist_pct>0?'+':''}${z.dist_pct.toFixed(0)}%)</span>`:'<span class="mut">1년 안 없음</span>'}
+function leadRank(snap,code){if(!snap)return null;const b=(snap.baskets||[]).find(x=>(x.rows||[]).some(r=>String(r.ticker||'').split('.')[0]===code));return b?{name:b.name,rank:b.rank,n:(snap.baskets||[]).length}:null}
+function earnShort(j){const q=(j.earnings||{}).quarter;if(!q)return '<span class="mut">—</span>';const op=q.items['영업이익']||{};
+  return `${per(q.key)} 영업이익 ${fmtNum(op.value)}억 ${op.yoy!=null?'(전년 '+fmtPct(op.yoy,0)+')':''}`}
+function summaryHTML(j,lead){const p=j.price,r=p&&p.sr,st=statusOf(j);const bad=(j.risks||[]).filter(x=>x.ok===false).length;
+  const sec=lead?`${esc(lead.name)} · 주도 ${lead.rank??'—'}위/${lead.n}`:(j.industry?`${esc(j.industry.name)} <span class="mut">오늘 ${fmtNum(j.industry.chg)}%</span>`:'<span class="mut">—</span>');
+  return `<div class="sum"><div class="hd"><span class="nm">${esc(j.name)}</span><span class="mut">${esc(j.code)}</span>${p?`<span class="px mono">${fmtNum(p.close)}</span>`:''}</div>
+  <div class="st ${st.cls}">${esc(st.text)}</div>
+  <div class="r"><span>위 저항</span><span class="mono">${zoneShort(r&&r.resistance?r.resistance[0]:null)}</span></div>
+  <div class="r"><span>아래 지지</span><span class="mono">${zoneShort(r&&r.support?r.support[0]:null)}</span></div>
+  <div class="r"><span>섹터</span><span>${sec}</span></div>
+  <div class="r"><span>실적</span><span>${earnShort(j)}</span></div>
+  <div class="r"><span>위험</span><span>${bad?`<span class="dn">${bad}개</span>`:'<span class="mut">없음</span>'}</span></div>
+  <div class="acts"><button type="button" id="wbtn" onclick="toggleWatch()">+ 관찰</button>
+  <a href="/track?add=${encodeURIComponent(j.code)}&name=${encodeURIComponent(j.name)}">+ 선 긋기</a>
+  <a href="/#tab=${encodeURIComponent('추추일지')}&add=${encodeURIComponent(j.ticker||j.code)}">+ 일지</a>
+  <a href="/compare?a=${encodeURIComponent(j.name)}">비교</a>
+  <a href="https://www.tradingview.com/chart/?symbol=KRX:${esc(j.code)}" target="_blank" rel="noopener">차트</a></div></div>`}
+let CUR=null,WATCH=null;
+async function loadWatch(){try{const r=await fetch('/api/watch-list');const j=await r.json();WATCH=j.ok?j.items:null}catch(e){WATCH=null}paintWatch()}
+function paintWatch(){const b=document.getElementById('wbtn');if(!b||!CUR)return;const it=(WATCH||[]).find(x=>x.ticker===CUR.code);
+  b.classList.toggle('on',!!it);b.textContent=it?'✓ 관찰 중':'+ 관찰';b.title=it?(it.memo?'메모: '+it.memo+' · ':'')+'누르면 빼기':'관찰종목에 넣기 — 봇 07:00 목록과 같은 목록'}
+async function toggleWatch(){if(!CUR)return;const it=(WATCH||[]).find(x=>x.ticker===CUR.code);
+  try{if(it){if(!confirm(CUR.name+' 관찰에서 뺄까?'))return;await fetch('/api/watch-list/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticker:CUR.code})})}
+  else{const memo=prompt(CUR.name+' 관찰 메모 (비워도 돼)','');if(memo===null)return;
+    await fetch('/api/watch-list/upsert',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticker:CUR.code,name:CUR.name,memo,price_at_add:CUR.price&&CUR.price.close,source:'web'})})}}
+  catch(e){alert('저장 못 했어: '+e.message)}loadWatch()}
+function pageHTML(j,lead){
   const warn=(j.errors||[]).map(e=>`<div class="msg">⚠ 일부를 못 받았어: ${esc(e)}</div>`).join('')+((j.candidates||[]).length?`<div class="help">비슷한 이름: ${j.candidates.map(esc).join(' · ')}</div>`:'');
-  return warn+heroHTML(j)+earnHTML(j.earnings)+valueHTML(j)+riskHTML(j.risks)+sectorHTML(j)+chartHTML(j)+srHTML(j)+flowHTML(j)+
+  return warn+summaryHTML(j,lead)+`<details class="more" id="more"><summary>자세히 보기 — 지지·저항 표 · 실적 · 밸류 · 위험 · 업종 · 수급 · 공시 · 뉴스</summary>`+
+    srHTML(j)+earnHTML(j.earnings)+valueHTML(j)+riskHTML(j.risks)+sectorHTML(j)+chartHTML(j)+flowHTML(j)+
     listHTML('📄 최근 공시',j.disclosures,d=>`<li>${esc(d.title)} <span class="mut">${esc((d.datetime||'').slice(0,10))}</span></li>`)+
-    listHTML('📰 뉴스',j.news,n=>`<li>${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>`:esc(n.title)} <span class="mut">${esc(n.office||'')} ${esc((n.datetime||'').slice(4,8).replace(/(..)(..)/,'$1-$2'))}</span></li>`)}
+    listHTML('📰 뉴스',j.news,n=>`<li>${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>`:esc(n.title)} <span class="mut">${esc(n.office||'')} ${esc((n.datetime||'').slice(4,8).replace(/(..)(..)/,'$1-$2'))}</span></li>`)+heroHTML(j)+'</details>'}
 async function go(ev){if(ev)ev.preventDefault();const q=$('q').value.trim();if(!q){$('msg').textContent='종목을 넣어 줘';return}
   $('msg').textContent='불러오는 중…';history.replaceState(null,'','?q='+encodeURIComponent(q)+location.hash);
-  try{const r=await fetch('/api/company?q='+encodeURIComponent(q));const j=await r.json();if(!j.ok){$('msg').textContent=j.error||'실패';$('out').innerHTML='';return}
-    $('msg').textContent='';$('out').innerHTML=pageHTML(j);if(location.hash==='#sr'){const e=document.getElementById('sr');if(e)e.scrollIntoView()}}catch(e){$('msg').textContent='불러오지 못했어: '+e.message}}
+  try{const [r,lr]=await Promise.all([fetch('/api/company?q='+encodeURIComponent(q)),fetch('/api/leaders').catch(()=>null)]);const j=await r.json();let lead=null;try{const lj=lr&&await lr.json();lead=lj&&lj.ok?leadRank(lj.snapshot,j.code):null}catch(e){}if(!j.ok){$('msg').textContent=j.error||'실패';$('out').innerHTML='';return}
+    $('msg').textContent='';CUR=j;$('out').innerHTML=pageHTML(j,lead);loadWatch();if(location.hash==='#sr'){const d=document.getElementById('more'),e=document.getElementById('sr');if(d)d.open=true;if(e)e.scrollIntoView()}}catch(e){$('msg').textContent='불러오지 못했어: '+e.message}}
 const q0=new URLSearchParams(location.search).get('q');if(q0){$('q').value=q0;go()}
 </script>
+<script src="/static/ui.js?v=5.410" defer></script>
 </body></html>

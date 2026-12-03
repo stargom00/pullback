@@ -5,6 +5,15 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.410 [화면 정리·연결 — 사용자 2026-12-03 "간결하고 한눈에 보기쉽게, 그리고 메뉴도 찾기쉽게 … 홈화면에 아이콘 … 아이폰 화면처럼 … 서로 연결" →
+        설계(목업) 확인 "좋아 해봐. 한꺼번에 다 바꿔."
+        · /hub = 아이콘 홈(검색 + 매일·찾기·기록 12칸 + 더보기·관찰종목 패널). manifest start_url /hub(아이폰 홈 화면 앱이 여기서 열림).
+        · static/ui.js(공통): 모든 페이지 아래 탭 4칸(홈·종목·내 선·일지), body[data-ui-help]면 .help 설명을 ⓘ로 접기, 국장 TradingView 이름 링크 옆 "종목" 칩(→/company).
+          페이지마다 달던 링크 줄(class="back") 삭제. 스캐너 머리 띠 "☰ 전체 메뉴" → "⌂ 홈".
+        · /company = "종목": 맨 위 한눈 요약(상태 한 줄 = 최근 돌파·이탈, 위 저항·아래 지지·섹터(주도 순위)·실적·위험) + 버튼 + 관찰·+ 선 긋기·+ 일지·비교·차트,
+          나머지는 "자세히 보기" 안으로. + 선 긋기 → /track?add=, + 일지 → /#tab=추추일지&add=(lookup 후 일지 창).
+        · 관찰 종목 한 목록 /api/watch-list(GET 봇 읽기) · /upsert · /remove(POST, 토큰 쓰기) — 얼마냐봇 v3.02 관찰종목과 같은 저장소. 레코드 단위 쓰기만.
+        test_ui_shell.py(사보타주 5건 FAIL 확인), test_hub 등 링크 테스트를 공통 탭 기준으로 고침. 스캐너 탭 안의 설명 글은 이번에 안 건드림.]
 v5.409 [지지·저항 지금 — 사용자 2026-12-03 "지나간거말고 지금 현재 상태로 지지와 저항, 그리고 돌파를 알수있게".
         sr_now.analyze(확정 일봉): 기준봉(거래량 ≥ 20일 평균×2, 최근 250봉) 윗꼬리·아랫꼬리 구간(겹치면 합침)으로 지금가 위 저항 3·아래 지지 3·
         걸친 구간, 안 메워진 갭, 최근 5봉 종가 돌파·이탈(한 봉 한 방향 하나 = 거래량 가장 큰 구간)과 거래량 ≥ 기준봉 절반 ✓/✗·그 뒤 유지(−3%) 여부.
@@ -9157,6 +9166,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/theme-baskets",
     # v5.403: 거래대금 상위 순위 읽기(GET·읽기 전용 — turnover_rank_api 본문에 쓰기 없음).
     "/api/turnover-rank",
+    "/api/watch-list",          # v5.410 관찰 종목 한 목록(봇 07:00·관찰종목 명령이 읽음)
     # v5.406: 주도 섹터 판 읽기(GET·읽기 전용 — leaders_api 본문에 쓰기 없음).
     "/api/leaders",
     # v5.141: Claude API 일일 상한 경고/차단 텔레그램 발송도 마찬가지로
@@ -9212,7 +9222,8 @@ def _is_bot_read_path(method: str, path: str) -> bool:
 # 목록에 없어서 curl로 생성 결과를 바로 조회할 수 없던 문제 — POST(생성)만
 # 되고 GET(조회)은 세션 로그인 없이 막혀 있었음. 같은 용도(curl로 트리거·
 # 확인)이므로 GET도 함께 허용.
-_TOKEN_WRITABLE_EXACT_PATHS = {"/api/calendar/macro/run"}
+# v5.410: 관찰 종목 한 목록 — 봇이 "관찰종목 …" 명령을 여기 저장(레코드 단위 POST 2개, 관찰 목록 외 데이터 안 건드림).
+_TOKEN_WRITABLE_EXACT_PATHS = {"/api/calendar/macro/run", "/api/watch-list/upsert", "/api/watch-list/remove"}
 _TOKEN_READABLE_EXACT_PATHS = {"/api/theme_map", "/api/calendar/macro/status"}
 _TOKEN_READABLE_PATH_PREFIXES = ("/api/theme_map/",)
 
@@ -9348,7 +9359,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.409"
+VERSION = "v5.410"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -22751,6 +22762,84 @@ async def company_api(q: str = ""):
 @app.get("/company")
 async def company_page():
     return FileResponse("static/company.html", headers=_NO_CACHE_HEADERS)
+
+
+# ── v5.410 관찰 종목 한 목록 — 사용자 2026-12-03 "서로 연결되는게 있는지 보고 연결할 수 있는 방법도 찾아봐" ─────────────
+# 얼마냐봇 v3.00 관찰종목(텔레그램 "관찰종목 이름 메모", 매일 07:00)과 종목 페이지 "+ 관찰"이 같은 목록을 쓴다.
+# 저장은 여기(watch_list.json) 하나 — 봇은 GET(봇 읽기)·upsert/remove(POST, 토큰 쓰기 허용)로 읽고 쓴다. 레코드 단위 쓰기만(배열 전체 저장 경로 없음).
+WATCH_LIST_PATH = _resolve_persistent_path("watch_list.json")
+_WATCH_LIST_LOCK = _threading.RLock()
+import re as _re_wl
+_WATCH_TICKER_RE = _re_wl.compile(r"^([0-9][0-9A-Z]{5}|[A-Z][A-Z0-9.\-]{0,9})$")
+
+
+def _watch_norm(t) -> str | None:
+    t = str(t or "").strip().upper()
+    if _re_wl.match(r"^[0-9][0-9A-Z]{5}\.K[SQ]$", t):
+        t = t[:6]
+    return t if _WATCH_TICKER_RE.match(t) else None
+
+
+@app.get("/api/watch-list")
+async def watch_list_get():
+    with _WATCH_LIST_LOCK:
+        try:
+            return JSONResponse({"ok": True, "items": _rec_list_load(WATCH_LIST_PATH)})
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"관찰 목록 읽기 실패: {e}"}, status_code=500)
+
+
+@app.post("/api/watch-list/upsert")
+async def watch_list_upsert(request: Request):
+    """한 종목 추가 또는 메모 바꾸기. body {ticker, name?, memo?, price_at_add?, source?}."""
+    b = await request.json()
+    tk = _watch_norm(b.get("ticker"))
+    if not tk:
+        return JSONResponse({"ok": False, "error": "종목 코드가 이상해"}, status_code=400)
+    today = datetime.now(KST).strftime("%Y-%m-%d")
+    memo = str(b.get("memo") or "").strip()[:200]
+    with _WATCH_LIST_LOCK:
+        try:
+            items = _rec_list_load(WATCH_LIST_PATH)
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"관찰 목록 읽기 실패: {e}"}, status_code=500)
+        old = next((x for x in items if x.get("ticker") == tk), None)
+        if old:
+            if "memo" in b:
+                old["memo"], old["memo_at"] = memo, today
+            if b.get("name"):
+                old["name"] = str(b["name"])[:40]
+            it, created = old, False
+        else:
+            try:
+                px = float(b["price_at_add"]) if b.get("price_at_add") not in (None, "") else None
+            except (TypeError, ValueError):
+                px = None
+            it = {"ticker": tk, "name": str(b.get("name") or tk)[:40], "memo": memo, "added": str(b.get("added") or today)[:10],
+                  "memo_at": today, "price_at_add": px, "source": str(b.get("source") or "web")[:10]}
+            items.append(it)
+            created = True
+        _rec_list_write(WATCH_LIST_PATH, items)
+    print(f"[watch-list] {'추가' if created else '수정'} {tk} · 전체 {len(items)}개", flush=True)
+    return JSONResponse({"ok": True, "item": it, "created": created, "count": len(items)})
+
+
+@app.post("/api/watch-list/remove")
+async def watch_list_remove(request: Request):
+    b = await request.json()
+    tk = _watch_norm(b.get("ticker"))
+    with _WATCH_LIST_LOCK:
+        try:
+            items = _rec_list_load(WATCH_LIST_PATH)
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"관찰 목록 읽기 실패: {e}"}, status_code=500)
+        hit = next((x for x in items if x.get("ticker") == tk), None)
+        if not hit:
+            return JSONResponse({"ok": False, "error": "목록에 없음", "code": "not_found"}, status_code=404)
+        items.remove(hit)
+        _rec_list_write(WATCH_LIST_PATH, items)
+    print(f"[watch-list] 뺌 {tk} · 남은 {len(items)}개", flush=True)
+    return JSONResponse({"ok": True, "removed": hit, "count": len(items)})
 
 
 @app.get("/hub")

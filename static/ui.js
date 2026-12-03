@@ -1,0 +1,102 @@
+/* v5.410 공통 화면 틀 — 사용자 2026-12-03 "간결하고 한눈에 보기쉽게, 메뉴도 찾기쉽게 … 아이폰 화면처럼 … 서로 연결".
+   모든 페이지 아래에 같은 탭 4칸(홈·종목·내 선·일지), 설명 글은 ⓘ로 접기, 국장 종목 이름 옆에 "종목" 칩(→ /company).
+   <script src="/static/ui.js" defer></script> 한 줄로 붙인다. <body data-ui-help>면 .help 글을 ⓘ 버튼으로 접는다. */
+(function () {
+  const TABS = [
+    ['/hub', '홈', 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10'],
+    ['/company', '종목', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5'],
+    ['/track', '내 선', 'M4 20L20 4M4 14l6 6M14 4l6 6'],
+    ['/#tab=추추일지', '일지', 'M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M10 8h5M10 12h5'],
+  ];
+  const css = `
+.ui-tabbar{position:fixed;left:0;right:0;bottom:0;z-index:90;display:flex;justify-content:space-around;
+  background:var(--n-panel,var(--panel,#fff));border-top:1px solid var(--n-line2,var(--line,#d6dbd5));
+  padding:6px 0 calc(6px + env(safe-area-inset-bottom,0px))}
+.ui-tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;text-decoration:none;
+  color:var(--n-muted,var(--muted,#5f6b65));font-family:'IBM Plex Sans KR',-apple-system,sans-serif}
+.ui-tabbar a.on{color:var(--n-accent,var(--accent,#1d6b58));font-weight:700}
+.ui-tabbar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+body.ui-has-tabbar{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+body.ui-has-tabbar #journalConflictBar{bottom:calc(76px + env(safe-area-inset-bottom,0px))!important}
+body.ui-has-tabbar #saveErrorBar{bottom:calc(60px + env(safe-area-inset-bottom,0px))!important}
+body[data-ui-help]:not(.ui-help-on) .help{display:none!important}
+.ui-help-btn{font:inherit;font-size:13px;border:1px solid var(--n-line2,#d6dbd5);background:transparent;color:var(--n-muted,#5f6b65);
+  border-radius:999px;width:28px;height:28px;cursor:pointer;line-height:1}
+body.ui-help-on .ui-help-btn{background:var(--n-accent,#1d6b58);color:var(--on,#fff);border-color:var(--n-accent,#1d6b58)}
+a.ui-co{display:inline-block;margin-left:4px;padding:0 5px;border-radius:5px;font-size:10px;line-height:15px;vertical-align:1px;
+  text-decoration:none;color:var(--n-accent,var(--accent,#1d6b58));border:1px solid currentColor;font-weight:600;opacity:.85}
+a.ui-co:hover{opacity:1}`;
+
+  function current() {
+    const p = location.pathname, h = decodeURIComponent(location.hash || '');
+    if (p === '/' && h.includes('tab=추추일지')) return '/#tab=추추일지';
+    return TABS.some(t => t[0] === p) ? p : null;
+  }
+  function tabbar() {
+    const cur = current();
+    const nav = document.createElement('nav');
+    nav.className = 'ui-tabbar';
+    nav.setAttribute('aria-label', '아래 메뉴');
+    nav.innerHTML = TABS.map(([href, lab, d]) =>
+      `<a href="${href}" class="${href === cur ? 'on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${lab}</a>`).join('');
+    document.body.appendChild(nav);
+    document.body.classList.add('ui-has-tabbar');
+    window.addEventListener('hashchange', () => {
+      const c = current();
+      nav.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === c));
+    });
+  }
+  function helpToggle() {
+    if (!document.body.hasAttribute('data-ui-help')) return;
+    const top = document.querySelector('.top');
+    if (!top) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'ui-help-btn'; b.textContent = 'ⓘ';
+    b.title = '설명 보기/숨기기'; b.setAttribute('aria-label', '설명 보기');
+    let on = false;
+    try { on = localStorage.getItem('uiHelp') === '1'; } catch (e) {}
+    document.body.classList.toggle('ui-help-on', on);
+    b.onclick = () => {
+      on = !on;
+      document.body.classList.toggle('ui-help-on', on);
+      try { localStorage.setItem('uiHelp', on ? '1' : '0'); } catch (e) {}
+    };
+    top.appendChild(b);
+  }
+  // 국장 TradingView 링크 옆에 "종목" 칩 — 이름은 그대로 차트로, 칩은 종목 페이지로
+  function krCode(href) {
+    const m = /symbol=KRX(?::|%3A)([0-9][0-9A-Z]{5})/i.exec(href || '');
+    return m ? m[1].toUpperCase() : null;
+  }
+  window.uiKrCode = krCode;
+  function chips(root) {
+    if (location.pathname === '/company') return;
+    (root || document).querySelectorAll('a[href*="symbol=KRX"]').forEach(a => {
+      if (a.dataset.uiCo || a.classList.contains('ui-co') || a.classList.contains('mc')) return;
+      const code = krCode(a.getAttribute('href'));
+      a.dataset.uiCo = '1';
+      if (!code || !a.textContent.trim() || /트레이딩뷰|차트|TradingView/i.test(a.textContent)) return;
+      const c = document.createElement('a');
+      c.className = 'ui-co'; c.href = '/company?q=' + code; c.textContent = '종목';
+      c.title = '종목 페이지 — 지지·저항·실적·섹터';
+      c.addEventListener('click', e => e.stopPropagation());
+      a.insertAdjacentElement('afterend', c);
+    });
+  }
+  function start() {
+    const st = document.createElement('style');
+    st.textContent = css;
+    document.head.appendChild(st);
+    tabbar();
+    helpToggle();
+    chips();
+    let pend = false;
+    new MutationObserver(() => {
+      if (pend) return;
+      pend = true;
+      requestAnimationFrame(() => { pend = false; chips(); });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();

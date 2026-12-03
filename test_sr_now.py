@@ -138,7 +138,7 @@ def test_page_text():
     assert out[0] == "11-30 2거래일 전 종가 돌파 — 473,000~549,000 (기준봉 26-01-26) · 거래량 0.20배 ✗ 절반 미만 · 그 뒤 구간 위 유지 중"
     assert "오늘(마지막 봉)" in out[1] and "✓ 절반 이상" in out[1] and "다음 며칠 종가·거래량으로 확인" in out[1]
     assert "되밀림" in out[2]
-    assert src.count("+srHTML(j)+") == 1 and 'id="sr"' in src
+    assert src.count("srHTML(j)+") == 1 and 'id="sr"' in src
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node 없음")
