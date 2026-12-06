@@ -1509,7 +1509,7 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
   <div class="hdr-row">
     <div class="hdr-brand">
       <span class="hdr-title">눌림목 스캐너</span>
-      <span class="ver mono" id="verBadge">v5.411</span>
+      <span class="ver mono" id="verBadge">v5.412</span>
       <a class="hdr-guide" href="/guide" target="_blank" title="활용 가이드 — 챕터별 탭 사용법·매매 규칙·루틴">가이드</a>
     </div>
     <div class="hdr-navs">
@@ -6960,8 +6960,11 @@ function tabHashParse(hash, tabs) {
 }
 function _tabHashTabs() {
   const seen = new Map();
+  // v5.412: 탭 이름 = 버튼의 첫 글자 노드("급등<span>2주 실험</span>"의 "급등") — 전체 textContent면 배지 글자가 붙어
+  // 홈 화면 링크 #tab=급등·#tab=돈의흐름이 못 찾고 홈으로 떨어졌다.
   document.querySelectorAll('[data-mode]').forEach(b => {
-    if (!seen.has(b.dataset.mode)) seen.set(b.dataset.mode, (b.textContent || '').trim());
+    const first = b.firstChild && b.firstChild.nodeType === 3 ? b.firstChild.textContent : b.textContent;
+    if (!seen.has(b.dataset.mode)) seen.set(b.dataset.mode, (first || '').trim());
   });
   return [...seen.entries()];
 }
@@ -13020,23 +13023,36 @@ loadHidden();              // 숨긴 종목 로드 (v5.72) — load()보다 가�
 // v5.108: load() 직접 호출 대신 applyTabViewState() — 기본 탭이 캘린더(custom
 // view)로 바뀌어서, 클릭 핸들러와 똑같이 뷰 전환 로직을 타야 정상 표시된다.
 // v5.330: URL 해시에 탭이 있으면 그 탭으로(복원이 탭 클릭 경로로 applyTabViewState를 부른다), 없거나 모르는 탭이면 기존대로.
+// v5.412: &add=는 탭 복원 전에 읽어 둔다 — 탭 버튼 클릭이 writeTabHash(replaceState)로 해시를 "#tab=…"만 남기고 덮어써서,
+// 첫 로드(종목 페이지 "+ 일지")에선 &add=가 사라진 뒤에 읽혀 일지 창이 안 열렸다(v5.410~v5.411).
+const _ADD_AT_LOAD = new URLSearchParams(String(location.hash || '').replace(/^#/, '')).get('add');
 if (!restoreTabFromHash()) applyTabViewState();
 // v5.410 종목 페이지 "+ 일지" → /#tab=추추일지&add=티커: 그 종목을 조회해 일지 추가 창을 바로 연다(lookup 카드와 같은 경로 — _searchHit).
-(async function openJournalFromHash() {
-  const a = new URLSearchParams(String(location.hash || '').replace(/^#/, '')).get('add');
+// v5.412: 스캐너를 연 채로 아래 탭(일지 = /#tab=추추일지)을 누르면 같은 페이지라 해시만 바뀐다 — 듣는 곳이 없어 아무 반응이
+// 없었다. 해시가 바뀌면 첫 로드와 같은 경로(restoreTabFromHash · 저점일지 하위 · &add=)로 연다. writeTabHash는 replaceState라 여기 안 걸린다.
+window.addEventListener('hashchange', () => {
+  if (!restoreTabFromHash()) {
+    const r = tabHashParse(location.hash, _tabHashTabs());
+    if (r && r.mode === mode && r.mode === 'lowpoint_track' && r.page && r.page !== _lpt.view) lpSetView(r.page);
+  }
+  openJournalFromHash();
+});
+openJournalFromHash(_ADD_AT_LOAD);
+async function openJournalFromHash(given) {
+  const a = given || new URLSearchParams(String(location.hash || '').replace(/^#/, '')).get('add');
   if (!a) return;
   try {
     const d = await apiJson('/api/lookup/' + encodeURIComponent(a));
     if (d && d.ticker && !d.error && !d.candidates) { _searchHit = d; openJournal(d.ticker); }
   } catch (e) { console.warn('[add] 조회 실패', e); }
   history.replaceState(null, '', location.pathname + location.hash.replace(/&add=[^&]*/, ''));
-})();
+}
 // v4.98: 진입종목 급락 알림 — 브라우저 알림 권한 요청 + 60초 자동 폴링 시작
 if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
   Notification.requestPermission().catch(() => {});
 }
 startFlashDropPolling();
 </script>
-<script src="/static/ui.js?v=5.411" defer></script>
+<script src="/static/ui.js?v=5.412" defer></script>
 </body>
 </html>

@@ -186,5 +186,5 @@ async function go(ev){if(ev)ev.preventDefault();const q=$('q').value.trim();if(!
     $('msg').textContent='';CUR=j;$('out').innerHTML=pageHTML(j,lead);loadWatch();if(location.hash==='#sr'){const d=document.getElementById('more'),e=document.getElementById('sr');if(d)d.open=true;if(e)e.scrollIntoView()}}catch(e){$('msg').textContent='불러오지 못했어: '+e.message}}
 const q0=new URLSearchParams(location.search).get('q');if(q0){$('q').value=q0;go()}
 </script>
-<script src="/static/ui.js?v=5.411" defer></script>
+<script src="/static/ui.js?v=5.412" defer></script>
 </body></html>

@@ -14,6 +14,7 @@
   padding:6px 0 calc(6px + env(safe-area-inset-bottom,0px))}
 .ui-tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;text-decoration:none;
   color:var(--n-muted,var(--muted,#5f6b65));font-family:'IBM Plex Sans KR',-apple-system,sans-serif}
+.ui-tabbar a.busy{opacity:.45}
 .ui-tabbar a.on{color:var(--n-accent,var(--accent,#1d6b58));font-weight:700}
 .ui-tabbar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 body.ui-has-tabbar{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
@@ -42,9 +43,18 @@ a.ui-co:hover{opacity:1}`;
       `<a href="${href}" class="${href === cur ? 'on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${lab}</a>`).join('');
     document.body.appendChild(nav);
     document.body.classList.add('ui-has-tabbar');
+    // v5.412: 누르는 즉시 표시 — 서버가 스캔 중이면 다음 페이지가 1~2초 늦게 열려(로컬 실측) "안 눌렸다"로 보였다.
+    nav.addEventListener('click', e => {
+      const a = e.target.closest('a');
+      if (!a) return;
+      nav.querySelectorAll('a').forEach(x => x.classList.toggle('on', x === a));
+      a.classList.add('busy');
+      setTimeout(() => a.classList.remove('busy'), 4000);
+    });
+    window.addEventListener('pageshow', () => nav.querySelectorAll('a.busy').forEach(x => x.classList.remove('busy')));
     window.addEventListener('hashchange', () => {
       const c = current();
-      nav.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === c));
+      nav.querySelectorAll('a').forEach(a => { a.classList.toggle('on', a.getAttribute('href') === c); a.classList.remove('busy'); });
     });
   }
   function helpToggle() {

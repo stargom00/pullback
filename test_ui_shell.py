@@ -198,6 +198,54 @@ def test_index_help_toggle_browser():
         b.close()
 
 
+# v5.412 — 사용자 2026-12-03 "새로만든 버튼 동작 잘하는지 다 확인해" 점검에서 나온 버그 3건
+def _const_line(src, name):
+    i = src.index(f"const {name} = ")
+    return src[i:src.index(";", i) + 1]
+
+
+def test_tab_hash_label_ignores_badge_browser():
+    """홈 화면 링크 #tab=급등·#tab=돈의흐름이 홈으로 떨어지던 버그 — 버튼 안 배지 글자가 탭 이름에 붙었다."""
+    pw = pytest.importorskip("playwright.sync_api")
+    src = open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8").read()
+    js = "\n".join([_const_line(src, "LPT_PAGES"), _const_line(src, "ABC_GRADE_VIEWS"),
+                    _fn(src, "_tabSubPages"), _fn(src, "tabHashParse"), _fn(src, "_tabHashTabs")])
+    dom = ('<button data-mode="surge_observe">급등<span class="exp-tag">2주 실험</span></button>'
+           '<button data-mode="moneyflow">돈의흐름<span> ●</span></button>'
+           '<button data-mode="lowpoint_track">저점일지</button>')
+    try:
+        with pw.sync_playwright() as p:
+            p.chromium.launch().close()
+    except Exception as e:
+        pytest.skip(str(e))
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_page()
+        pg.set_content("<body>" + dom + "</body>")
+        pg.add_script_tag(content=js + "\nwindow.__r = h => JSON.stringify(tabHashParse(h, _tabHashTabs()));")
+        got = {h: json.loads(pg.evaluate(f"__r({json.dumps(h)})")) for h in
+               ["#tab=급등", "#tab=돈의흐름", "#tab=저점일지&page=관찰", "#tab=저점일지&page=순위"]}
+        b.close()
+    assert got["#tab=급등"] == {"mode": "surge_observe", "page": None}
+    assert got["#tab=돈의흐름"] == {"mode": "moneyflow", "page": None}
+    assert got["#tab=저점일지&page=관찰"] == {"mode": "lowpoint_track", "page": "watch"}
+    assert got["#tab=저점일지&page=순위"] == {"mode": "lowpoint_track", "page": "rank"}
+
+
+def test_index_hashchange_and_add_order():
+    """① 스캐너를 연 채 아래 탭 '일지'(같은 페이지 해시만 바뀜)가 무반응이던 버그 — hashchange를 듣는다.
+    ② 종목 페이지 '+ 일지'(첫 로드 &add=)가 안 열리던 버그 — 탭 복원(replaceState로 해시 덮어씀)보다 먼저 읽는다."""
+    src = open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8").read()
+    i = src.index("window.addEventListener('hashchange', () => {\n  if (!restoreTabFromHash())")
+    body = src[i:src.index("});", i)]
+    assert "lpSetView(r.page)" in body and "openJournalFromHash()" in body
+    cap = src.index("const _ADD_AT_LOAD = ")
+    first_restore = src.index("if (!restoreTabFromHash()) applyTabViewState();")
+    assert cap < first_restore
+    assert src.count("openJournalFromHash(_ADD_AT_LOAD);") == 1
+    assert "const a = given || " in _fn(src, "openJournalFromHash")
+
+
 SABOTAGE = """
 1. upsert에서 .KS/.KQ 접미사 정규화 제거         → test_watch_list_upsert_memo_remove FAIL
 2. memo 키 없어도 메모를 비움                     → test_watch_list_upsert_memo_remove FAIL
@@ -206,4 +254,6 @@ SABOTAGE = """
 5. statusOf 돌파 up 조건에서 vol_ok 빼기          → test_company_summary_status_and_actions FAIL
 6. 저점 관찰 무효선 정의 목록에서 help 클래스 빼기 → test_index_help_folding FAIL
 7. ui.js에서 #hdrStrip 앵커 빼기(.top만)          → test_index_help_toggle_browser FAIL
+8. _tabHashTabs를 전체 textContent로 되돌리기       → test_tab_hash_label_ignores_badge_browser FAIL
+9. _ADD_AT_LOAD를 restoreTabFromHash 뒤로 옮기기   → test_index_hashchange_and_add_order FAIL
 """
