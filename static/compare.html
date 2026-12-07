@@ -118,5 +118,5 @@ async function go(e){if(e)e.preventDefault();const q=new URLSearchParams();for(c
   catch(err){$('out').innerHTML='';$('msg').textContent='불러오지 못했어: '+err.message}}
 (function init(){const q=new URLSearchParams(location.search);let any=false;for(const k of F){if(q.get(k)){$(k).value=q.get(k);any=true}}if(any&&(q.get('a')||q.get('b')))go()})();
 </script>
-<script src="/static/ui.js?v=5.412" defer></script>
+<script src="/static/ui.js?v=5.413" defer></script>
 </body></html>

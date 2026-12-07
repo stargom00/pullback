@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.413 [섹터 수급 — 사용자 2026-12-07 "업종별, 섹터별, 테마 흐름이 양호한지 수급을 체크하고싶어. 국장" → 테마 바구니 18개 · 아침 08:00 알림]
+  - sector_flow.py(순수): 테마 바구니 종목의 외국인·기관 순매수 금액(수량×그날 종가) 5·20일 합(억), 둘 다 순매수 종목 수,
+    양호 = 외+기 5일·20일 둘 다 플러스(AI 어림 정의). 표시 전용 · 측정 전.
+  - 스케줄러 _maybe_build_sector_flow — 마지막 확정 거래일 판이 없으면 만든다. naver trend에 그날 행이 종목 절반 이상 생겼을 때만
+    저장(장 마감 직후엔 전날 행만 온다), 아니면 30분 뒤 다시. sector_flow.json 60일, GET /api/sector-flow(봇 읽기).
+  - /leaders 표에 "수급 5일(외국인+기관)" 칸 + 양호 배지. 얼마냐봇 v3.06이 아침 08:00 알림.
 v5.412 [버튼 점검 — 사용자 2026-12-03 "내선 아이콘이 눌러도 반응이없어 … 새로만든 버튼 동작 잘하는지 다 확인해"]
   - 스캐너를 연 채 아래 탭 "일지"(같은 페이지, 해시만 바뀜)가 무반응 → index가 hashchange를 듣는다(탭·저점일지 하위·&add=).
   - 종목 페이지 "+ 일지"(첫 로드 &add=)가 일지 창을 못 열던 버그 → 탭 복원이 해시를 덮어쓰기 전에 &add=를 읽는다.
@@ -9179,6 +9185,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/watch-list",          # v5.410 관찰 종목 한 목록(봇 07:00·관찰종목 명령이 읽음)
     # v5.406: 주도 섹터 판 읽기(GET·읽기 전용 — leaders_api 본문에 쓰기 없음).
     "/api/leaders",
+    "/api/sector-flow",
     # v5.141: Claude API 일일 상한 경고/차단 텔레그램 발송도 마찬가지로
     # stock-alert 쪽에 이 경로를 폴링하는 코드가 추가돼야 실제 발송이 된다 —
     # 여기서는 데이터(pending_alert)만 열어둠.
@@ -9369,7 +9376,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.412"
+VERSION = "v5.413"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -13706,6 +13713,7 @@ async def _scheduler_loop():
             await _maybe_run_weekly_money_flow()   # v5.147: 돈의흐름 주 1회 전환
             await _maybe_record_turnover_rank()   # v5.403: 거래대금 상위 순위 하루 1회(KR 종가 확정 뒤)
             await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
+            await _maybe_build_sector_flow()   # v5.413: 섹터 수급(외국인·기관) 하루 1회(그날 값이 나온 뒤)
             _journal_daily_backup()   # v5.300: 날짜별 일지 사본(그날 없을 때만)
             _daily_backup(LP_TRADES_PATH, "lowpoint_trades", lock=_LP_TRADES_LOCK)   # v5.302
             _daily_backup(LP_EVALS_PATH, "lowpoint_evals", lock=_LP_EVALS_LOCK)      # v5.317
@@ -23065,6 +23073,92 @@ async def leaders_api(day: str = ""):
     d = day if day in days else sorted(days)[-1]
     return JSONResponse(_clean_nan({"ok": True, "snapshot": days[d], "days": sorted(days),
                                     "rule": {"lead_top": ld.LEAD_TOP, "min_px": ld.MIN_PX, "metrics": list(ld.METRICS)}}))
+
+
+# ── 섹터 수급 (v5.413) ─────────────────────────────────────────────
+# 사용자 2026-12-07 "업종별, 섹터별, 테마 흐름이 양호한지 수급을 체크하고싶어. 국장" → 테마 바구니 18개, 아침 08:00 알림(얼마냐봇).
+# 외국인·기관 순매수 금액(수량×그날 종가) 5·20일 합. naver trend는 장 마감 뒤에야 그날 행이 생긴다 — 종목 절반 이상이 그날 행을
+# 가질 때만 저장하고, 아니면 30분 뒤 다시 본다. 표시 전용 · 측정 전.
+SECTOR_FLOW_PATH = _resolve_persistent_path("sector_flow.json")
+_SECTOR_FLOW_LOCK = _threading.RLock()
+_sector_flow_running = False
+_sector_flow_last_try = 0.0
+SECTOR_FLOW_RETRY_SEC = 1800
+
+
+def _sector_flow_load() -> dict:
+    if not os.path.exists(SECTOR_FLOW_PATH):
+        return {}
+    with open(SECTOR_FLOW_PATH, encoding="utf-8") as f:
+        return (_json.load(f) or {}).get("days") or {}
+
+
+def _sector_flow_build_blocking(day: str) -> str:
+    import leaders as ld
+    import sector_flow as sf
+    from concurrent.futures import ThreadPoolExecutor
+    with _THEME_BASKETS_LOCK:
+        baskets = [b for b in _theme_baskets_load() if b.get("status") != "종료"]
+    tks = sorted({m["ticker"] for b in baskets for m in b["members"] if naver_kr.is_kr(m["ticker"])})
+    with ThreadPoolExecutor(8) as ex:
+        rows = dict(zip(tks, ex.map(lambda t: naver_kr.fetch_investor_trend(t, days=20), tks)))
+    failed = [t for t, r in rows.items() if r is None]
+    flows = {t: sf.member_flow(r, day) for t, r in rows.items()}
+    n_ok = sum(1 for v in flows.values() if v)
+    if not sf.ready(flows):
+        return f"{day} 아직 — 그날 행 있는 종목 {n_ok}/{len(tks)} · 조회 실패 {len(failed)} (저장 안 함, {SECTOR_FLOW_RETRY_SEC // 60}분 뒤 다시)"
+    ranked = sf.rank([sf.basket_flow(b, flows) for b in baskets])
+    with _SECTOR_FLOW_LOCK:
+        days = _sector_flow_load()
+        days[day] = {"day": day, "built_at": datetime.now(KST).isoformat(timespec="seconds"), "baskets": ranked,
+                     "n_tickers": len(tks), "n_ok": n_ok, "n_failed": len(failed)}
+        days = ld.trim(days)
+        tmp = SECTOR_FLOW_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            _json.dump({"days": days}, f, ensure_ascii=False)
+        os.replace(tmp, SECTOR_FLOW_PATH)
+    good = [b["name"] for b in ranked if b["good"]]
+    return f"{day} 기록 — 섹터 {len(ranked)} · 종목 {n_ok}/{len(tks)} · 조회 실패 {len(failed)} · 양호 {len(good)}({', '.join(good[:5])})"
+
+
+async def _maybe_build_sector_flow():
+    """스케줄러(4분마다) — 마지막 확정 거래일 수급 판이 없으면 만든다. 그날 행이 아직이면 30분 뒤 재시도. 유료 API 아님(naver)."""
+    global _sector_flow_running, _sector_flow_last_try
+    if _sector_flow_running or time.time() - _sector_flow_last_try < SECTOR_FLOW_RETRY_SEC:
+        return
+    now = datetime.now(KST)
+    thru = _lp_watch_mod().confirmed_through("KR", now.isoformat())
+    if not thru:
+        return
+    day = _last_kr_trading_day(thru)
+    try:
+        if day in _sector_flow_load():
+            return
+    except (OSError, ValueError) as e:
+        print(f"[sector-flow] 파일 읽기 실패: {e}", flush=True)
+        return
+    _sector_flow_running, _sector_flow_last_try = True, time.time()
+    try:
+        msg = await asyncio.get_event_loop().run_in_executor(_executor, _sector_flow_build_blocking, day)
+        print(f"[sector-flow] {msg}", flush=True)
+    except Exception as e:
+        print(f"[sector-flow] 만들기 실패: {type(e).__name__}: {e}", flush=True)
+    finally:
+        _sector_flow_running = False
+
+
+@app.get("/api/sector-flow")
+async def sector_flow_api(day: str = ""):
+    """섹터 수급 판(봇 읽기 개방 — GET·읽기 전용). day 없으면 마지막 판. 표시 전용 · 측정 전."""
+    try:
+        with _SECTOR_FLOW_LOCK:
+            days = _sector_flow_load()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"판 읽기 실패: {e}"}, status_code=500)
+    if not days:
+        return JSONResponse({"ok": True, "snapshot": None, "days": []})
+    d = day if day in days else sorted(days)[-1]
+    return JSONResponse(_clean_nan({"ok": True, "snapshot": days[d], "days": sorted(days)}))
 
 
 @app.get("/leaders")

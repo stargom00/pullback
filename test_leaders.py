@@ -140,7 +140,7 @@ def _fn(src, name):
 def test_page_render_real():
     src = open(os.path.join(ROOT, "static", "leaders.html"), encoding="utf-8").read()
     js = ("const esc=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'})[c]);"
-          + "".join(_fn(src, n) for n in ("fmtPct", "tv", "marketHTML", "leaderText", "basketRows", "boardHTML"))
+          + "let FLOW={};" + "".join(_fn(src, n) for n in ("fmtPct", "eok", "flowCell", "tv", "marketHTML", "leaderText", "basketRows", "boardHTML"))
           + f"const s={json.dumps(FX, ensure_ascii=False)};console.log(JSON.stringify(boardHTML(s)))")
     h = json.loads(subprocess.run(["node", "-"], input=js, capture_output=True, text=True, check=True).stdout)
     assert h.count("주도 1일째") == 5 and h.count('class="b lead"') == 5 and h.count('class="b"') == 13

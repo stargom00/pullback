@@ -71,24 +71,30 @@ function marketHTML(s){
   const rows=(s.market||[]).map(m=>m?`<tr><td>${esc(m.name)}</td><td class="n mono">${(+m.close).toLocaleString('en-US')}</td><td>${m.above50?'50일선 위':'<span class="dn">50일선 아래</span>'}${m.ma50_up?'':' <span class="mut">(50일선 내려가는 중)</span>'}</td><td class="n mono">${fmtPct(m.ret5)}</td><td class="n mono">${fmtPct(m.ret20)}</td></tr>`:'<tr><td colspan="5" class="mut">지수 일봉 없음</td></tr>').join('');
   return `<div class="box"><div class="pad"><span class="help">① 시장</span> <span class="verdict ${cls}">${esc(v)}</span></div><div class="scroll"><table><thead><tr><th>지수</th><th class="n">종가</th><th>50일선</th><th class="n">5일</th><th class="n">20일</th></tr></thead><tbody>${rows}</tbody></table></div></div>`}
 function leaderText(l){return `<a href="${tv(l.ticker)}" target="_blank" rel="noopener">${esc(l.name)}</a><span class="mut"> RS ${l.rs??'—'} · 고점 ${fmtPct(l.off_high,0)}${l.top20_rank?` · 대금 ${l.top20_rank}위`:''}</span>`}
+// v5.413 섹터 수급 칸 — 외국인+기관 순매수 금액(억) 5일 합 · 양호 = 5일·20일 둘 다 플러스(AI 어림 정의, 측정 전)
+function eok(x){if(x==null||!isFinite(x))return '—';const a=Math.abs(x);const t=a>=1e4?(x/1e4).toFixed(1)+'조':Math.round(x).toLocaleString()+'억';return `<span class="${x>0?'up':x<0?'dn':''}">${x>0?'+':''}${t}</span>`}
+function flowCell(f){if(!f)return '<span class="mut">—</span>';if(!f.n_ok)return '<span class="mut">못 받음</span>';return `${eok(f.fo5)}${f.good?' <span class="pill hot">양호</span>':''}<br><span class="mut">외 ${eok(f.f5)} · 기 ${eok(f.o5)} · 20일 ${eok(f.fo20)}</span>`}
+let FLOW={};
 function basketRows(s){
   const lead=new Set(s.lead_ids||[]);
   return (s.baskets||[]).map((b,i)=>{
-    const head=`<tr class="b${lead.has(b.id)?' lead':''}" onclick="tog('m${i}')"><td class="n mono">${b.rank??'—'}</td><td class="nm">${esc(b.name)}${lead.has(b.id)?`<span class="pill hot">주도 ${b.lead_days}일째</span>`:''}</td><td class="n mono">${b.score??'—'}</td><td class="n mono">${fmtPct(b.ret5)}</td><td class="n mono">${fmtPct(b.ret20)}</td><td class="n mono">${b.above50==null?'—':Math.round(b.above50*100)+'%'}</td><td class="n mono">${b.top20==null?'—':b.top20}</td><td>${(b.leaders||[]).slice(0,2).map(leaderText).join('<br>')||'<span class="mut">—</span>'}</td></tr>`;
-    const mem=(b.rows||[]).filter(r=>r.ok).map(r=>`<tr class="mem m${i}" hidden><td></td><td><a href="${tv(r.ticker)}" target="_blank" rel="noopener">${esc(r.name)}</a></td><td class="n mono">${r.rs??'—'}</td><td class="n mono">${fmtPct(r.ret5)}</td><td class="n mono">${fmtPct(r.ret20)}</td><td class="n">${r.above50?'위':'<span class="mut">아래</span>'}</td><td class="n mono">${r.top20_rank?r.top20_rank+'위'+(r.top20_days>1?` ${r.top20_days}일째`:''):''}</td><td class="mut">고점 ${fmtPct(r.off_high,0)}</td></tr>`).join('');
+    const head=`<tr class="b${lead.has(b.id)?' lead':''}" onclick="tog('m${i}')"><td class="n mono">${b.rank??'—'}</td><td class="nm">${esc(b.name)}${lead.has(b.id)?`<span class="pill hot">주도 ${b.lead_days}일째</span>`:''}</td><td class="n mono">${b.score??'—'}</td><td class="n mono">${fmtPct(b.ret5)}</td><td class="n mono">${fmtPct(b.ret20)}</td><td class="n mono">${b.above50==null?'—':Math.round(b.above50*100)+'%'}</td><td class="n mono">${b.top20==null?'—':b.top20}</td><td class="n mono">${flowCell(FLOW[b.id])}</td><td>${(b.leaders||[]).slice(0,2).map(leaderText).join('<br>')||'<span class="mut">—</span>'}</td></tr>`;
+    const mem=(b.rows||[]).filter(r=>r.ok).map(r=>`<tr class="mem m${i}" hidden><td></td><td><a href="${tv(r.ticker)}" target="_blank" rel="noopener">${esc(r.name)}</a></td><td class="n mono">${r.rs??'—'}</td><td class="n mono">${fmtPct(r.ret5)}</td><td class="n mono">${fmtPct(r.ret20)}</td><td class="n">${r.above50?'위':'<span class="mut">아래</span>'}</td><td class="n mono">${r.top20_rank?r.top20_rank+'위'+(r.top20_days>1?` ${r.top20_days}일째`:''):''}</td><td></td><td class="mut">고점 ${fmtPct(r.off_high,0)}</td></tr>`).join('');
     return head+mem}).join('')}
 function boardHTML(s){
   const warn=[!s.top20_known?'이 날 거래대금 순위 기록이 없어서 "대금 상위" 칸은 비어 있어':'',!s.rs_known?'스캔 캐시가 비어 RS가 없어 — 대장은 20일 수익률 순':'',s.n_ok===0?'종목 일봉을 하나도 못 받았어':''].filter(Boolean).map(w=>`<div class="msg">⚠ ${esc(w)}</div>`).join('');
-  return `${marketHTML(s)}${warn}<div class="box scroll"><table><thead><tr><th class="n">#</th><th>② 섹터</th><th class="n">점수</th><th class="n">5일</th><th class="n">20일</th><th class="n">50일선 위</th><th class="n">대금 상위20</th><th>③ 대장 (RS 순)</th></tr></thead><tbody>${basketRows(s)}</tbody></table></div><p class="help">섹터 줄을 누르면 종목 전체(RS 순)가 펼쳐져. 종목 ${s.n_ok}/${s.n_tickers}개 받음 · 만든 시각 ${esc((s.built_at||'').replace('T',' ').slice(0,16))}</p>`}
+  return `${marketHTML(s)}${warn}<div class="box scroll"><table><thead><tr><th class="n">#</th><th>② 섹터</th><th class="n">점수</th><th class="n">5일</th><th class="n">20일</th><th class="n">50일선 위</th><th class="n">대금 상위20</th><th class="n">수급 5일<br><span class="mut">외국인+기관</span></th><th>③ 대장 (RS 순)</th></tr></thead><tbody>${basketRows(s)}</tbody></table></div><p class="help">섹터 줄을 누르면 종목 전체(RS 순)가 펼쳐져. 종목 ${s.n_ok}/${s.n_tickers}개 받음 · 만든 시각 ${esc((s.built_at||'').replace('T',' ').slice(0,16))}${FLOW._day?` · 수급 ${esc(FLOW._day)} 기준(순매수 수량×그날 종가)`:' · 수급은 그날 값이 나온 뒤(보통 저녁) 채워져'}</p>`}
 function tog(c){document.querySelectorAll('tr.'+c).forEach(e=>e.hidden=!e.hidden)}
 async function load(day){
   try{const r=await fetch('/api/leaders'+(day?'?day='+encodeURIComponent(day):''));const j=await r.json();if(!j.ok)throw new Error(j.error||r.status);
     if(!j.snapshot){$('out').innerHTML='<p class="help">아직 판이 없어 — 거래일 20:10(한국 시간) 뒤, 거래대금 순위가 기록되면 처음 만들어져.</p>';return}
     const s=j.snapshot;$('day').textContent=s.day+' 종가 기준';
+    FLOW={};try{const fj=await (await fetch('/api/sector-flow?day='+encodeURIComponent(s.day))).json();
+      if(fj.ok&&fj.snapshot&&fj.snapshot.day===s.day){fj.snapshot.baskets.forEach(b=>FLOW[b.id]=b);FLOW._day=fj.snapshot.day}}catch(e){}
     $('pick').innerHTML=j.days.slice().reverse().map(d=>`<option${d===s.day?' selected':''}>${esc(d)}</option>`).join('');
     $('out').innerHTML=boardHTML(s)}
   catch(err){$('out').innerHTML=`<p class="msg">불러오지 못했어: ${esc(err.message)}</p>`}}
 load('');
 </script>
-<script src="/static/ui.js?v=5.412" defer></script>
+<script src="/static/ui.js?v=5.413" defer></script>
 </body></html>
