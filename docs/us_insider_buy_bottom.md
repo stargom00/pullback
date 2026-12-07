@@ -9,7 +9,7 @@
 
 | 항목 | 정의 |
 |---|---|
-| 내부자 거래 | SEC "Insider Transactions Data Sets"(Form 3/4/5 분기 묶음) 2019Q1~2026Q3 — 사용자가 브라우저로 받은 zip. `SUBMISSION`·`NONDERIV_TRANS`·`REPORTINGOWNER` |
+| 내부자 거래 | SEC "Insider Transactions Data Sets"(Form 3/4/5 분기 묶음) 2019Q1~2026Q1 — 사용자가 브라우저로 받은 zip 29개(2026Q2·Q3는 SEC에 아직 없음, 404 — 2026-12-07 확인). `SUBMISSION`·`NONDERIV_TRANS`·`REPORTINGOWNER` |
 | 장내 매수 | `DOCUMENT_TYPE == "4"`(정정 4/A 제외) · `TRANS_CODE == "P"` · `TRANS_ACQUIRED_DISP_CD == "A"` · 주수·단가 > 0 |
 | 누가 | `RPTOWNER_RELATIONSHIP`에 Director / Officer / TenPercentOwner 중 하나 |
 | 공개 시점 | **`FILING_DATE`**(거래일 아님 — 공시 전에는 아무도 모른다) |
