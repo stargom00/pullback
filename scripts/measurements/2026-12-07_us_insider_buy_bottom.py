@@ -98,7 +98,8 @@ def fetch_prices(syms):
                 d = d[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
             except Exception:
                 d = None
-            have[x] = d if d is not None and len(d) else None
+            if d is not None and len(d):        # 실패(연결 끊김·폐지)는 캐시에 남기지 않는다 — 다음 실행에서 다시 받는다
+                have[x] = d
         if i % 1000 == 0:
             print(f"  prices {i + len(chunk)}/{len(todo)}", flush=True)
             with open(CACHE, "wb") as f:
