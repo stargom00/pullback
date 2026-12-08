@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.416 [120일선 돌파 장대양봉 — 사용자 2026-12-08 "120일선 돌파 장대양봉(20%이상) 일때 알림받을수잇어?"]
+  - ma120_break.py(순수): 종가 ≥ 전일 종가×1.20 · 양봉(종가 > 시가) · 전일 종가 ≤ 전일 120일선 · 오늘 종가 > 120일선(오늘 올라선 날만).
+    20%·120일은 사용자 지정, 양봉·돌파 정의는 AI 판단. naver 통합 일봉(_downcast 정제), 확정 종가(20:10 KST 뒤)만.
+  - GET /api/ma120-break(봇 읽기): 화면 등락률 ≥ 12% 후보만 일봉 300일. ma120_break.json(30일). 얼마냐봇 v3.08 20:20 알림. 표시·알림 전용.
 v5.415 [조용하던 종목 거래대금 폭발 — 사용자 2026-12-08 "조용하던 종목에 거래대금이 1000억이상 터지면 알림받을수잇어?" → 20일 평균 100억 이하 · 장중+장 마감 뒤]
   - quiet_burst.py(순수): 오늘 거래대금(naver marketValue, 거래대금 순위와 같은 값) ≥ 1000억 · ETF·ETN 제외 · 오늘 전 20봉 종가×거래량
     평균 ≤ 100억(근사값). 20봉 미만(신규상장)은 판단 안 함.
@@ -9198,6 +9202,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/leaders",
     "/api/sector-flow",
     "/api/quiet-burst",
+    "/api/ma120-break",
     # v5.141: Claude API 일일 상한 경고/차단 텔레그램 발송도 마찬가지로
     # stock-alert 쪽에 이 경로를 폴링하는 코드가 추가돼야 실제 발송이 된다 —
     # 여기서는 데이터(pending_alert)만 열어둠.
@@ -9388,7 +9393,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.415"
+VERSION = "v5.416"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23219,6 +23224,73 @@ async def quiet_burst_api():
     """조용하던 종목(20일 평균 거래대금 100억 이하)에 오늘 1000억 이상 — 봇 읽기 개방(GET·읽기 전용). 표시·알림 전용."""
     try:
         res = await asyncio.get_event_loop().run_in_executor(_executor, _quiet_burst_blocking)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
+    return JSONResponse(_clean_nan(res))
+
+
+# ── 120일선 돌파 장대양봉 (v5.416) ─────────────────────────────
+# 사용자 2026-12-08 "120일선 돌파 장대양봉(20%이상) 일때 알림받을수잇어?". 정의는 ma120_break.py.
+# 확정 종가(거래일 20:10 KST 뒤)에만 판정한다 — 장중 값은 잠정치. 전 종목 시세(quiet-burst 캐시 공유)에서 화면 등락률 ≥ 12%만
+# 일봉 300일을 받아 다시 판정한다(화면 등락률은 전일 정규장 종가 기준이라 통합 일봉 기준과 다를 수 있어 문턱을 넉넉히 둔다).
+# 결과는 ma120_break.json(30일). 표시·알림 전용 · 측정 전.
+MA120_BREAK_PATH = _resolve_persistent_path("ma120_break.json")
+
+
+def _ma120_break_blocking() -> dict:
+    import ma120_break as mb
+    now = datetime.now(KST)
+    today = now.strftime("%Y-%m-%d")
+    log = {}
+    if os.path.exists(MA120_BREAK_PATH):
+        with open(MA120_BREAK_PATH, encoding="utf-8") as f:
+            log = _json.load(f) or {}
+    confirmed = is_trading_day("kr", today) and now.hour * 60 + now.minute >= KR_CLOSE_CONFIRMED_HM
+    if not confirmed:
+        last = max(log) if log else None
+        return {"ok": True, "ready": False, "reason": "오늘 KR 종가 확정 전(거래일 20:10 KST 뒤에 판정)",
+                "last_day": last, "rows": log.get(last, []) if last else []}
+    if today in log:
+        return {"ok": True, "ready": True, "day": today, "rows": log[today], "cached": True}
+    with _QB_LOCK:
+        if _qb_rows_cache["rows"] is None or time.time() - _qb_rows_cache["at"] > QB_ROWS_TTL:
+            rows, st = naver_kr.fetch_market_rows()
+            _qb_rows_cache.update(at=time.time(), rows=rows, stats=st)
+        rows, st = _qb_rows_cache["rows"], _qb_rows_cache["stats"]
+    if not rows:
+        return {"ok": False, "error": f"전 종목 시세 0건 — naver marketValue 실패({st})"}
+    day = max(r["date"] for r in rows if r.get("date"))
+    if day != today:
+        return {"ok": False, "error": f"시세 날짜 {day} ≠ 오늘 {today}"}
+    cands = [r for r in rows if r.get("is_stock") and r.get("date") == day
+             and (r.get("chg_pct") or 0) >= mb.PREFILTER_PCT]
+    found, n_fail = [], 0
+    for r in cands:
+        df = naver_kr.fetch_history(r["ticker"], days=300)
+        if df is None:
+            n_fail += 1
+            continue
+        hit = mb.check(_downcast(df), day)
+        if hit:
+            found.append({"code": r["code"], "ticker": r["ticker"], "name": r.get("name"), **hit})
+    found.sort(key=lambda x: -x["chg_pct"])
+    if n_fail == 0:                                   # 일봉 실패가 있으면 저장하지 않는다 — 다음 호출에서 다시
+        log[day] = found
+        log = {d: log[d] for d in sorted(log)[-30:]}
+        with open(MA120_BREAK_PATH + ".tmp", "w", encoding="utf-8") as f:
+            _json.dump(log, f, ensure_ascii=False)
+        os.replace(MA120_BREAK_PATH + ".tmp", MA120_BREAK_PATH)
+    print(f"[ma120-break] {day} 후보 {len(cands)} · 돌파 {len(found)} · 일봉 실패 {n_fail}", flush=True)
+    return {"ok": n_fail == 0, "ready": True, "day": day, "rows": found, "n_candidates": len(cands),
+            "n_fail": n_fail, **({"error": f"일봉 실패 {n_fail}건 — 저장 안 함"} if n_fail else {}),
+            "rule": {"ma": mb.MA, "jump_pct": mb.JUMP * 100, "prefilter_pct": mb.PREFILTER_PCT}}
+
+
+@app.get("/api/ma120-break")
+async def ma120_break_api():
+    """120일선 돌파 장대양봉(+20%↑) — 확정 종가 기준. 봇 읽기 개방(GET·읽기 전용). 표시·알림 전용."""
+    try:
+        res = await asyncio.get_event_loop().run_in_executor(_executor, _ma120_break_blocking)
     except Exception as e:
         return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
     return JSONResponse(_clean_nan(res))
