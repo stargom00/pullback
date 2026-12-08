@@ -369,6 +369,8 @@ ABC 상태 줄이 저점일지에 남던 버그). 스캔형 탭 전용 요소를
 
 **미국 내부자 매수 참고 칩 `/api/insider`(v5.414, 2026-12-08 사용자 "참고용으로 붙여줘. 확률은 높으니까")** — `sec_insider.py`(순수) + SEC(`www.sec.gov` company_tickers·Archives XML, `data.sec.gov` submissions). **SEC는 User-Agent에 연락처가 있어야 받는다 → Railway 환경변수 `SEC_USER_AGENT`(사용자가 설정, 코드에 이메일을 넣지 말 것).** submissions의 primaryDocument(`xslF345X06/…xml`)는 변환본이라 앞 폴더를 뺀 이름이 원본 XML이다. 정의는 측정(`docs/us_insider_buy_bottom.md`, **기각**)과 같다 — 칩은 참고 표시 전용, 판정·정렬에 넣지 말 것. 실데이터 픽스처 `test_fixtures/sec/`(사용자가 브라우저로 받음 — 이 컨테이너·맥 VM은 이메일 없는 UA라 SEC가 403).
 
+**조용하던 종목 거래대금 폭발 `/api/quiet-burst`(v5.415, 2026-12-08 사용자 "조용하던 종목에 거래대금이 1000억이상 터지면 알림받을수잇어?" → 20일 평균 100억 이하 · 장중+장 마감 뒤)** — `quiet_burst.py`(순수). 오늘 값 = marketValue `accumulatedTradingValue`, 평소 = **오늘 전** 20봉 종가×거래량 평균(근사 — 실제 거래대금과 몇 % 차이). 20봉 미만은 판단 안 함. 얼마냐봇 v3.07 장중 알림 + 20:20 정리. 표시·알림 전용 · 측정 전.
+
 **`.../api/stocks/theme`·`.../api/stocks/theme/{no}`** — 네이버 테마 목록·구성 종목. 테마 바구니 씨앗(`theme_baskets_seed.json`)을 만들 때 **한 번** 읽었다(v5.396) — 운영 코드는 부르지 않는다. 테마 바구니 등락률은 `marketValue` 목록을 전 종목 훑어 얻는다(`naver_kr.fetch_market_quotes`, 5분 캐시).
 
 **이 사고 유형의 공통 방어(3건 모두 같은 방식)**: 소스 상태를 매 스캔 TIMING에 남기고(`kr_universe_source`/`kr_mcap_filter_source`/`kr_earnings_source`), 0건·전량 실패면 경고 로그 + 상태줄 배지를 띄운다. **새 외부 소스를 붙일 때 이 세 가지(상태 필드·경고 로그·화면 배지)를 같이 넣을 것** — 조용한 빈 결과는 몇 달 뒤에나 발견된다.

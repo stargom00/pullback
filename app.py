@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.415 [조용하던 종목 거래대금 폭발 — 사용자 2026-12-08 "조용하던 종목에 거래대금이 1000억이상 터지면 알림받을수잇어?" → 20일 평균 100억 이하 · 장중+장 마감 뒤]
+  - quiet_burst.py(순수): 오늘 거래대금(naver marketValue, 거래대금 순위와 같은 값) ≥ 1000억 · ETF·ETN 제외 · 오늘 전 20봉 종가×거래량
+    평균 ≤ 100억(근사값). 20봉 미만(신규상장)은 판단 안 함.
+  - GET /api/quiet-burst(봇 읽기): 전 종목 시세 4분 캐시, 후보만 일봉 60일(평균 하루 캐시). 그날 잡힌 종목은 처음 잡힌 시각과 함께
+    quiet_burst.json(14일). 시세 0건이면 ok=false + 이유. 얼마냐봇 v3.07이 장중 5분마다 + 20:20 정리. 표시·알림 전용 · 측정 전.
 v5.414 [미국 내부자 매수 참고 칩 — 사용자 2026-12-08 "참고용으로 붙여줘. 확률은 높으니까"]
   - sec_insider.py(순수): SEC Form 4(4/A 제외) 장내 매수 P·취득 A·임원/이사/10% 대주주, 공시일 기준 30일 합 — 측정과 같은 정의.
   - GET /api/insider?tickers= — 하루 캐시(sec_insider.json), 티커→CIK 7일 캐시, 요청 간 0.15초. User-Agent = 환경변수
@@ -9192,6 +9197,7 @@ _BOT_READ_EXACT_PATHS = {
     # v5.406: 주도 섹터 판 읽기(GET·읽기 전용 — leaders_api 본문에 쓰기 없음).
     "/api/leaders",
     "/api/sector-flow",
+    "/api/quiet-burst",
     # v5.141: Claude API 일일 상한 경고/차단 텔레그램 발송도 마찬가지로
     # stock-alert 쪽에 이 경로를 폴링하는 코드가 추가돼야 실제 발송이 된다 —
     # 여기서는 데이터(pending_alert)만 열어둠.
@@ -9382,7 +9388,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.414"
+VERSION = "v5.415"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23151,6 +23157,71 @@ async def _maybe_build_sector_flow():
         print(f"[sector-flow] 만들기 실패: {type(e).__name__}: {e}", flush=True)
     finally:
         _sector_flow_running = False
+
+
+# ── 조용하던 종목 거래대금 폭발 (v5.415) ─────────────────────────────
+# 사용자 2026-12-08 "조용하던 종목에 거래대금이 1000억이상 터지면 알림받을수잇어?" → 20일 평균 100억 이하 · 장중 + 장 마감 뒤.
+# 전 종목 marketValue(거래대금 순위와 같은 소스) → 1000억 이상만 골라 그 종목들만 일봉으로 20일 평균을 잰다(하루 캐시).
+# 그날 잡힌 종목은 처음 잡힌 시각과 함께 quiet_burst.json에 쌓는다(저녁 정리·놓친 알림 확인용, 14일). 표시·알림 전용 · 측정 전.
+QUIET_BURST_PATH = _resolve_persistent_path("quiet_burst.json")
+_QB_LOCK = _threading.RLock()
+_qb_rows_cache = {"at": 0.0, "rows": None, "stats": None}
+_qb_avg_cache = {}          # (code, day) → 20일 평균(억) | None
+QB_ROWS_TTL = 240
+
+
+def _quiet_burst_blocking() -> dict:
+    import quiet_burst as qb
+    with _QB_LOCK:
+        if _qb_rows_cache["rows"] is None or time.time() - _qb_rows_cache["at"] > QB_ROWS_TTL:
+            rows, st = naver_kr.fetch_market_rows()
+            _qb_rows_cache.update(at=time.time(), rows=rows, stats=st)
+        rows, st = _qb_rows_cache["rows"], _qb_rows_cache["stats"]
+        if not rows:
+            return {"ok": False, "error": f"전 종목 시세 0건 — naver marketValue 실패({st})"}
+        day = max(r["date"] for r in rows if r.get("date"))
+        cands = qb.candidates(rows, day)
+        avgs, n_short, n_fail = {}, 0, 0
+        for r in cands:
+            k = (r["code"], day)
+            if k not in _qb_avg_cache:
+                df = naver_kr.fetch_history(r["ticker"], days=60)
+                if df is None:
+                    n_fail += 1
+                    continue                                  # 실패는 캐시하지 않는다 — 다음 호출에서 다시
+                a, n = qb.avg_turnover_eok(_downcast(df), day)
+                _qb_avg_cache[k] = a
+                n_short += a is None
+            avgs[r["code"]] = _qb_avg_cache[k]
+        found = qb.bursts(cands, avgs)
+        now = datetime.now(KST).isoformat(timespec="seconds")
+        log = {}
+        if os.path.exists(QUIET_BURST_PATH):
+            with open(QUIET_BURST_PATH, encoding="utf-8") as f:
+                log = _json.load(f) or {}
+        seen = {x["code"]: x for x in log.get(day, [])}
+        for x in found:
+            seen[x["code"]] = {**x, "first_seen": seen.get(x["code"], {}).get("first_seen", now), "last_seen": now}
+        log[day] = sorted(seen.values(), key=lambda x: -x["value_eok"])
+        log = {d: log[d] for d in sorted(log)[-14:]}
+        with open(QUIET_BURST_PATH + ".tmp", "w", encoding="utf-8") as f:
+            _json.dump(log, f, ensure_ascii=False)
+        os.replace(QUIET_BURST_PATH + ".tmp", QUIET_BURST_PATH)
+        print(f"[quiet-burst] {day} 1000억↑ {len(cands)} · 조용했던 {len(found)} · 오늘 누적 {len(log[day])} · "
+              f"봉 부족 {n_short} · 일봉 실패 {n_fail}", flush=True)
+        return {"ok": True, "day": day, "checked_at": now, "rows": found, "today": log[day],
+                "n_candidates": len(cands), "n_short": n_short, "n_fail": n_fail, "source": st,
+                "rule": {"min_eok": qb.MIN_EOK, "quiet_eok": qb.QUIET_EOK, "avg_bars": qb.AVG_BARS}}
+
+
+@app.get("/api/quiet-burst")
+async def quiet_burst_api():
+    """조용하던 종목(20일 평균 거래대금 100억 이하)에 오늘 1000억 이상 — 봇 읽기 개방(GET·읽기 전용). 표시·알림 전용."""
+    try:
+        res = await asyncio.get_event_loop().run_in_executor(_executor, _quiet_burst_blocking)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
+    return JSONResponse(_clean_nan(res))
 
 
 # ── 미국 내부자 장내 매수 — 참고 표시 (v5.414) ───────────────────────────
