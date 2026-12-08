@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.414 [미국 내부자 매수 참고 칩 — 사용자 2026-12-08 "참고용으로 붙여줘. 확률은 높으니까"]
+  - sec_insider.py(순수): SEC Form 4(4/A 제외) 장내 매수 P·취득 A·임원/이사/10% 대주주, 공시일 기준 30일 합 — 측정과 같은 정의.
+  - GET /api/insider?tickers= — 하루 캐시(sec_insider.json), 티커→CIK 7일 캐시, 요청 간 0.15초. User-Agent = 환경변수
+    SEC_USER_AGENT(없으면 칩에 "내부자 확인 불가"로 드러냄).
+  - 저점 관찰 미국 종목 줄에 "내부자 매수 $X · 30일" 칩(합 $10만 이상일 때만). 툴팁에 측정 기각 수치(z 2.23, 중앙값 −0.9%p).
+    표시 전용 — 판정·정렬에 안 쓴다.
 v5.413 [섹터 수급 — 사용자 2026-12-07 "업종별, 섹터별, 테마 흐름이 양호한지 수급을 체크하고싶어. 국장" → 테마 바구니 18개 · 아침 08:00 알림]
   - sector_flow.py(순수): 테마 바구니 종목의 외국인·기관 순매수 금액(수량×그날 종가) 5·20일 합(억), 둘 다 순매수 종목 수,
     양호 = 외+기 5일·20일 둘 다 플러스(AI 어림 정의). 표시 전용 · 측정 전.
@@ -9376,7 +9382,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.413"
+VERSION = "v5.414"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23145,6 +23151,97 @@ async def _maybe_build_sector_flow():
         print(f"[sector-flow] 만들기 실패: {type(e).__name__}: {e}", flush=True)
     finally:
         _sector_flow_running = False
+
+
+# ── 미국 내부자 장내 매수 — 참고 표시 (v5.414) ───────────────────────────
+# 사용자 2026-12-08 "참고용으로 붙여줘. 확률은 높으니까" — 측정 docs/us_insider_buy_bottom.md는 기각(z 2.23, 중앙값 −0.9%p)이라
+# 표시 전용. SEC는 User-Agent에 연락처가 있어야 받는다 → 환경변수 SEC_USER_AGENT(사용자가 Railway에 설정). 없으면 칩에 "확인 불가"로
+# 드러낸다(조용한 빈 결과 금지). 종목별 결과는 하루 캐시(sec_insider.json), 티커→CIK 표는 7일 캐시. 요청 간 0.15초(SEC 초당 10회 한도).
+SEC_INSIDER_PATH = _resolve_persistent_path("sec_insider.json")
+SEC_TICKERS_PATH = _resolve_persistent_path("sec_company_tickers.json")
+_SEC_LOCK = _threading.RLock()
+SEC_MAX_PER_CALL = 60
+
+
+def _sec_get_factory(ua):
+    import requests
+    last = [0.0]
+
+    def get(url):
+        wait = 0.15 - (time.time() - last[0])
+        if wait > 0:
+            time.sleep(wait)
+        last[0] = time.time()
+        r = requests.get(url, headers={"User-Agent": ua, "Accept-Encoding": "gzip, deflate"}, timeout=20)
+        return r.status_code, r.text
+    return get
+
+
+def _sec_ciks(get) -> dict:
+    import sec_insider as si
+    if os.path.exists(SEC_TICKERS_PATH) and time.time() - os.path.getmtime(SEC_TICKERS_PATH) < 7 * 86400:
+        with open(SEC_TICKERS_PATH, encoding="utf-8") as f:
+            return si.cik_map(f.read())
+    st, body = get(si.TICKERS_URL)
+    if st != 200:
+        raise RuntimeError(f"company_tickers http_{st}")
+    with open(SEC_TICKERS_PATH + ".tmp", "w", encoding="utf-8") as f:
+        f.write(body)
+    os.replace(SEC_TICKERS_PATH + ".tmp", SEC_TICKERS_PATH)
+    return si.cik_map(body)
+
+
+def _sec_insider_blocking(tickers: list) -> dict:
+    import sec_insider as si
+    ua = (os.environ.get("SEC_USER_AGENT") or "").strip()
+    if not ua:
+        return {t: {"status": "no_ua"} for t in tickers}
+    today = datetime.now(KST).date()
+    with _SEC_LOCK:
+        cache = {}
+        if os.path.exists(SEC_INSIDER_PATH):
+            with open(SEC_INSIDER_PATH, encoding="utf-8") as f:
+                cache = _json.load(f) or {}
+        out, todo = {}, []
+        for t in tickers:
+            c = cache.get(t)
+            if c and c.get("day") == today.isoformat() and c.get("status") == "ok":
+                out[t] = c
+            else:
+                todo.append(t)
+        if todo:
+            get = _sec_get_factory(ua)
+            try:
+                ciks = _sec_ciks(get)
+            except Exception as e:
+                print(f"[sec-insider] 티커표 실패: {e}", flush=True)
+                return {**out, **{t: {"status": "tickers_fail"} for t in todo}}
+            n_err = 0
+            for t in todo[:SEC_MAX_PER_CALL]:
+                try:
+                    r = si.lookup(t, get, ciks, today)
+                except Exception as e:
+                    r = {"status": f"error:{type(e).__name__}"}
+                n_err += r["status"] not in ("ok", "no_cik")
+                out[t] = cache[t] = {**r, "day": today.isoformat()}
+            for t in todo[SEC_MAX_PER_CALL:]:
+                out[t] = {"status": "later"}
+            cache = {k: v for k, v in cache.items() if v.get("day", "") >= (today - timedelta(days=3)).isoformat()}
+            with open(SEC_INSIDER_PATH + ".tmp", "w", encoding="utf-8") as f:
+                _json.dump(cache, f, ensure_ascii=False)
+            os.replace(SEC_INSIDER_PATH + ".tmp", SEC_INSIDER_PATH)
+            print(f"[sec-insider] 조회 {min(len(todo), SEC_MAX_PER_CALL)}종목 · 실패 {n_err} · 캐시 {len(tickers) - len(todo)}", flush=True)
+    return out
+
+
+@app.get("/api/insider")
+async def insider_api(tickers: str = ""):
+    """미국 종목 내부자 장내 매수 30일 요약(참고 · 측정 기각). tickers=AAPL,TPL — 최대 60개씩 새로 조회, 나머지는 later."""
+    ts = [t.strip().upper() for t in tickers.split(",") if _re_wl.fullmatch(r"[A-Za-z][A-Za-z.\-]{0,9}", t.strip())]
+    if not ts:
+        return JSONResponse({"ok": True, "rows": {}})
+    rows = await asyncio.get_event_loop().run_in_executor(_executor, _sec_insider_blocking, ts[:200])
+    return JSONResponse({"ok": True, "rows": rows})
 
 
 @app.get("/api/sector-flow")

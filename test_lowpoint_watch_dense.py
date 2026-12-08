@@ -43,7 +43,7 @@ def _state_line():
 
 FNS = ("lpwBar", "lpwSortRows", "lpwDays", "lpwGroups", "lpReturnPct", "lpDisplayName", "_lptFmt", "_lptPct",
        "_lptCode", "lpwPendingHtml", "lpwEndedLabel", "lpwDepHigh", "lpwRestPos", "lpwVolRatio", "lpwStageSplit",
-       "lpwShapeText", "lpwRestartText", "lpwTypeLabel", "lpwClassOf", "lpwSetupChip", "lpwSetupChipHtml", "lpwStirChip", "lpwStirChipHtml", "lpwDivChip", "lpwDivChipHtml", "lpwDivEntryChip", "lpwDivEntryChipHtml", "lpwDblChip", "lpwDblChipHtml", "lpwFilterKey", "lpwTypeFilters",
+       "lpwShapeText", "lpwRestartText", "lpwTypeLabel", "lpwClassOf", "lpwSetupChip", "lpwSetupChipHtml", "lpwStirChip", "lpwStirChipHtml", "lpwDivChip", "lpwDivChipHtml", "lpwDivEntryChip", "lpwDivEntryChipHtml", "lpwDblChip", "lpwDblChipHtml", "lpwInsChip", "lpwInsChipHtml", "lpwFilterKey", "lpwTypeFilters",
        "lpwTypeFilter", "lpwRefLow",
        "renderLowpointWatch")
 
@@ -52,6 +52,7 @@ def _js(expr, recs=None, extra=""):
     if not shutil.which("node"):
         pytest.skip("node 미설치")
     pre = ("const _escapeHtml = s => String(s);\nconst kstStr = () => '2026-10-07';\nconst tvUrl = (c, m) => 'tv:' + c;\n"
+           + "let _lpwIns = {};\nconst LPW_INS_NOTE = '';\nfunction lpwLoadInsider() {}\n"   # v5.414 내부자 칩 — 서버 조회는 여기서 안 함
            + _state_line() + "\n" + "\n".join(_fn(f) for f in FNS) + "\n"
            + (f"_lpw.recs = {json.dumps(recs)}; _lpw.reachPct = 5;\n" if recs is not None else "") + extra)
     p = subprocess.run(["node", "-e", pre + f"\nconsole.log(JSON.stringify({expr}));"], capture_output=True, text=True, timeout=20)

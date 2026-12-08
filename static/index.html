@@ -1307,7 +1307,9 @@ table.jr-table.lpw-table th.lpw-sort{cursor:pointer;user-select:none}
 @media (max-width:480px){.lpw-table .lpw-pxcell{display:none}.lpw-table .lpw-mhide{display:none}.lpw-table .lpw-hitchip{font-size:10px;padding:0 5px}}   /* v5.327: 좁은 화면은 종료 후보 칩 대신 행 강조만 — v5.401: 그 칩(lpw-mhide)만 숨긴다(예전엔 lpw-hitchip 전체를 숨겨 유형·일봉 준비·다이버전스 칩이 휴대폰에서 안 보였다) */
 /* /v5.326 */
 /* v5.343 유형 칩 — 색은 기존 토큰(바닥형 강조·눌림형 흐림) */
-.lpw-hitchip.lpw-type-bottom{color:var(--n-accent)}.lpw-hitchip.lpw-stir{color:var(--c-red-fg4);font-weight:700}.lpw-hitchip.lpw-div{color:var(--c-blue-fg4);font-weight:700}.lpw-hitchip.lpw-dentry{color:#fff;background:var(--c-blue-fg4);border-color:var(--c-blue-fg4);font-weight:700}.lpw-hitchip.lpw-dbl1{color:var(--c-red-fg4)}.lpw-hitchip.lpw-dbl2{color:#fff;background:var(--c-red-fg4);border-color:var(--c-red-fg4);font-weight:700}
+.lpw-hitchip.lpw-type-bottom{color:var(--n-accent)}.lpw-hitchip.lpw-stir{color:var(--c-red-fg4);font-weight:700}.lpw-hitchip.lpw-div{color:var(--c-blue-fg4);font-weight:700}.lpw-hitchip.lpw-dentry{color:#fff;background:var(--c-blue-fg4);border-color:var(--c-blue-fg4);font-weight:700}
+.lpw-ins-hit{color:var(--c-green-fg3);border-color:currentColor}
+.lpw-ins-err{color:var(--c-gray-fg4)}.lpw-hitchip.lpw-dbl1{color:var(--c-red-fg4)}.lpw-hitchip.lpw-dbl2{color:#fff;background:var(--c-red-fg4);border-color:var(--c-red-fg4);font-weight:700}
 .lpw-hitchip.lpw-type-unknown{opacity:max(.7,var(--fade-floor))}
 .lpw-hitchip.lpw-type-down{color:var(--c-blue-fg4)}
 /* v5.341 저점 순위 분류 표 — .lpr-table 아래로 한정 */
@@ -1509,7 +1511,7 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
   <div class="hdr-row">
     <div class="hdr-brand">
       <span class="hdr-title">눌림목 스캐너</span>
-      <span class="ver mono" id="verBadge">v5.413</span>
+      <span class="ver mono" id="verBadge">v5.414</span>
       <a class="hdr-guide" href="/guide" target="_blank" title="활용 가이드 — 챕터별 탭 사용법·매매 규칙·루틴">가이드</a>
     </div>
     <div class="hdr-navs">
@@ -8415,6 +8417,40 @@ function lpwDivEntryChip(r) {
                           + '이런 자리는 신호 뒤 더 내려간 경우라 매수가가 직후보다 중앙 7.7% 낮았다. 매수 = 다음 날 시가(시가가 이날 종가 +5% 이상이면 측정에서 뺐음). 승률 보장 아님.'
                         : why + ' — 표시만.') };
 }
+// v5.414 미국 내부자 장내 매수 — 참고 칩(사용자 "참고용으로 붙여줘"). 측정 docs/us_insider_buy_bottom.md는 기각이라 판정·정렬에 안 쓴다.
+// 서버 /api/insider(SEC Form 4, 공시일 기준 30일, 임원·이사·10% 대주주 장내 매수 P)를 화면이 그려진 뒤 한 번 받아 채운다.
+let _lpwIns = {};
+const LPW_INS_NOTE = '참고 · 측정 기각(2026-12-07 US 바닥 종목 1,921건: 120봉 수익 차 평균 +5.8%p, 중앙값 −0.9%p, z 2.23 — 문턱 2.24 미달)';
+function lpwInsChip(x) {
+  if (!x) return null;
+  const st = x.status || '';
+  if (st === 'ok') {
+    if (!x.hit) return null;
+    const v = x.value >= 1e6 ? `$${(x.value / 1e6).toFixed(1)}M` : `$${Math.round(x.value / 1e3)}K`;
+    return { text: `내부자 매수 ${v} · 30일`, cls: 'lpw-ins-hit',
+             title: `${x.n}건 · 마지막 공시 ${x.last || '?'} · ${(x.titles || []).join(', ')}\n${LPW_INS_NOTE}` };
+  }
+  if (st === 'no_cik' || st === 'later') return null;
+  const why = st === 'no_ua' ? '서버에 SEC_USER_AGENT가 없어요(Railway Variables)' : `SEC 조회 실패(${st})`;
+  return { text: '내부자 확인 불가', cls: 'lpw-ins-err', title: why };
+}
+function lpwInsChipHtml(r) {
+  if (r.mkt !== 'US') return '';
+  const c = lpwInsChip(_lpwIns[r.code]);
+  return `<span class="lpw-ins" data-t="${_escapeHtml(r.code)}">${c ? ` <span class="chip lpw-hitchip ${c.cls}" title="${_escapeHtml(c.title)}">${_escapeHtml(c.text)}</span>` : ''}</span>`;
+}
+async function lpwLoadInsider(recs) {
+  const need = [...new Set((recs || []).filter(r => r.mkt === 'US' && !(r.code in _lpwIns)).map(r => r.code))];
+  if (!need.length) return;
+  try {
+    const j = await (await fetch('/api/insider?tickers=' + encodeURIComponent(need.join(',')))).json();
+    Object.assign(_lpwIns, j.rows || {});
+  } catch (e) { need.forEach(t => { _lpwIns[t] = { status: 'error' }; }); }
+  document.querySelectorAll('.lpw-ins[data-t]').forEach(el => {
+    const c = lpwInsChip(_lpwIns[el.dataset.t]);
+    el.innerHTML = c ? ` <span class="chip lpw-hitchip ${c.cls}" title="${_escapeHtml(c.title)}">${_escapeHtml(c.text)}</span>` : '';
+  });
+}
 function lpwDivEntryChipHtml(r) {
   const c = lpwDivEntryChip(r);
   return c ? ` <span class="chip lpw-hitchip ${c.pass ? 'lpw-dentry' : 'lpw-div'}" title="${_escapeHtml(c.title)}">${_escapeHtml(c.text)}</span>` : '';
@@ -8776,6 +8812,7 @@ function renderLowpointHold() {
     ${interest}`;
 }
 function renderLowpointWatch() {
+  setTimeout(() => lpwLoadInsider(_lpw.recs), 0);   // v5.414 화면이 붙은 뒤 내부자 칩 채우기(미국 종목만, 하루 캐시)
   if (_lpw.error) return `<section class="n-card" style="padding:18px 22px"><div class="st-dot st-bad">관찰 목록을 불러오지 못했어요 — ${_escapeHtml(_lpw.error.message)}</div></section>`;
   const today = kstStr();
   const pct = _lpw.reachPct != null ? _lpw.reachPct : '…';   // 값은 서버(lowpoint_watch.REACH_PCT) — 화면 사본 없음
@@ -8799,7 +8836,7 @@ function renderLowpointWatch() {
     const act = lpwSortRows(g.active, _lpw.sortKey, _lpw.sortDir, today).map(r => {
       const p = lpReturnPct(r.last_close, Number(r.base_price));
       return `<tr>
-        <td class="lpw-sym">${name(r)}${lpwSetupChipHtml(r)}${lpwStirChipHtml(r)}${lpwDivChipHtml(r)}${lpwDivEntryChipHtml(r)}${lpwDblChipHtml(r)}${lpwPendingHtml(r)}</td>
+        <td class="lpw-sym">${name(r)}${lpwSetupChipHtml(r)}${lpwStirChipHtml(r)}${lpwDivChipHtml(r)}${lpwDivEntryChipHtml(r)}${lpwDblChipHtml(r)}${lpwInsChipHtml(r)}${lpwPendingHtml(r)}</td>
         <td class="r lpw-pxcell"><span class="lpw-px">${_lptFmt(r.base_price, r.mkt)} → ${r.last_close != null ? _lptFmt(r.last_close, r.mkt) : '—'}</span></td>
         <td class="r">${_lptPct(p)}</td>
         <td class="lpw-barcell">${bar(p)}</td>
@@ -8825,7 +8862,7 @@ function renderLowpointWatch() {
     const st = r.stage === 'resting' ? '' : ` <span class="chip lpw-hitchip" title="${r.stage ? '출발 다음 거래일 종가가 아직 없어요 — 숨고르기 0일' : '다음 추적 때 단계를 분류해요'}">${r.stage ? '출발' : '분류 전'}</span>`;
     const tip = rp.pos == null ? '현재가·무효선 없음' : `무효선 ${_lptFmt(r.invalid_line, r.mkt)} ~ 출발 고가 ${_lptFmt(hi, r.mkt)} 사이 ${rp.pos.toFixed(0)}% · 무효선까지 ${rp.dist >= 0 ? '+' : ''}${rp.dist.toFixed(2)}%`;
     return `<tr>
-        <td class="lpw-sym">${name(r)} ${coh(r)}${lpwSetupChipHtml(r)}${lpwStirChipHtml(r)}${lpwDivChipHtml(r)}${lpwDivEntryChipHtml(r)}${lpwDblChipHtml(r)}${st}${warn(r)}${lpwPendingHtml(r)}</td>
+        <td class="lpw-sym">${name(r)} ${coh(r)}${lpwSetupChipHtml(r)}${lpwStirChipHtml(r)}${lpwDivChipHtml(r)}${lpwDivEntryChipHtml(r)}${lpwDblChipHtml(r)}${lpwInsChipHtml(r)}${st}${warn(r)}${lpwPendingHtml(r)}</td>
         <td class="num r" title="출발일 ${_escapeHtml(r.reached_date || '')}부터">${lpwDays(r.reached_date, today) ?? '—'}일</td>
         <td class="num r" title="${_escapeHtml(r.reached_date || '')}">${r.reached_date ? _escapeHtml(String(r.reached_date).slice(5)) : '—'}</td>
         <td class="num r">${r.invalid_line != null ? _lptFmt(r.invalid_line, r.mkt) : '—'}</td>
