@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.417 [1분봉 매매 훈련 /replay — 사용자 2026-12-09 "1분봉으로 흐름을 여러가지로 나눠서 내가 매매할수잇게. 진짜처럼. 시간도 똑같고 봉움직임도 실제 흐름처럼"]
+  - minute_bank.py(순수): 받을 종목(거래대금 상위 20 + 상한가) · naver 분봉 압축 · 흐름 태그(필터용, 숫자 AI 어림값).
+  - 수집: 스케줄러가 최근 6거래일(naver 분봉 보존 한도) 중 덜 받은 날을 채운다 — 오늘은 KR 종가 확정 뒤 그날 목록, 지난날은
+    turnover_rank.json 상위 20. minute_bank/{day}/{code}.json.gz(분봉 + 직전 일봉 60개). 실패는 다음에 다시, 보존 밖은 gone.
+  - /replay: 시각 그대로 재생(실시간~120배) · 1분 안은 시가→고가·저가→종가를 지나는 틱(어림) · 시장가 ±1호가 · 상한가 매수 불가 ·
+    손절가·목표가 · 흐름별/블라인드 · 결과(홀드 비교) · GET/POST /api/replay/log(추가만). 훈련 전용 — 측정·판정에 쓰지 않는다.
 v5.416 [120일선 돌파 장대양봉 — 사용자 2026-12-08 "120일선 돌파 장대양봉(20%이상) 일때 알림받을수잇어?"]
   - ma120_break.py(순수): 종가 ≥ 전일 종가×1.20 · 양봉(종가 > 시가) · 전일 종가 ≤ 전일 120일선 · 오늘 종가 > 120일선(오늘 올라선 날만).
     20%·120일은 사용자 지정, 양봉·돌파 정의는 AI 판단. naver 통합 일봉(_downcast 정제), 확정 종가(20:10 KST 뒤)만.
@@ -9393,7 +9399,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.416"
+VERSION = "v5.417"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -13731,6 +13737,7 @@ async def _scheduler_loop():
             await _maybe_record_turnover_rank()   # v5.403: 거래대금 상위 순위 하루 1회(KR 종가 확정 뒤)
             await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
             await _maybe_build_sector_flow()   # v5.413: 섹터 수급(외국인·기관) 하루 1회(그날 값이 나온 뒤)
+            await _maybe_collect_minute_bank()   # v5.417: 1분봉 훈련 자료(최근 6거래일 · 오늘은 종가 확정 뒤)
             _journal_daily_backup()   # v5.300: 날짜별 일지 사본(그날 없을 때만)
             _daily_backup(LP_TRADES_PATH, "lowpoint_trades", lock=_LP_TRADES_LOCK)   # v5.302
             _daily_backup(LP_EVALS_PATH, "lowpoint_evals", lock=_LP_EVALS_LOCK)      # v5.317
@@ -23227,6 +23234,208 @@ async def quiet_burst_api():
     except Exception as e:
         return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
     return JSONResponse(_clean_nan(res))
+
+
+# ── 1분봉 매매 훈련 (v5.417) ─────────────────────────────────────
+# 사용자 2026-12-09 "이거 매매훈련할수잇게 만들어봐. 1분봉으로 흐름을 여러가지로 나눠서 내가 매매할수잇게. 진짜처럼. 시간도 똑같고
+# 봉움직임도 실제 흐름처럼 구현해서. 자료는 기존 데이터로 … 실시간에서 대응하는 연습을 하고싶어."(책 Figure 75 손글씨: 거래대금 몰리는
+# 상한가 종목 흐름 보면서 대응하기). naver 분봉은 최근 6거래일만 남아서, 거래일 KR 종가 확정 뒤 그날 거래대금 상위 20 + 상한가 종목의
+# 분봉과 직전 일봉 60개를 minute_bank/{day}/{code}.json.gz로 쌓는다. 지난 6거래일은 turnover_rank.json의 상위 20으로 한 번 채운다.
+# 화면 /replay(static/replay.html). 훈련 기록은 replay_log.json. 표시·훈련 전용 — 측정이나 판정에 쓰지 않는다.
+MINUTE_BANK_DIR = _resolve_persistent_path("minute_bank")
+MINUTE_BANK_INDEX = os.path.join(MINUTE_BANK_DIR, "index.json")
+REPLAY_LOG_PATH = _resolve_persistent_path("replay_log.json")
+_MB_LOCK = _threading.RLock()
+_mb_running = False
+MB_BACKFILL_DAYS = 6          # naver 분봉 보존 거래일 수(2026-10-07 실측)
+
+
+def _mb_index_load() -> dict:
+    if not os.path.exists(MINUTE_BANK_INDEX):
+        return {}
+    with open(MINUTE_BANK_INDEX, encoding="utf-8") as f:
+        return _json.load(f) or {}
+
+
+def _mb_index_write(idx: dict) -> None:
+    os.makedirs(MINUTE_BANK_DIR, exist_ok=True)
+    with open(MINUTE_BANK_INDEX + ".tmp", "w", encoding="utf-8") as f:
+        _json.dump(idx, f, ensure_ascii=False)
+    os.replace(MINUTE_BANK_INDEX + ".tmp", MINUTE_BANK_INDEX)
+
+
+def _mb_file(day: str, code: str) -> str:
+    return os.path.join(MINUTE_BANK_DIR, day, f"{code}.json.gz")
+
+
+def _minute_bank_collect_blocking(day: str, picks: list) -> str:
+    """그날 종목들 분봉 + 직전 일봉 60개 저장. 실패(None)는 남겨 다음에 다시, 빈 응답([] = 보존 기간 밖)은 gone으로 기록."""
+    import gzip
+    import minute_bank as mb
+    from datetime import date as _date
+    lw = _lp_watch_mod()
+    with _MB_LOCK:
+        idx = _mb_index_load()
+    ent = idx.get(day) or {"items": [], "gone": [], "fail": []}
+    have = {x["code"] for x in ent["items"]} | set(ent["gone"])
+    fail, n_new = [], 0
+    for p in picks:
+        if p["code"] in have:
+            continue
+        bars = lw.fetch_minutes(p["code"], _date.fromisoformat(day))
+        time.sleep(0.15)
+        if bars is None:
+            fail.append(p["code"])
+            continue
+        cb = mb.compact(bars, day)
+        if not mb.session(cb):
+            ent["gone"].append(p["code"])
+            continue
+        df = naver_kr.fetch_history(p["ticker"], days=200)
+        time.sleep(0.15)
+        if df is None:
+            fail.append(p["code"])
+            continue
+        df = _downcast(df)
+        df = df[df.index.strftime("%Y-%m-%d") < day].tail(60)
+        daily = [[str(i.date()), float(r.Open), float(r.High), float(r.Low), float(r.Close), float(r.Volume)]
+                 for i, r in df.iterrows()]
+        os.makedirs(os.path.join(MINUTE_BANK_DIR, day), exist_ok=True)
+        path = _mb_file(day, p["code"])
+        with gzip.open(path + ".tmp", "wt", encoding="utf-8") as f:
+            _json.dump({"day": day, **{k: p.get(k) for k in ("code", "ticker", "name", "why")}, "bars": cb, "daily": daily},
+                       f, ensure_ascii=False, separators=(",", ":"))
+        os.replace(path + ".tmp", path)
+        ent["items"].append(mb.summary(day, p, cb, daily))
+        n_new += 1
+    ent["fail"] = fail
+    ent["done"] = not fail
+    with _MB_LOCK:
+        idx = _mb_index_load()
+        idx[day] = ent
+        _mb_index_write(idx)
+    return f"{day} 대상 {len(picks)} · 새로 {n_new} · 누적 {len(ent['items'])} · 보존 밖 {len(ent['gone'])} · 실패 {len(fail)}"
+
+
+def _mb_backfill_days(today: str, confirmed_today: bool) -> list:
+    """분봉이 아직 남아 있을 최근 거래일들(오래된 순). 오늘은 종가 확정 뒤에만."""
+    out, d = [], datetime.fromisoformat(today).date()
+    if not confirmed_today:
+        d -= timedelta(days=1)
+    while len(out) < MB_BACKFILL_DAYS:
+        if is_trading_day("kr", str(d)):
+            out.append(str(d))
+        d -= timedelta(days=1)
+    return sorted(out)
+
+
+def _minute_bank_run_blocking(today: str, confirmed_today: bool) -> list:
+    import minute_bank as mb
+    import turnover_rank as tr
+    msgs = []
+    idx = _mb_index_load()
+    ranks = _turnover_rank_load()
+    for day in _mb_backfill_days(today, confirmed_today):
+        if (idx.get(day) or {}).get("done"):
+            continue
+        if day == today:
+            rows, st = naver_kr.fetch_market_rows()
+            d0, top = tr.snapshot(rows)
+            if d0 != today or not top:
+                msgs.append(f"{day} 시세 날짜 {d0}·상위 {len(top)} — 건너뜀")
+                continue
+            picks = mb.pick(top, rows, day)
+        elif day in ranks:
+            picks = mb.pick(ranks[day])
+        else:
+            msgs.append(f"{day} 거래대금 순위 기록 없음 — 건너뜀")
+            continue
+        msgs.append(_minute_bank_collect_blocking(day, picks))
+    return msgs
+
+
+async def _maybe_collect_minute_bank():
+    """스케줄러(4분마다) — 최근 6거래일 중 다 못 받은 날을 채운다. 오늘은 KR 종가 확정 뒤. 유료 API 아님(naver)."""
+    global _mb_running
+    now = datetime.now(KST)
+    today = now.strftime("%Y-%m-%d")
+    if _mb_running:
+        return
+    confirmed = is_trading_day("kr", today) and now.hour * 60 + now.minute >= KR_CLOSE_CONFIRMED_HM
+    try:
+        idx = _mb_index_load()
+    except (OSError, ValueError) as e:
+        print(f"[minute-bank] 목록 읽기 실패: {e}", flush=True)
+        return
+    if all((idx.get(d) or {}).get("done") for d in _mb_backfill_days(today, confirmed)):
+        return
+    _mb_running = True
+    try:
+        msgs = await asyncio.get_event_loop().run_in_executor(_executor, _minute_bank_run_blocking, today, confirmed)
+        for m in msgs:
+            print(f"[minute-bank] {m}", flush=True)
+    except Exception as e:
+        print(f"[minute-bank] 수집 실패: {type(e).__name__}: {e}", flush=True)
+    finally:
+        _mb_running = False
+
+
+@app.get("/replay")
+async def replay_page():
+    """v5.417 1분봉 매매 훈련."""
+    return FileResponse("static/replay.html", headers=_NO_CACHE_HEADERS)
+
+
+@app.get("/api/replay/list")
+async def replay_list():
+    """훈련 문제 목록(날짜 내림차순). 실패·보존 밖 수도 같이 — 조용한 빈 목록 금지."""
+    try:
+        idx = _mb_index_load()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"목록 읽기 실패: {e}"}, status_code=500)
+    days = [{"day": d, "items": idx[d]["items"], "gone": len(idx[d].get("gone", [])), "fail": len(idx[d].get("fail", [])),
+             "done": idx[d].get("done", False)} for d in sorted(idx, reverse=True)]
+    return JSONResponse({"ok": True, "days": days, "n": sum(len(x["items"]) for x in days), "collecting": _mb_running})
+
+
+@app.get("/api/replay/data/{day}/{code}")
+async def replay_data(day: str, code: str):
+    import gzip
+    if not _re_wl.fullmatch(r"\d{4}-\d{2}-\d{2}", day) or not _re_wl.fullmatch(r"[0-9A-Z]{6}", code):
+        return JSONResponse({"ok": False, "error": "잘못된 날짜·코드"}, status_code=400)
+    path = _mb_file(day, code)
+    if not os.path.exists(path):
+        return JSONResponse({"ok": False, "error": "자료 없음"}, status_code=404)
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        return JSONResponse({"ok": True, **_json.load(f)})
+
+
+@app.get("/api/replay/log")
+async def replay_log_get():
+    try:
+        return JSONResponse({"ok": True, "items": _rec_list_load(REPLAY_LOG_PATH)})
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+
+
+@app.post("/api/replay/log")
+async def replay_log_post(req: Request):
+    """훈련 한 판 결과 한 건 추가(덮어쓰기 없음 — 추가만)."""
+    try:
+        body = await req.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "JSON 아님"}, status_code=400)
+    keep = ("day", "code", "name", "mode", "speed", "start_cash", "end_value", "pnl_pct", "trades", "hold_pct", "note", "tags")
+    rec = {k: body.get(k) for k in keep}
+    if not rec["day"] or not rec["code"] or not isinstance(rec["trades"], list) or len(rec["trades"]) > 500:
+        return JSONResponse({"ok": False, "error": "day·code·trades 필요"}, status_code=400)
+    rec["id"] = uuid.uuid4().hex[:12]
+    rec["saved_at"] = datetime.now(KST).isoformat(timespec="seconds")
+    with _MB_LOCK:
+        items = _rec_list_load(REPLAY_LOG_PATH)
+        items.append(rec)
+        _rec_list_write(REPLAY_LOG_PATH, items[-1000:])
+    return JSONResponse({"ok": True, "id": rec["id"], "count": len(items)})
 
 
 # ── 120일선 돌파 장대양봉 (v5.416) ─────────────────────────────
