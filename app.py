@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.418 [1분봉 규칙 훈련 — 사용자 2026-12-09 "사례를 계속 보낼테니까 규칙으로 모아두고 똑같은 훈련매매를 만들수잇어?"]
+  - static/replay_rules.json: 책 사례(Figure 75·80)에서 모은 규칙 5개(과제·요점·자가 체크·출처). 사례가 오면 여기에 더한다.
+  - minute_bank: 같은 모양 자리 찾기 base_floor(기준봉 → 위로 → 발바닥 되돌림)·wick_exit(신고가 윗꼬리+거래량). 숫자는 AI 어림값.
+    summary에 setups·detect_v — 정의가 바뀌면 /api/replay/list가 저장된 문제의 자리를 다시 찾아 저장(_mb_refresh_setups).
+  - /replay "규칙 훈련": 규칙 고르기 → 그 자리 20분 전부터 블라인드 재생 · 과제 카드 · 끝나면 자리 점선 + 자가 체크(기록에 rule·setup_at·checks).
 v5.417 [1분봉 매매 훈련 /replay — 사용자 2026-12-09 "1분봉으로 흐름을 여러가지로 나눠서 내가 매매할수잇게. 진짜처럼. 시간도 똑같고 봉움직임도 실제 흐름처럼"]
   - minute_bank.py(순수): 받을 종목(거래대금 상위 20 + 상한가) · naver 분봉 압축 · 흐름 태그(필터용, 숫자 AI 어림값).
   - 수집: 스케줄러가 최근 6거래일(naver 분봉 보존 한도) 중 덜 받은 날을 채운다 — 오늘은 KR 종가 확정 뒤 그날 목록, 지난날은
@@ -9399,7 +9404,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.417"
+VERSION = "v5.418"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23386,16 +23391,42 @@ async def replay_page():
     return FileResponse("static/replay.html", headers=_NO_CACHE_HEADERS)
 
 
+def _mb_refresh_setups() -> dict:
+    """v5.418 규칙 자리 찾기 정의(minute_bank.DETECT_V)가 바뀐 항목만 파일을 다시 읽어 setups를 채운다 — 바뀐 게 있을 때만 저장."""
+    import gzip
+    import minute_bank as mb
+    with _MB_LOCK:
+        idx = _mb_index_load()
+        n = 0
+        for d, ent in idx.items():
+            for it in ent.get("items", []):
+                if it.get("detect_v") == mb.DETECT_V:
+                    continue
+                path = _mb_file(d, it["code"])
+                if not os.path.exists(path):
+                    continue
+                with gzip.open(path, "rt", encoding="utf-8") as f:
+                    it["setups"] = mb.setups(_json.load(f)["bars"])
+                it["detect_v"] = mb.DETECT_V
+                n += 1
+        if n:
+            _mb_index_write(idx)
+            print(f"[minute-bank] 규칙 자리 다시 찾음 {n}건(정의 v{mb.DETECT_V})", flush=True)
+    return idx
+
+
 @app.get("/api/replay/list")
 async def replay_list():
     """훈련 문제 목록(날짜 내림차순). 실패·보존 밖 수도 같이 — 조용한 빈 목록 금지."""
     try:
-        idx = _mb_index_load()
+        idx = await asyncio.get_event_loop().run_in_executor(_executor, _mb_refresh_setups)
     except (OSError, ValueError) as e:
         return JSONResponse({"ok": False, "error": f"목록 읽기 실패: {e}"}, status_code=500)
     days = [{"day": d, "items": idx[d]["items"], "gone": len(idx[d].get("gone", [])), "fail": len(idx[d].get("fail", [])),
              "done": idx[d].get("done", False)} for d in sorted(idx, reverse=True)]
-    return JSONResponse({"ok": True, "days": days, "n": sum(len(x["items"]) for x in days), "collecting": _mb_running})
+    import minute_bank as mb
+    return JSONResponse({"ok": True, "days": days, "n": sum(len(x["items"]) for x in days), "collecting": _mb_running,
+                         "lead": mb.LEAD, "detect_v": mb.DETECT_V})
 
 
 @app.get("/api/replay/data/{day}/{code}")
@@ -23425,7 +23456,8 @@ async def replay_log_post(req: Request):
         body = await req.json()
     except Exception:
         return JSONResponse({"ok": False, "error": "JSON 아님"}, status_code=400)
-    keep = ("day", "code", "name", "mode", "speed", "start_cash", "end_value", "pnl_pct", "trades", "hold_pct", "note", "tags")
+    keep = ("day", "code", "name", "mode", "speed", "start_cash", "end_value", "pnl_pct", "trades", "hold_pct", "note", "tags",
+            "rule", "setup_at", "checks")
     rec = {k: body.get(k) for k in keep}
     if not rec["day"] or not rec["code"] or not isinstance(rec["trades"], list) or len(rec["trades"]) > 500:
         return JSONResponse({"ok": False, "error": "day·code·trades 필요"}, status_code=400)

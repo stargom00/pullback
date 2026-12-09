@@ -197,3 +197,79 @@ def test_backfill_days_and_wiring():
 def test_no_direct_json_on_fetch():
     src = open(os.path.join(HERE, "static", "replay.html"), encoding="utf-8").read()
     assert src.count("(await fetch(") == 0 and src.count("getJ(") >= 5
+
+
+# ── v5.418 규칙 훈련 ─────────────────────────────────────────
+def _calm(n=40, p=1000.0):
+    """잔잔한 앞부분(거래량 100) — 실데이터처럼 봉마다 다른 시각."""
+    return [[f"{9 + (i // 60):02d}{i % 60:02d}", p, p + 2, p - 2, p + (1 if i % 2 else -1), 100] for i in range(n)]
+
+
+def _t(i):
+    return f"{9 + (i // 60):02d}{i % 60:02d}"
+
+
+def test_detect_base_floor():
+    b = _calm()
+    b.append([_t(40), 1000, 1032, 999, 1030, 900])            # 기준봉: +3% 양봉 · 거래량 9배
+    b += [[_t(41 + k), 1030 + k, 1045 + k, 1028 + k, 1040 + k, 200] for k in range(5)]   # 위로 감
+    b += [[_t(46 + k), 1040 - 6 * k, 1041 - 6 * k, 1030 - 6 * k, 1034 - 6 * k, 150] for k in range(6)]  # 흘러내림
+    assert mb.base_bars(b) == [40]
+    hit = mb.find_base_floor(b)
+    j = next(k for k in range(41, len(b)) if b[k][3] <= 1000 * 1.005)
+    assert hit == [b[j][0]]
+    # 위로 가지 않고 바로 발바닥이면 자리 아님(쫓아 내려가는 게 아니라 '갔다가 오는' 자리)
+    b2 = _calm() + [[_t(40), 1000, 1032, 999, 1030, 900], [_t(41), 1029, 1029, 999, 1001, 200]]
+    assert mb.find_base_floor(b2) == []
+
+
+def test_detect_wick_exit():
+    b = _calm()
+    b.append([_t(40), 1000, 1040, 999, 1005, 800])            # 신고가 · 윗꼬리 35/41 · 거래량 8배
+    assert mb.find_wick_exit(b) == [_t(40)]
+    b[-1] = [_t(40), 1000, 1040, 999, 1035, 800]               # 꼬리 짧으면 아님
+    assert mb.find_wick_exit(b) == []
+    b[-1] = [_t(40), 1000, 1040, 999, 1005, 200]               # 거래량 2배면 아님
+    assert mb.find_wick_exit(b) == []
+
+
+def test_setups_real_flat_day_empty_and_in_summary():
+    b = mb.compact(RAW, DAY)
+    assert mb.setups(b) == {}                                    # 꿈비 10-06: 잔잔한 날 — 자리 없음
+    s = mb.summary(DAY, {"code": "407400"}, b, [])
+    assert s["setups"] == {} and s["detect_v"] == mb.DETECT_V
+
+
+def test_rules_file_consistent():
+    r = json.load(open(os.path.join(HERE, "static", "replay_rules.json"), encoding="utf-8"))["rules"]
+    ids = [x["id"] for x in r]
+    assert len(ids) == len(set(ids)) >= 5
+    for x in r:
+        assert x["detector"] is None or x["detector"] in mb.DETECTORS, x["id"]
+        assert x["task"] and x["checks"] and x["points"] and x["source"]
+
+
+def test_js_start_at_and_rule_rows():
+    tl = [{"t": t} for t in ["0900", "0901", "0902", "0930", "0931"]]
+    assert _node(f"[startAt({json.dumps(tl)}, '0931', 20), startAt({json.dumps(tl)}, '0905', 20), startAt({json.dumps(tl)}, null, 20)]") == [3, 0, 0]
+    lst = [{"code": "A", "setups": {"base_floor": ["0931", "1010"]}}, {"code": "B", "setups": {}}, {"code": "C"}]
+    r = _node(f"[ruleRows({{detector:'base_floor'}}, {json.dumps(lst)}).map(x=>[x.it.code,x.at]), ruleRows({{detector:null}}, {json.dumps(lst)}).length]")
+    assert r == [[["A", "0931"], ["A", "1010"]], 3]
+
+
+def test_list_refreshes_setups_and_log_keeps_rule(srv):
+    from fastapi.testclient import TestClient
+    app, _ = srv
+    app._minute_bank_collect_blocking(DAY, [{"code": "407400", "ticker": "407400.KQ", "name": "꿈비", "why": "x"}])
+    idx = app._mb_index_load()
+    idx[DAY]["items"][0].pop("setups")
+    idx[DAY]["items"][0]["detect_v"] = 0                         # 옛 정의로 저장된 항목
+    app._mb_index_write(idx)
+    c = TestClient(app.app)
+    j = c.get("/api/replay/list").json()
+    assert j["days"][0]["items"][0]["detect_v"] == mb.DETECT_V and j["lead"] == mb.LEAD
+    assert app._mb_index_load()[DAY]["items"][0]["setups"] == {}  # 다시 찾아 저장됨
+    body = {"day": DAY, "code": "407400", "trades": [], "rule": "base_floor", "setup_at": "0931", "checks": {"q": True}}
+    c.post("/api/replay/log", json=body)
+    it = c.get("/api/replay/log").json()["items"][-1]
+    assert it["rule"] == "base_floor" and it["setup_at"] == "0931" and it["checks"] == {"q": True}

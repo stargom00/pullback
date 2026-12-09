@@ -71,12 +71,15 @@ textarea{font:inherit;width:100%;min-height:60px;border:1px solid var(--n-line2)
     <div class="ctrl" style="margin-bottom:8px">
       <span class="chip on" data-mode="flow" onclick="setMode('flow')">흐름별</span>
       <span class="chip" data-mode="blind" onclick="setMode('blind')">블라인드</span>
+      <span class="chip" data-mode="rule" onclick="setMode('rule')">규칙 훈련</span>
       <span class="sp"></span>
       <label class="lb">시드 <select id="cashSel"><option value="1000000">100만</option><option value="10000000" selected>1,000만</option><option value="50000000">5,000만</option></select></label>
       <label class="lb"><input type="checkbox" id="afterChk"> 애프터마켓까지</label>
       <button class="btn pri" onclick="randomPick()">🎲 랜덤 시작</button>
     </div>
-    <div class="help">흐름별 = 종목과 흐름 태그를 보고 골라요. 블라인드 = 이름·태그를 가리고 끝나면 공개해요.</div>
+    <div class="help">흐름별 = 종목과 흐름 태그를 보고 골라요. 블라인드 = 이름·태그를 가리고 끝나면 공개해요. 규칙 훈련 = 책 사례에서 모은 규칙을 고르면, 같은 모양이 나온 자리 직전부터 시작해요.</div>
+    <div class="chips hide" id="ruleChips" style="margin:8px 0"></div>
+    <div class="box hide" id="ruleCard" style="margin-bottom:8px"></div>
     <div class="chips" id="tagChips" style="margin:8px 0"></div>
     <div id="listMsg" class="lb"></div>
     <div style="overflow-x:auto"><table><thead><tr><th>날짜</th><th>종목</th><th>왜 담겼나</th><th>흐름</th></tr></thead><tbody id="listBody"></tbody></table></div>
@@ -85,6 +88,7 @@ textarea{font:inherit;width:100%;min-height:60px;border:1px solid var(--n-line2)
 
   <!-- 훈련 -->
   <div id="playView" class="hide">
+    <div class="box hide" id="taskCard" style="margin-bottom:12px"></div>
     <div class="box hud">
       <span class="clock mono" id="clock">09:00:00</span>
       <span class="nm" id="nm">???</span>
@@ -125,6 +129,7 @@ textarea{font:inherit;width:100%;min-height:60px;border:1px solid var(--n-line2)
   <div id="resView" class="box res hide">
     <h2 id="resTitle">결과</h2>
     <div id="resBody"></div>
+    <div id="resChecks"></div>
     <textarea id="memo" placeholder="복기 메모 — 왜 샀나, 어디서 흔들렸나"></textarea>
     <div class="ctrl" style="margin-top:8px"><button class="btn pri" id="saveBtn" onclick="saveLog()">기록 저장</button>
       <button class="btn" onclick="replaySame()">같은 문제 다시</button><button class="btn" onclick="toList()">다른 문제</button><span class="lb" id="saveMsg"></span></div>
@@ -184,6 +189,21 @@ function timeline(bars, after){
   return out;
 }
 
+// 규칙 자리(hhmm)가 있으면 lead분 전 시간표 위치, 없으면 0. 09:00보다 앞이면 0.
+function startAt(tl, at, lead){
+  if (!at) return 0;
+  const want = hhmmAdd(at, -lead);
+  const i = tl.findIndex(x => x.t >= want);
+  return Math.max(0, i);
+}
+// 규칙 → [{it, at}] — 자리 찾기 규칙이면 문제마다 자리별 한 줄, 없으면 모든 문제 09:00부터.
+function ruleRows(rule, list){
+  list = list || LIST;
+  if (!rule.detector) return list.map(it => ({it, at: null}));
+  const out = [];
+  for (const it of list) for (const at of ((it.setups || {})[rule.detector] || [])) out.push({it, at});
+  return out;
+}
 function sma(arr, n){ const out = []; let s = 0; for (let i = 0; i < arr.length; i++){ s += arr[i]; if (i >= n) s -= arr[i - n]; out.push(i >= n - 1 ? s / n : null); } return out; }
 
 // 계좌 — 시장가 체결. 매수: 지금가+1호가(상한가면 체결 안 됨), 매도: 지금가−1호가(하한가 아래로는 안 감).
@@ -230,19 +250,25 @@ const fmt = n => n == null || isNaN(n) ? '-' : Math.round(n).toLocaleString('ko-
 const pct = n => n == null || isNaN(n) ? '-' : (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
 function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1600); }
 
-let LIST = [], MODE = 'flow', TAGF = null;
+let LIST = [], MODE = 'flow', TAGF = null, RULES = [], RULE = null, LEAD = 20;
 let S = null;          // 한 판의 상태
 const SPEEDS = [1, 2, 5, 10, 30, 60, 120];
 let SPEED = 1, BUYFRAC = 0.5;
 
 function setMode(m){ MODE = m; document.querySelectorAll('[data-mode]').forEach(e => e.classList.toggle('on', e.dataset.mode === m)); renderList(); }
+async function loadRules(){
+  try{ const j = await getJ('/static/replay_rules.json'); RULES = j.rules || []; }
+  catch(e){ RULES = []; $('ruleCard').innerHTML = `<span class="bad">규칙 파일을 못 받았어요: ${esc(e.message)}</span>`; }
+}
+function setRule(id){ RULE = RULES.find(r => r.id === id) || null; renderList(); }
+function ruleCardHtml(r){ return `<b>${esc(r.name)}</b> <span class="lb">${esc(r.source)}</span><div style="margin:4px 0">${esc(r.task)}</div><ul class="lb" style="margin:0;padding-left:18px">${r.points.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`; }
 
 async function loadList(){
   $('listMsg').textContent = '불러오는 중…';
   try{
     const j = await getJ('/api/replay/list');
     if (!j.ok) throw new Error(j.error || '목록 오류');
-    LIST = [];
+    LIST = []; LEAD = j.lead || 20;
     for (const d of j.days) for (const it of d.items) LIST.push(it);
     const miss = j.days.filter(d => d.fail || !d.done).map(d => d.day.slice(5));
     $('listMsg').textContent = `${LIST.length}문제 · ${j.days.length}거래일` + (j.collecting ? ' · 지금 자료 받는 중' : '') +
@@ -257,32 +283,55 @@ function setTag(t){ TAGF = t === '전체' ? null : t; document.querySelectorAll(
 function filtered(){ return LIST.filter(x => !TAGF || (x.tags || []).includes(TAGF)); }
 function renderList(){
   const rows = filtered();
-  $('tagChips').classList.toggle('hide', MODE === 'blind');
+  $('tagChips').classList.toggle('hide', MODE !== 'flow');
+  $('ruleChips').classList.toggle('hide', MODE !== 'rule');
+  $('ruleCard').classList.toggle('hide', MODE !== 'rule' || !RULE);
+  if (MODE === 'rule'){
+    $('ruleChips').innerHTML = RULES.map(r => `<span class="chip${RULE && RULE.id === r.id ? ' on' : ''}" onclick="setRule('${esc(r.id)}')">${esc(r.name)} <span class="mono">${ruleRows(r).length}</span></span>`).join('') || '<span class="lb">규칙이 없어요</span>';
+    if (RULE) $('ruleCard').innerHTML = ruleCardHtml(RULE);
+    const rr = RULE ? ruleRows(RULE) : [];
+    $('listBody').innerHTML = !RULE ? '<tr><td colspan="4" class="mut">위에서 규칙을 고르세요</td></tr>'
+      : rr.length ? rr.map((x, i) => `<tr class="pick" onclick="start(${LIST.indexOf(x.it)}, {rule: '${esc(RULE.id)}', at: ${x.at ? `'${x.at}'` : 'null'}})"><td class="mono">${x.it.day.slice(5)}</td><td>문제 ${i + 1}</td><td class="mut">${x.at ? '그 자리 ' + LEAD + '분 전부터' : '09:00부터'}</td><td class="mut">끝나면 공개</td></tr>`).join('')
+      : '<tr><td colspan="4" class="mut">아직 같은 모양이 나온 자료가 없어요 — 자료가 쌓이면 생겨요</td></tr>';
+    return;
+  }
   $('listBody').innerHTML = rows.map((x, i) => MODE === 'blind'
     ? `<tr class="pick" onclick="start(${LIST.indexOf(x)})"><td class="mono">${x.day.slice(5)}</td><td>문제 ${i + 1}</td><td class="mut">가려짐</td><td class="mut">끝나면 공개</td></tr>`
     : `<tr class="pick" onclick="start(${LIST.indexOf(x)})"><td class="mono">${x.day.slice(5)}</td><td><b>${esc(x.name)}</b> <span class="mut mono">${esc(x.code)}</span></td><td class="mut">${esc(x.why)}</td><td>${(x.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('') || '<span class="mut">-</span>'}</td></tr>`).join('');
 }
-function randomPick(){ const rows = MODE === 'blind' ? LIST : filtered(); if (!rows.length) return toast('문제가 없어요'); start(LIST.indexOf(rows[Math.floor(Math.random() * rows.length)])); }
+function randomPick(){
+  if (MODE === 'rule'){ if (!RULE) return toast('규칙을 먼저 고르세요'); const rr = ruleRows(RULE); if (!rr.length) return toast('같은 모양 자료가 아직 없어요'); const x = rr[Math.floor(Math.random() * rr.length)]; return start(LIST.indexOf(x.it), {rule: RULE.id, at: x.at}); }
+  const rows = MODE === 'blind' ? LIST : filtered(); if (!rows.length) return toast('문제가 없어요'); start(LIST.indexOf(rows[Math.floor(Math.random() * rows.length)]));
+}
 
-async function start(i){
+async function start(i, opts){
   const it = LIST[i]; if (!it) return;
+  opts = opts || {};
   let d;
   try{ d = await getJ(`/api/replay/data/${it.day}/${it.code}`); if (!d.ok) throw new Error(d.error); }
   catch(e){ return toast('자료를 못 받았어요: ' + e.message); }
   const prev = d.daily.length ? d.daily[d.daily.length - 1][4] : d.bars[0][1];
   const after = $('afterChk').checked;
   S = {it, d, prev, lim: {up: limitUp(prev), dn: limitDn(prev)}, tl: timeline(d.bars.filter(b => after || b[0] <= '1530'), after),
-       blind: MODE === 'blind', acct: newAcct(+$('cashSel').value), idx: 0, step: 0, path: null, nsteps: 0,
+       blind: MODE !== 'flow', rule: RULES.find(r => r.id === opts.rule) || null, setupAt: opts.at || null, opts, acct: newAcct(+$('cashSel').value), idx: 0, step: 0, path: null, nsteps: 0,
        done: [], cur: null, px: null, playing: false, timer: null, view: 90, after, tgtLeft: true};
   $('listView').classList.add('hide'); $('resView').classList.add('hide'); $('playView').classList.remove('hide'); $('backBtn').classList.remove('hide');
   $('nm').textContent = S.blind ? '??? (블라인드)' : `${it.name} ${it.code}`;
   $('lim').textContent = `전일 ${fmt(prev)} · 상한 ${fmt(S.lim.up)} · 하한 ${fmt(S.lim.dn)}`;
   $('stopIn').value = ''; $('tgtIn').value = ''; $('feed').innerHTML = ''; $('memo').value = ''; $('saveMsg').textContent = '';
   $('playBtn').textContent = '▶ 시작';
-  feed(`${it.day} ${S.blind ? '' : it.name} — 09:00 장 시작 전. 전일 종가 ${fmt(prev)}`);
+  $('taskCard').classList.toggle('hide', !S.rule);
+  if (S.rule) $('taskCard').innerHTML = '🎯 과제 — ' + ruleCardHtml(S.rule);
+  const st = startAt(S.tl, S.setupAt, LEAD);
+  if (st > 0){ prefill(st); feed(`${S.tl[st].t.slice(0, 2)}:${S.tl[st].t.slice(2)}부터 시작 — 그 전 봉은 이미 그려져 있어요`); }
+  else feed(`${it.day} ${S.blind ? '' : it.name} — 09:00 장 시작 전. 전일 종가 ${fmt(prev)}`);
   drawDaily(); render();
 }
 
+function prefill(st){
+  for (let k = 0; k < st; k++){ const b = S.tl[k].bar; if (b){ S.done.push(b.slice()); S.px = b[4]; } }
+  S.idx = st; S.step = 0; S.sec = 0;
+}
 function stepsFor(){ const ms = 60000 / SPEED; return Math.max(4, Math.min(60, Math.round(ms / 250))); }
 function beginMinute(){
   const slot = S.tl[S.idx];
@@ -402,6 +451,7 @@ function draw(full){
     g.fillStyle = tr.side === 'B' ? css('--c-up') : css('--c-dn'); g.beginPath();
     if (tr.side === 'B'){ g.moveTo(x, yy + 3); g.lineTo(x - 6, yy + 13); g.lineTo(x + 6, yy + 13); } else { g.moveTo(x, yy - 3); g.lineTo(x - 6, yy - 13); g.lineTo(x + 6, yy - 13); }
     g.fill(); });
+  if (S.over && S.setupAt){ const i = bars.findIndex(b => b.t >= S.setupAt); if (i >= from){ const x = X(i); g.save(); g.strokeStyle = css('--n-accent'); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.restore(); g.fillStyle = css('--n-accent'); g.fillText(S.rule ? S.rule.name : '자리', Math.min(x + 4, W - padR - 120), 12); } }
   if (S.px != null){ const yy = y(S.px); g.fillStyle = S.px >= S.prev ? css('--c-up') : css('--c-dn'); g.fillRect(W - padR, yy - 9, padR, 18); g.fillStyle = '#fff'; g.fillText(fmt(S.px), W - padR + 4, yy + 4); }
 }
 
@@ -439,6 +489,8 @@ function finish(skip){
     <tr><td>흐름 태그</td><td>${(S.it.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('') || '-'}</td></tr>
     <tr><td>왜 담겼나</td><td>${esc(S.it.why)}</td></tr></tbody></table>
     <div class="lb">매매 내역</div><table><tbody>${a.trades.map(t => `<tr><td class="mono">${esc(t.t)}</td><td class="${t.side === 'B' ? 'up' : 'dn'}">${t.side === 'B' ? '매수' : '매도'} ${esc(t.why || '')}</td><td class="mono">${fmt(t.px)} × ${fmt(t.qty)}</td><td class="mono ${t.pnl >= 0 ? 'up' : 'dn'}">${t.pnl == null ? '' : fmt(t.pnl)}</td></tr>`).join('') || '<tr><td class="mut">매매 없음</td></tr>'}</tbody></table>`;
+  $('resChecks').innerHTML = S.rule ? `<div class="lb" style="margin-top:8px">자가 체크 — ${esc(S.rule.name)}${S.setupAt ? ` · 그 자리 ${S.setupAt.slice(0, 2)}:${S.setupAt.slice(2)}(차트 점선)` : ''}</div>` +
+    S.rule.checks.map((q, k) => `<label style="display:block;font-size:13px"><input type="checkbox" data-q="${k}"> ${esc(q)}</label>`).join('') : '';
   $('resView').classList.remove('hide');
   $('resView').scrollIntoView({behavior: 'smooth'});
   S.result = {p, hp};
@@ -447,6 +499,7 @@ async function saveLog(){
   if (!S || !S.result) return;
   const a = S.acct;
   const body = {day: S.it.day, code: S.it.code, name: S.it.name, mode: S.blind ? 'blind' : 'flow', speed: SPEED, start_cash: a.start, end_value: Math.round(a.cash),
+    rule: S.rule ? S.rule.id : null, setup_at: S.setupAt, checks: S.rule ? Object.fromEntries(S.rule.checks.map((q, k) => [q, !!document.querySelector(`#resChecks input[data-q="${k}"]`)?.checked])) : null,
     pnl_pct: +S.result.p.toFixed(2), hold_pct: S.result.hp == null ? null : +S.result.hp.toFixed(2), trades: a.trades, note: $('memo').value.trim(), tags: S.it.tags || []};
   $('saveBtn').disabled = true;
   try{ const j = await getJ('/api/replay/log', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
@@ -456,10 +509,10 @@ async function saveLog(){
 async function loadLog(){
   try{ const j = await getJ('/api/replay/log'); if (!j.ok) throw new Error(j.error);
     const it = j.items.slice(-20).reverse();
-    $('logBox').innerHTML = it.length ? `<table><thead><tr><th>저장</th><th>문제</th><th>내 수익</th><th>홀드</th><th>메모</th></tr></thead><tbody>${it.map(r => `<tr><td class="mono">${esc((r.saved_at || '').slice(5, 16))}</td><td>${esc(r.day?.slice(5))} ${esc(r.name)}</td><td class="mono ${r.pnl_pct >= 0 ? 'up' : 'dn'}">${pct(r.pnl_pct)}</td><td class="mono">${r.hold_pct == null ? '-' : pct(r.hold_pct)}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</tbody></table>` : '아직 기록이 없어요.';
+    $('logBox').innerHTML = it.length ? `<table><thead><tr><th>저장</th><th>문제</th><th>내 수익</th><th>홀드</th><th>메모</th></tr></thead><tbody>${it.map(r => `<tr><td class="mono">${esc((r.saved_at || '').slice(5, 16))}</td><td>${esc(r.day?.slice(5))} ${esc(r.name)}${r.rule ? ` <span class="tag">${esc((RULES.find(x => x.id === r.rule) || {}).name || r.rule)}</span>` : ''}</td><td class="mono ${r.pnl_pct >= 0 ? 'up' : 'dn'}">${pct(r.pnl_pct)}</td><td class="mono">${r.hold_pct == null ? '-' : pct(r.hold_pct)}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</tbody></table>` : '아직 기록이 없어요.';
   }catch(e){ $('logBox').innerHTML = `<span class="bad">기록을 못 받았어요: ${esc(e.message)}</span>`; }
 }
-function replaySame(){ if (S) start(LIST.indexOf(S.it)); }
+function replaySame(){ if (S) start(LIST.indexOf(S.it), S.opts); }
 function toList(){ if (S){ clearInterval(S.timer); S.playing = false; } S = null; $('playView').classList.add('hide'); $('resView').classList.add('hide'); $('listView').classList.remove('hide'); $('backBtn').classList.add('hide'); loadLog(); }
 
 $('spdChips').innerHTML = SPEEDS.map(x => `<span class="chip${x === SPEED ? ' on' : ''}" data-s="${x}" onclick="setSpeed(${x})">${x === 1 ? '실시간' : x + '배'}</span>`).join('');
@@ -472,7 +525,7 @@ document.addEventListener('keydown', e => {
 });
 ['stopIn', 'tgtIn'].forEach(id => $(id).addEventListener('input', () => S && draw()));
 window.addEventListener('resize', () => { if (S){ draw(); drawDaily(); } });
-loadList();
+loadRules().then(loadList);
 </script>
 <script src="/static/ui.js?v=5.413" defer></script>
 </body></html>
