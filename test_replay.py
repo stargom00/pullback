@@ -330,3 +330,9 @@ def test_log_keeps_lines_and_caps(srv):
     assert c.get("/api/replay/log").json()["items"][-1]["lines"] == ln
     assert c.post("/api/replay/log", json={"day": DAY, "code": "407400", "trades": [], "lines": [{}] * 201}).status_code == 400
     assert c.post("/api/replay/log", json={"day": DAY, "code": "407400", "trades": [], "lines": "x"}).status_code == 400
+
+
+def test_js_trade_marker_index():
+    bars = [{"t": "1500"}, {"t": "1530"}, {"t": "0900"}, {"t": "0904"}, {"t": "0910"}]   # 앞 2개는 전날
+    r = _node(f"(()=>{{const b={json.dumps(bars)};return [tradeBarIndex(b,2,'0902'),tradeBarIndex(b,2,'0904'),tradeBarIndex(b,2,'1200'),tradeBarIndex(b,2,'장마'),tradeBarIndex(b,2,'0859')]}})()")
+    assert r == [2, 3, 4, 4, 2]

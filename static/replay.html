@@ -86,7 +86,7 @@ textarea{font:inherit;width:100%;min-height:60px;border:1px solid var(--n-line2)
     <div class="chips" id="tagChips" style="margin:8px 0"></div>
     <div id="listMsg" class="lb"></div>
     <div style="overflow-x:auto"><table><thead><tr><th>날짜</th><th>종목</th><th>왜 담겼나</th><th>흐름</th></tr></thead><tbody id="listBody"></tbody></table></div>
-    <details style="margin-top:10px"><summary class="lb">지난 훈련 기록</summary><div id="logBox" class="lb">불러오는 중…</div></details>
+    <details style="margin-top:10px"><summary class="lb">지난 훈련 기록 — 눌러서 복기</summary><div id="logBox" class="lb">불러오는 중…</div></details>
   </div>
 
   <!-- 훈련 -->
@@ -234,6 +234,13 @@ function ruleRows(rule, list){
   for (const it of list) for (const at of ((it.setups || {})[rule.detector] || [])) out.push({it, at});
   return out;
 }
+// 매매 표시 자리 — 그 분의 봉, 체결 없는 분이면 그 앞 마지막 봉(오늘 봉 안에서). '장마감' 같은 글자는 마지막 봉.
+function tradeBarIndex(bars, nPre, hm){
+  if (!/^\d{4}$/.test(hm)) return bars.length - 1;
+  let i = -1;
+  for (let k = nPre; k < bars.length && bars[k].t <= hm; k++) i = k;
+  return i < 0 ? nPre : i;
+}
 function sma(arr, n){ const out = []; let s = 0; for (let i = 0; i < arr.length; i++){ s += arr[i]; if (i >= n) s -= arr[i - n]; out.push(i >= n - 1 ? s / n : null); } return out; }
 
 // 계좌 — 시장가 체결. 매수: 지금가+1호가(상한가면 체결 안 됨), 매도: 지금가−1호가(하한가 아래로는 안 감).
@@ -280,7 +287,7 @@ const fmt = n => n == null || isNaN(n) ? '-' : Math.round(n).toLocaleString('ko-
 const pct = n => n == null || isNaN(n) ? '-' : (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
 function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1600); }
 
-let LIST = [], MODE = 'flow', TAGF = null, RULES = [], RULE = null, LEAD = 20;
+let LOGS = [], LIST = [], MODE = 'flow', TAGF = null, RULES = [], RULE = null, LEAD = 20;
 let S = null;          // 한 판의 상태
 const SPEEDS = [1, 2, 5, 10, 30, 60, 120];
 let SPEED = 1, BUYFRAC = 0.5;
@@ -335,8 +342,8 @@ function randomPick(){
 }
 
 async function start(i, opts){
-  const it = LIST[i]; if (!it) return;
   opts = opts || {};
+  const it = opts.item || LIST[i]; if (!it) return;
   let d;
   try{ d = await getJ(`/api/replay/data/${it.day}/${it.code}`); if (!d.ok) throw new Error(d.error); }
   catch(e){ return toast('자료를 못 받았어요: ' + e.message); }
@@ -356,6 +363,7 @@ async function start(i, opts){
   const st = startAt(S.tl, S.setupAt, LEAD);
   if (st > 0){ prefill(st); feed(`${S.tl[st].t.slice(0, 2)}:${S.tl[st].t.slice(2)}부터 시작 — 그 전 봉은 이미 그려져 있어요`); }
   else feed(`${it.day} ${S.blind ? '' : it.name} — 09:00 장 시작 전. 전일 종가 ${fmt(prev)}`);
+  if (opts.review) return showReview(opts.review);
   if (S.pre.length) feed(`왼쪽은 전 거래일 ${[...new Set(S.pre.map(b => b.d.slice(5).replace('-', '/')))].join('·')} 1분봉이에요`);
   drawDaily(); render();
 }
@@ -524,8 +532,7 @@ function draw(full){
   mas.forEach(([arr, col]) => { g.strokeStyle = col; g.lineWidth = 1.2; g.beginPath(); let st = false; for (let i = from; i < bars.length; i++){ if (arr[i] == null) continue; const xx = X(i), yy = y(arr[i]); st ? g.lineTo(xx, yy) : g.moveTo(xx, yy); st = true; } g.stroke(); });
   g.lineWidth = 1;
   // 매매 표시
-  const tIdx = {}; bars.forEach((b, i) => { if (i >= nPre) tIdx[b.t] = i; });
-  S.acct.trades.forEach(tr => { const hm = tr.t.slice(0, 2) + tr.t.slice(3, 5); let i = tIdx[hm]; if (i == null){ i = bars.length - 1; } if (i < from) return; const x = X(i), yy = y(tr.px);
+  S.acct.trades.forEach(tr => { const hm = tr.t.slice(0, 2) + tr.t.slice(3, 5); const i = tradeBarIndex(bars, nPre, hm); if (i < from) return; const x = X(i), yy = y(tr.px);
     g.fillStyle = tr.side === 'B' ? css('--c-up') : css('--c-dn'); g.beginPath();
     if (tr.side === 'B'){ g.moveTo(x, yy + 3); g.lineTo(x - 6, yy + 13); g.lineTo(x + 6, yy + 13); } else { g.moveTo(x, yy - 3); g.lineTo(x - 6, yy - 13); g.lineTo(x + 6, yy - 13); }
     g.fill(); });
@@ -557,6 +564,19 @@ function drawDaily(){
   g.fillStyle = css('--n-muted'); g.font = '11px IBM Plex Mono, monospace'; g.fillText(fmt(hi), W - 46, 12); g.fillText(fmt(lo), W - 46, H - 4);
 }
 
+// 결과·복기 공용 — 그날 정규장 요약과 매매 내역
+function dayHtml(hp){
+  const reg = S.d.bars.filter(b => b[0] <= '1530');
+  const dh = Math.max(...reg.map(b => b[2])), dl = Math.min(...reg.map(b => b[3])), dc = reg[reg.length - 1][4], dopen = reg[0][1];
+  return `<table style="margin:8px 0"><tbody>
+    <tr><td>첫 매수에 사서 끝까지 들고 있었다면</td><td class="mono ${hp >= 0 ? 'up' : 'dn'}">${hp == null ? '매수 없음' : pct(hp)}</td></tr>
+    <tr><td>그날 정규장</td><td class="mono">시가 ${fmt(dopen)} (${pct((dopen / S.prev - 1) * 100)}) · 고가 ${fmt(dh)} (${pct((dh / S.prev - 1) * 100)}) · 저가 ${fmt(dl)} · 종가 ${fmt(dc)} (${pct((dc / S.prev - 1) * 100)})</td></tr>
+    <tr><td>흐름 태그</td><td>${(S.it.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('') || '-'}</td></tr>
+    <tr><td>왜 담겼나</td><td>${esc(S.it.why || '')}</td></tr></tbody></table>`;
+}
+function tradesHtml(trades){
+  return `<div class="lb">매매 내역</div><table><tbody>${(trades || []).map(t => `<tr><td class="mono">${esc(t.t)}</td><td class="${t.side === 'B' ? 'up' : 'dn'}">${t.side === 'B' ? '매수' : '매도'} ${esc(t.why || '')}</td><td class="mono">${fmt(t.px)} × ${fmt(t.qty)}</td><td class="mono ${t.pnl >= 0 ? 'up' : 'dn'}">${t.pnl == null ? '' : fmt(t.pnl)}</td></tr>`).join('') || '<tr><td class="mut">매매 없음</td></tr>'}</tbody></table>`;
+}
 function finish(skip){
   if (!S || S.over) return;
   if (skip){ S.playing = false; clearInterval(S.timer); while (S.idx < S.tl.length){ if (S.step === 0) beginMinute(); S.step = S.nsteps - 1; tick(); } }
@@ -565,21 +585,15 @@ function finish(skip){
   if (S.acct.qty) { const r = sell(S.acct, last, 1, S.lim, '장마감', '마감 정리'); if (r.ok) feed(`⏹ 마감 정리 ${fmt(r.tr.px)} × ${r.tr.qty} · ${fmt(r.tr.pnl)}원`); }
   S.px = last; S.cur = null; S.view = Math.max(30, S.done.length + Math.min(60, S.pre.length)); S.over = true; $('playBtn').textContent = '끝'; render();
   const a = S.acct, eq = a.cash, p = (eq / a.start - 1) * 100, hp = holdPct(a, last);
-  const reg = S.d.bars.filter(b => b[0] <= '1530');
-  const dh = Math.max(...reg.map(b => b[2])), dl = Math.min(...reg.map(b => b[3])), dc = reg[reg.length - 1][4], dopen = reg[0][1];
   const buys = a.trades.filter(x => x.side === 'B').length, sells = a.trades.filter(x => x.side === 'S');
   const wins = sells.filter(x => x.pnl > 0).length;
   $('resTitle').textContent = `${S.it.name} ${S.it.code} · ${S.it.day}`;
   $('resBody').innerHTML = `<div class="big ${p >= 0 ? 'up' : 'dn'}">${pct(p)}</div>
     <div class="lb">시드 ${fmt(a.start)} → ${fmt(eq)} · 매수 ${buys}번 · 매도 ${sells.length}번(이익 ${wins})</div>
-    <table style="margin:8px 0"><tbody>
-    <tr><td>첫 매수에 사서 끝까지 들고 있었다면</td><td class="mono ${hp >= 0 ? 'up' : 'dn'}">${hp == null ? '매수 없음' : pct(hp)}</td></tr>
-    <tr><td>그날 정규장</td><td class="mono">시가 ${fmt(dopen)} (${pct((dopen / S.prev - 1) * 100)}) · 고가 ${fmt(dh)} (${pct((dh / S.prev - 1) * 100)}) · 저가 ${fmt(dl)} · 종가 ${fmt(dc)} (${pct((dc / S.prev - 1) * 100)})</td></tr>
-    <tr><td>흐름 태그</td><td>${(S.it.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('') || '-'}</td></tr>
-    <tr><td>왜 담겼나</td><td>${esc(S.it.why)}</td></tr></tbody></table>
-    <div class="lb">매매 내역</div><table><tbody>${a.trades.map(t => `<tr><td class="mono">${esc(t.t)}</td><td class="${t.side === 'B' ? 'up' : 'dn'}">${t.side === 'B' ? '매수' : '매도'} ${esc(t.why || '')}</td><td class="mono">${fmt(t.px)} × ${fmt(t.qty)}</td><td class="mono ${t.pnl >= 0 ? 'up' : 'dn'}">${t.pnl == null ? '' : fmt(t.pnl)}</td></tr>`).join('') || '<tr><td class="mut">매매 없음</td></tr>'}</tbody></table>`;
+    ` + dayHtml(hp) + tradesHtml(a.trades);
   $('resChecks').innerHTML = S.rule ? `<div class="lb" style="margin-top:8px">자가 체크 — ${esc(S.rule.name)}${S.setupAt ? ` · 그 자리 ${S.setupAt.slice(0, 2)}:${S.setupAt.slice(2)}(차트 점선)` : ''}</div>` +
     S.rule.checks.map((q, k) => `<label style="display:block;font-size:13px"><input type="checkbox" data-q="${k}"> ${esc(q)}</label>`).join('') : '';
+  $('memo').classList.remove('hide'); $('saveBtn').classList.remove('hide'); $('saveBtn').disabled = false; $('saveBtn').textContent = '기록 저장';
   $('resView').classList.remove('hide');
   $('resView').scrollIntoView({behavior: 'smooth'});
   S.result = {p, hp};
@@ -592,16 +606,39 @@ async function saveLog(){
     pnl_pct: +S.result.p.toFixed(2), hold_pct: S.result.hp == null ? null : +S.result.hp.toFixed(2), trades: a.trades, note: $('memo').value.trim(), tags: S.it.tags || []};
   $('saveBtn').disabled = true;
   try{ const j = await getJ('/api/replay/log', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-    if (!j.ok) throw new Error(j.error); $('saveMsg').textContent = `저장했어요 (누적 ${j.count}판)`; }
+    if (!j.ok) throw new Error(j.error); $('saveBtn').textContent = '저장됨 ✓'; $('saveMsg').textContent = `누적 ${j.count}판 · 위 '문제 목록' → 지난 훈련 기록에서 다시 볼 수 있어요`; }
   catch(e){ $('saveMsg').innerHTML = `<span class="bad">저장 실패: ${esc(e.message)}</span>`; $('saveBtn').disabled = false; }
+}
+// 저장한 훈련 다시 보기 — 그날 전체 봉 위에 그때의 매매 표시·선을 그대로 올린다(재생·매매 없음).
+function showReview(r){
+  S.blind = false; $('nm').textContent = `${S.it.name} ${S.it.code}`;
+  prefill(S.tl.length);
+  S.acct.trades = r.trades || []; S.lines = r.lines || []; S.setupAt = r.setup_at || null;
+  S.over = true; S.view = Math.max(30, S.done.length + Math.min(60, S.pre.length));
+  $('playBtn').textContent = '복기'; $('taskCard').classList.toggle('hide', !S.rule);
+  render(); drawDaily();
+  $('resTitle').textContent = `복기 — ${S.it.name} ${S.it.code} · ${S.it.day} · 저장 ${String(r.saved_at || '').slice(5, 16).replace('T', ' ')}`;
+  $('resBody').innerHTML = `<div class="big ${r.pnl_pct >= 0 ? 'up' : 'dn'}">${pct(r.pnl_pct)}</div>
+    <div class="lb">시드 ${fmt(r.start_cash)} → ${fmt(r.end_value)} · 속도 ${esc(r.speed)}배 · ${r.mode === 'blind' ? '블라인드' : '흐름별'}</div>` +
+    dayHtml(r.hold_pct) + tradesHtml(r.trades) +
+    (r.note ? `<div class="lb" style="margin-top:8px">메모</div><div>${esc(r.note)}</div>` : '');
+  $('resChecks').innerHTML = r.checks ? `<div class="lb" style="margin-top:8px">자가 체크</div>` +
+    Object.entries(r.checks).map(([q, v]) => `<div style="font-size:13px">${v ? '☑' : '☐'} ${esc(q)}</div>`).join('') : '';
+  $('memo').classList.add('hide'); $('saveBtn').classList.add('hide'); $('saveMsg').textContent = '';
+  $('resView').classList.remove('hide');
+}
+async function openReview(k){
+  const r = LOGS[k]; if (!r) return;
+  const it = LIST.find(x => x.day === r.day && x.code === r.code) || {day: r.day, code: r.code, name: r.name, why: '', tags: r.tags || []};
+  await start(-1, {item: it, rule: r.rule, at: r.setup_at, review: r});
 }
 async function loadLog(){
   try{ const j = await getJ('/api/replay/log'); if (!j.ok) throw new Error(j.error);
-    const it = j.items.slice(-20).reverse();
-    $('logBox').innerHTML = it.length ? `<table><thead><tr><th>저장</th><th>문제</th><th>내 수익</th><th>홀드</th><th>메모</th></tr></thead><tbody>${it.map(r => `<tr><td class="mono">${esc((r.saved_at || '').slice(5, 16))}</td><td>${esc(r.day?.slice(5))} ${esc(r.name)}${r.rule ? ` <span class="tag">${esc((RULES.find(x => x.id === r.rule) || {}).name || r.rule)}</span>` : ''}</td><td class="mono ${r.pnl_pct >= 0 ? 'up' : 'dn'}">${pct(r.pnl_pct)}</td><td class="mono">${r.hold_pct == null ? '-' : pct(r.hold_pct)}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</tbody></table>` : '아직 기록이 없어요.';
+    const it = j.items.slice(-20).reverse(); LOGS = it;
+    $('logBox').innerHTML = it.length ? `<table><thead><tr><th>저장</th><th>문제</th><th>내 수익</th><th>홀드</th><th>메모</th></tr></thead><tbody>${it.map((r, k) => `<tr class="pick" onclick="openReview(${k})" title="눌러서 복기"><td class="mono">${esc((r.saved_at || '').slice(5, 16))}</td><td>${esc(r.day?.slice(5))} ${esc(r.name)}${r.rule ? ` <span class="tag">${esc((RULES.find(x => x.id === r.rule) || {}).name || r.rule)}</span>` : ''}</td><td class="mono ${r.pnl_pct >= 0 ? 'up' : 'dn'}">${pct(r.pnl_pct)}</td><td class="mono">${r.hold_pct == null ? '-' : pct(r.hold_pct)}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</tbody></table>` : '아직 기록이 없어요.';
   }catch(e){ $('logBox').innerHTML = `<span class="bad">기록을 못 받았어요: ${esc(e.message)}</span>`; }
 }
-function replaySame(){ if (S) start(LIST.indexOf(S.it), S.opts); }
+function replaySame(){ if (S) start(-1, {item: S.it, rule: S.opts.rule, at: S.opts.at}); }
 function toList(){ if (S){ clearInterval(S.timer); S.playing = false; } S = null; $('playView').classList.add('hide'); $('resView').classList.add('hide'); $('listView').classList.remove('hide'); $('backBtn').classList.add('hide'); loadLog(); }
 
 $('spdChips').innerHTML = SPEEDS.map(x => `<span class="chip${x === SPEED ? ' on' : ''}" data-s="${x}" onclick="setSpeed(${x})">${x === 1 ? '실시간' : x + '배'}</span>`).join('');
