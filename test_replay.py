@@ -312,3 +312,21 @@ def test_prev_fetch_failure_is_retry_not_saved(srv):
     msg = app._minute_bank_collect_blocking(DAY, [{"code": "PFAIL1", "ticker": "PFAIL1.KQ", "name": "전날실패", "why": "x"}])
     assert "새로 0" in msg and "실패 1" in msg
     assert not os.path.exists(app._mb_file(DAY, "PFAIL1"))
+
+
+# ── v5.420 선 그리기 ─────────────────────────────────────────
+def test_js_line_math():
+    r = _node("""(()=>{const L={k:'t',i1:10,p1:1000,i2:20,p2:1100};const P=parallelThrough(L,15,1200);
+      return [lineAt(L,10),lineAt(L,25),lineAt({k:'h',p:777},99),lineAt(P,15),lineAt(P,25)-lineAt(P,15),lineAt(L,25)-lineAt(L,15)]})()""")
+    assert r[0] == 1000 and r[1] == 1150 and r[2] == 777 and r[3] == 1200 and r[4] == r[5] == 100
+
+
+def test_log_keeps_lines_and_caps(srv):
+    from fastapi.testclient import TestClient
+    app, _ = srv
+    c = TestClient(app.app)
+    ln = [{"k": "h", "p": 1000}, {"k": "t", "i1": 1, "p1": 2, "i2": 3, "p2": 4}]
+    c.post("/api/replay/log", json={"day": DAY, "code": "407400", "trades": [], "lines": ln})
+    assert c.get("/api/replay/log").json()["items"][-1]["lines"] == ln
+    assert c.post("/api/replay/log", json={"day": DAY, "code": "407400", "trades": [], "lines": [{}] * 201}).status_code == 400
+    assert c.post("/api/replay/log", json={"day": DAY, "code": "407400", "trades": [], "lines": "x"}).status_code == 400

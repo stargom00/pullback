@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.420 [1분봉 훈련 선 긋기 · 차트 키움 — 사용자 2026-12-09 "빗각이랑 수평선 등 선 그을수있는 기능 추가할수있어? 그리고 차트 화면을 조금 더 키워줘"]
+  - /replay 도구: 수평선(H)·빗각(T, 두 점 → 오른쪽 끝까지)·평행선(P, 마지막 빗각 기울기)·지우기·모두 지우기. 선은 봉 순번+가격으로
+    저장해 화면이 넘어가도 봉에 붙어 있다. 훈련 기록에 lines 저장(200개 상한).
+  - 차트 높이 min(80vh, 820px), 화면 폭 1440px, 오른쪽 주문판 270px. 일봉 펼침 ontoggle이 스크립트보다 먼저 돌아 나던 오류 수정.
 v5.419 [1분봉 훈련 — 전 거래일 1분봉 이어 붙이기. 사용자 2026-12-09 "그 전 봉이 있어야 지지저항을 알수있어"]
   - 수집 때 직전 거래일 2개의 정규장 1분봉(prev)을 같이 받는다(받기 실패면 그 종목은 다음에 다시). 이미 쌓인 문제는 스케줄러가
     보존 기간 안이면 채운다(_mb_fill_prev_blocking — 6거래일 밖이면 빈 날로 남음).
@@ -9408,7 +9412,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.419"
+VERSION = "v5.420"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23539,9 +23543,10 @@ async def replay_log_post(req: Request):
     except Exception:
         return JSONResponse({"ok": False, "error": "JSON 아님"}, status_code=400)
     keep = ("day", "code", "name", "mode", "speed", "start_cash", "end_value", "pnl_pct", "trades", "hold_pct", "note", "tags",
-            "rule", "setup_at", "checks")
+            "rule", "setup_at", "checks", "lines")
     rec = {k: body.get(k) for k in keep}
-    if not rec["day"] or not rec["code"] or not isinstance(rec["trades"], list) or len(rec["trades"]) > 500:
+    if not rec["day"] or not rec["code"] or not isinstance(rec["trades"], list) or len(rec["trades"]) > 500 \
+            or (rec["lines"] is not None and (not isinstance(rec["lines"], list) or len(rec["lines"]) > 200)):
         return JSONResponse({"ok": False, "error": "day·code·trades 필요"}, status_code=400)
     rec["id"] = uuid.uuid4().hex[:12]
     rec["saved_at"] = datetime.now(KST).isoformat(timespec="seconds")
