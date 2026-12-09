@@ -139,7 +139,12 @@ def srv(monkeypatch, tmp_path):
 
     def fake_min(code, day):
         calls["n"] += 1
-        return {"407400": RAW, "FAIL01": None}.get(code, [])
+        if code == "PFAIL1" and str(day) != DAY:              # 그날은 받히는데 전날 분봉 받기가 실패
+            return None
+        if code in ("407400", "PFAIL1"):                      # 어느 날이든 꿈비 10-06 분봉 모양을 그 날짜로(실데이터 형태 그대로)
+            d = str(day).replace("-", "")
+            return [{**b, "localDateTime": d + b["localDateTime"][8:]} for b in RAW]
+        return {"FAIL01": None}.get(code, [])
     monkeypatch.setattr(lw, "fetch_minutes", fake_min)
     idx = pd.to_datetime(["2026-09-30", "2026-10-01", "2026-10-02", "2026-10-06"])
     df = pd.DataFrame({"Open": [1, 2, 3, 4], "High": [1, 2, 3, 4], "Low": [1, 2, 3, 4], "Close": [1950.0, 1960.0, 1969.0, 2000.0],
@@ -165,6 +170,8 @@ def test_collect_list_data_and_retry(srv):
     assert d["ok"] and len(d["bars"]) == 203 and d["daily"][-1][0] == "2026-10-02"
     assert c.get("/api/replay/data/2026-10-06/../x").status_code in (400, 404)
     assert c.get("/api/replay/data/2026-10-06/999999").status_code == 404
+    assert [p["day"] for p in d["prev"]] == ["2026-10-01", "2026-10-02"]      # 10-03·04 주말, 10-05 휴장(개천절 대체) 건너뜀
+    assert all(p["bars"][0][0] == "0900" and p["bars"][-1][0] == "1530" for p in d["prev"])   # 정규장만
     n0 = calls["n"]
     app._minute_bank_collect_blocking(DAY, picks)            # 다시 돌면 실패한 것만 다시 받는다
     assert calls["n"] - n0 == 1
@@ -273,3 +280,35 @@ def test_list_refreshes_setups_and_log_keeps_rule(srv):
     c.post("/api/replay/log", json=body)
     it = c.get("/api/replay/log").json()["items"][-1]
     assert it["rule"] == "base_floor" and it["setup_at"] == "0931" and it["checks"] == {"q": True}
+
+
+# ── v5.419 전날 1분봉 이어 붙이기 ─────────────────────────────
+def test_fill_prev_for_old_files(srv):
+    import gzip as _gz
+    app, _ = srv
+    app._minute_bank_collect_blocking(DAY, [{"code": "407400", "ticker": "407400.KQ", "name": "꿈비", "why": "x"}])
+    path = app._mb_file(DAY, "407400")
+    data = json.load(_gz.open(path, "rt"))
+    data.pop("prev")                                          # v5.418까지 저장된 모양
+    with _gz.open(path, "wt") as f:
+        json.dump(data, f)
+    app._mb_prev_checked["at"] = 0
+    assert app._mb_prev_pending() is True
+    assert app._mb_fill_prev_blocking() == "전날 분봉 채우기: 대상 1 · 채움 1 · 다음에 다시 0"
+    assert len(json.load(_gz.open(path, "rt"))["prev"]) == 2
+    app._mb_prev_checked["at"] = 0
+    assert app._mb_prev_pending() is False
+
+
+def test_js_pre_bars_and_prev_high_low():
+    prev = [{"day": "2026-10-01", "bars": [["0900", 10, 12, 9, 11, 5]]}, {"day": "2026-10-02", "bars": [["0900", 20, 25, 18, 22, 1], ["1530", 22, 23, 17, 21, 2]]}]
+    r = _node(f"[preBars({json.dumps(prev)}).map(b=>[b.d,b.t,b.c]), prevHighLow({json.dumps(prev)}, []), prevHighLow([{{day:'x',bars:[]}}], [['d',1,50,40,45,1]]), prevHighLow(null, [])]")
+    assert r[0] == [["2026-10-01", "0900", 11], ["2026-10-02", "0900", 22], ["2026-10-02", "1530", 21]]
+    assert r[1] == {"hi": 25, "lo": 17, "src": "1분봉"} and r[2] == {"hi": 50, "lo": 40, "src": "일봉"} and r[3] is None
+
+
+def test_prev_fetch_failure_is_retry_not_saved(srv):
+    app, _ = srv
+    msg = app._minute_bank_collect_blocking(DAY, [{"code": "PFAIL1", "ticker": "PFAIL1.KQ", "name": "전날실패", "why": "x"}])
+    assert "새로 0" in msg and "실패 1" in msg
+    assert not os.path.exists(app._mb_file(DAY, "PFAIL1"))

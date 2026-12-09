@@ -108,7 +108,7 @@ textarea{font:inherit;width:100%;min-height:60px;border:1px solid var(--n-line2)
           <button class="btn" onclick="finish(true)">끝까지</button>
         </div>
         <div class="help" style="margin-top:4px">스페이스 = 시작/멈춤 · B = 매수 · S = 전량 매도 · 1분 안의 움직임은 그 봉의 시가→고가·저가→종가를 지나는 틱으로 만들어요(봉 값·거래량은 실제)</div>
-        <details style="margin-top:8px" ontoggle="if(S)drawDaily()"><summary class="lb">전날까지 일봉 60개</summary><canvas id="dcv"></canvas></details>
+        <details style="margin-top:8px" open ontoggle="if(S)drawDaily()"><summary class="lb">전날까지 일봉 60개</summary><canvas id="dcv"></canvas></details>
       </div>
       <div class="box ord">
         <div class="pf mono" id="pf"></div>
@@ -189,6 +189,19 @@ function timeline(bars, after){
   return out;
 }
 
+// 전 거래일 정규장 1분봉 [{day, bars}] → 차트 왼쪽에 이어 붙일 봉 {t,o,h,l,c,v,d} (오래된 날부터).
+function preBars(prev){
+  const out = [];
+  for (const p of prev || []) for (const b of p.bars || []) out.push({t: b[0], o: b[1], h: b[2], l: b[3], c: b[4], v: b[5], d: p.day});
+  return out;
+}
+// 전일 고가·저가 — 전날 1분봉 정규장 기준, 없으면 일봉 마지막 봉.
+function prevHighLow(prev, daily){
+  const last = (prev || []).filter(p => (p.bars || []).length).slice(-1)[0];
+  if (last) return {hi: Math.max(...last.bars.map(b => b[2])), lo: Math.min(...last.bars.map(b => b[3])), src: '1분봉'};
+  const d = (daily || []).slice(-1)[0];
+  return d ? {hi: d[2], lo: d[3], src: '일봉'} : null;
+}
 // 규칙 자리(hhmm)가 있으면 lead분 전 시간표 위치, 없으면 0. 09:00보다 앞이면 0.
 function startAt(tl, at, lead){
   if (!at) return 0;
@@ -314,10 +327,11 @@ async function start(i, opts){
   const after = $('afterChk').checked;
   S = {it, d, prev, lim: {up: limitUp(prev), dn: limitDn(prev)}, tl: timeline(d.bars.filter(b => after || b[0] <= '1530'), after),
        blind: MODE !== 'flow', rule: RULES.find(r => r.id === opts.rule) || null, setupAt: opts.at || null, opts, acct: newAcct(+$('cashSel').value), idx: 0, step: 0, path: null, nsteps: 0,
-       done: [], cur: null, px: null, playing: false, timer: null, view: 90, after, tgtLeft: true};
+       done: [], pre: preBars(d.prev), cur: null, px: null, playing: false, timer: null, view: 90, after, tgtLeft: true};
   $('listView').classList.add('hide'); $('resView').classList.add('hide'); $('playView').classList.remove('hide'); $('backBtn').classList.remove('hide');
   $('nm').textContent = S.blind ? '??? (블라인드)' : `${it.name} ${it.code}`;
-  $('lim').textContent = `전일 ${fmt(prev)} · 상한 ${fmt(S.lim.up)} · 하한 ${fmt(S.lim.dn)}`;
+  S.phl = prevHighLow(d.prev, d.daily);
+  $('lim').textContent = `전일 ${fmt(prev)} · 상한 ${fmt(S.lim.up)} · 하한 ${fmt(S.lim.dn)}` + (S.pre.length ? '' : ' · 전날 1분봉 없음(보존 기간 밖)');
   $('stopIn').value = ''; $('tgtIn').value = ''; $('feed').innerHTML = ''; $('memo').value = ''; $('saveMsg').textContent = '';
   $('playBtn').textContent = '▶ 시작';
   $('taskCard').classList.toggle('hide', !S.rule);
@@ -325,6 +339,7 @@ async function start(i, opts){
   const st = startAt(S.tl, S.setupAt, LEAD);
   if (st > 0){ prefill(st); feed(`${S.tl[st].t.slice(0, 2)}:${S.tl[st].t.slice(2)}부터 시작 — 그 전 봉은 이미 그려져 있어요`); }
   else feed(`${it.day} ${S.blind ? '' : it.name} — 09:00 장 시작 전. 전일 종가 ${fmt(prev)}`);
+  if (S.pre.length) feed(`왼쪽은 전 거래일 ${[...new Set(S.pre.map(b => b.d.slice(5).replace('-', '/')))].join('·')} 1분봉이에요`);
   drawDaily(); render();
 }
 
@@ -411,8 +426,9 @@ function render(){
 
 function draw(full){
   const cv = $('cv'); const [g, W, H] = fitCanvas(cv);
-  const bars = S.done.map(b => ({t: b[0], o: b[1], h: b[2], l: b[3], c: b[4], v: b[5]}));
-  if (S.cur) bars.push(S.cur);
+  const nPre = S.pre.length;
+  const bars = S.pre.concat(S.done.map(b => ({t: b[0], o: b[1], h: b[2], l: b[3], c: b[4], v: b[5], d: S.it.day})));
+  if (S.cur) bars.push({...S.cur, d: S.it.day});
   const closes = bars.map(b => b.c);
   const mas = [[5, '--ma5'], [20, '--ma20'], [60, '--ma60'], [112, '--ma112'], [224, '--ma224']].map(([n, c]) => [sma(closes, n), css(c)]);
   const n = full ? Math.max(bars.length, 30) : S.view;
@@ -426,8 +442,9 @@ function draw(full){
   g.fillStyle = css('--n-panel'); g.fillRect(0, 0, W, H);
   g.strokeStyle = css('--n-line'); g.lineWidth = 1; g.font = '11px IBM Plex Mono, monospace'; g.fillStyle = css('--n-muted');
   for (let k = 0; k <= 4; k++){ const p = lo + (hi - lo) * k / 4, yy = y(p); g.beginPath(); g.moveTo(0, yy); g.lineTo(W - padR, yy); g.stroke(); g.fillText(fmt(roundTick(p)), W - padR + 4, yy + 4); }
-  const hline = (p, col, label, dash) => { if (p < lo || p > hi) return; const yy = y(p); g.save(); g.strokeStyle = col; g.setLineDash(dash || [5, 4]); g.beginPath(); g.moveTo(0, yy); g.lineTo(W - padR, yy); g.stroke(); g.restore(); g.fillStyle = col; g.fillText(label, 4, yy - 3); };
+  const hline = (p, col, label, dash, right) => { if (p < lo || p > hi) return; const yy = y(p); g.save(); g.strokeStyle = col; g.setLineDash(dash || [5, 4]); g.beginPath(); g.moveTo(0, yy); g.lineTo(W - padR, yy); g.stroke(); g.restore(); g.fillStyle = col; g.fillText(label, right ? W - padR - g.measureText(label).width - 4 : 4, yy - 3); };
   hline(S.prev, css('--n-muted'), '전일 ' + fmt(S.prev));
+  if (S.phl){ hline(S.phl.hi, css('--n-sub'), '전일 고가 ' + fmt(S.phl.hi), [2, 4], true); hline(S.phl.lo, css('--n-sub'), '전일 저가 ' + fmt(S.phl.lo), [2, 4], true); }
   hline(S.lim.up, css('--c-up'), '상한 ' + fmt(S.lim.up));
   if (S.acct.qty) hline(S.acct.avg, css('--n-accent'), '내 평단 ' + fmt(S.acct.avg), [2, 3]);
   const stop = +$('stopIn').value.replace(/,/g, ''), tgt = +$('tgtIn').value.replace(/,/g, '');
@@ -443,15 +460,21 @@ function draw(full){
     const vh = (H - volTop - 4) * b.v / vmax; g.globalAlpha = 0.6; g.fillRect(x - bw / 2, H - 2 - vh, bw, vh); g.globalAlpha = 1;
     if (j % Math.max(1, Math.round(n / 6)) === 0) { g.fillStyle = css('--n-muted'); g.fillText(b.t.slice(0, 2) + ':' + b.t.slice(2), x - 14, priceH + 12); }
   });
+  for (let i = Math.max(1, from); i < bars.length; i++){
+    if (bars[i].d === bars[i - 1].d) continue;
+    const x = X(i) - w / 2; g.save(); g.strokeStyle = css('--n-line2'); g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.restore();
+    g.fillStyle = css('--n-muted'); g.fillText(bars[i].d === S.it.day ? '오늘' : bars[i].d.slice(5).replace('-', '/'), x + 3, priceH + 24);
+  }
+  if (from < nPre && from === 0 && bars.length){ g.fillStyle = css('--n-muted'); g.fillText(bars[0].d.slice(5).replace('-', '/'), 3, priceH + 24); }
   mas.forEach(([arr, col]) => { g.strokeStyle = col; g.lineWidth = 1.2; g.beginPath(); let st = false; for (let i = from; i < bars.length; i++){ if (arr[i] == null) continue; const xx = X(i), yy = y(arr[i]); st ? g.lineTo(xx, yy) : g.moveTo(xx, yy); st = true; } g.stroke(); });
   g.lineWidth = 1;
   // 매매 표시
-  const tIdx = {}; bars.forEach((b, i) => tIdx[b.t] = i);
+  const tIdx = {}; bars.forEach((b, i) => { if (i >= nPre) tIdx[b.t] = i; });
   S.acct.trades.forEach(tr => { const hm = tr.t.slice(0, 2) + tr.t.slice(3, 5); let i = tIdx[hm]; if (i == null){ i = bars.length - 1; } if (i < from) return; const x = X(i), yy = y(tr.px);
     g.fillStyle = tr.side === 'B' ? css('--c-up') : css('--c-dn'); g.beginPath();
     if (tr.side === 'B'){ g.moveTo(x, yy + 3); g.lineTo(x - 6, yy + 13); g.lineTo(x + 6, yy + 13); } else { g.moveTo(x, yy - 3); g.lineTo(x - 6, yy - 13); g.lineTo(x + 6, yy - 13); }
     g.fill(); });
-  if (S.over && S.setupAt){ const i = bars.findIndex(b => b.t >= S.setupAt); if (i >= from){ const x = X(i); g.save(); g.strokeStyle = css('--n-accent'); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.restore(); g.fillStyle = css('--n-accent'); g.fillText(S.rule ? S.rule.name : '자리', Math.min(x + 4, W - padR - 120), 12); } }
+  if (S.over && S.setupAt){ const i = bars.findIndex((b, k) => k >= nPre && b.t >= S.setupAt); if (i >= from){ const x = X(i); g.save(); g.strokeStyle = css('--n-accent'); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.restore(); g.fillStyle = css('--n-accent'); g.fillText(S.rule ? S.rule.name : '자리', Math.min(x + 4, W - padR - 120), 12); } }
   if (S.px != null){ const yy = y(S.px); g.fillStyle = S.px >= S.prev ? css('--c-up') : css('--c-dn'); g.fillRect(W - padR, yy - 9, padR, 18); g.fillStyle = '#fff'; g.fillText(fmt(S.px), W - padR + 4, yy + 4); }
 }
 
@@ -474,7 +497,7 @@ function finish(skip){
   S.playing = false; clearInterval(S.timer);
   const last = S.done.length ? S.done[S.done.length - 1][4] : S.prev;
   if (S.acct.qty) { const r = sell(S.acct, last, 1, S.lim, '장마감', '마감 정리'); if (r.ok) feed(`⏹ 마감 정리 ${fmt(r.tr.px)} × ${r.tr.qty} · ${fmt(r.tr.pnl)}원`); }
-  S.px = last; S.cur = null; S.view = Math.max(30, S.done.length); S.over = true; $('playBtn').textContent = '끝'; render();
+  S.px = last; S.cur = null; S.view = Math.max(30, S.done.length + Math.min(60, S.pre.length)); S.over = true; $('playBtn').textContent = '끝'; render();
   const a = S.acct, eq = a.cash, p = (eq / a.start - 1) * 100, hp = holdPct(a, last);
   const reg = S.d.bars.filter(b => b[0] <= '1530');
   const dh = Math.max(...reg.map(b => b[2])), dl = Math.min(...reg.map(b => b[3])), dc = reg[reg.length - 1][4], dopen = reg[0][1];

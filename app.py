@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.419 [1분봉 훈련 — 전 거래일 1분봉 이어 붙이기. 사용자 2026-12-09 "그 전 봉이 있어야 지지저항을 알수있어"]
+  - 수집 때 직전 거래일 2개의 정규장 1분봉(prev)을 같이 받는다(받기 실패면 그 종목은 다음에 다시). 이미 쌓인 문제는 스케줄러가
+    보존 기간 안이면 채운다(_mb_fill_prev_blocking — 6거래일 밖이면 빈 날로 남음).
+  - /replay: 왼쪽에 전날 1분봉 · 날짜 구분선 · 이평선이 전날부터 이어짐 · 전일 고가·저가 선 · 일봉 60개 기본 펼침.
 v5.418 [1분봉 규칙 훈련 — 사용자 2026-12-09 "사례를 계속 보낼테니까 규칙으로 모아두고 똑같은 훈련매매를 만들수잇어?"]
   - static/replay_rules.json: 책 사례(Figure 75·80)에서 모은 규칙 5개(과제·요점·자가 체크·출처). 사례가 오면 여기에 더한다.
   - minute_bank: 같은 모양 자리 찾기 base_floor(기준봉 → 위로 → 발바닥 되돌림)·wick_exit(신고가 윗꼬리+거래량). 숫자는 AI 어림값.
@@ -9404,7 +9408,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.418"
+VERSION = "v5.419"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23253,6 +23257,32 @@ REPLAY_LOG_PATH = _resolve_persistent_path("replay_log.json")
 _MB_LOCK = _threading.RLock()
 _mb_running = False
 MB_BACKFILL_DAYS = 6          # naver 분봉 보존 거래일 수(2026-10-07 실측)
+MB_PREV_DAYS = 2              # v5.419 그날 앞에 이어 붙일 전 거래일 수(정규장) — 사용자 "그 전 봉이 있어야 지지저항을 알수있어"
+
+
+def _mb_prev_days(day: str, n: int = MB_PREV_DAYS) -> list:
+    """day 직전 KR 거래일 n개(오래된 순)."""
+    out, d = [], datetime.fromisoformat(day).date() - timedelta(days=1)
+    while len(out) < n:
+        if is_trading_day("kr", str(d)):
+            out.append(str(d))
+        d -= timedelta(days=1)
+    return sorted(out)
+
+
+def _mb_prev_bars(lw, code: str, day: str):
+    """직전 거래일들의 정규장 1분봉 [{day, bars}] — 받기 실패(None)가 하나라도 있으면 None(다음에 다시).
+    보존 기간 밖이라 빈 날은 bars=[]로 둔다(그날은 앞 흐름이 짧게 보일 뿐)."""
+    import minute_bank as mb
+    from datetime import date as _date
+    out = []
+    for pd_ in _mb_prev_days(day):
+        raw = lw.fetch_minutes(code, _date.fromisoformat(pd_))
+        time.sleep(0.15)
+        if raw is None:
+            return None
+        out.append({"day": pd_, "bars": mb.session(mb.compact(raw, pd_))})
+    return out
 
 
 def _mb_index_load() -> dict:
@@ -23296,9 +23326,10 @@ def _minute_bank_collect_blocking(day: str, picks: list) -> str:
         if not mb.session(cb):
             ent["gone"].append(p["code"])
             continue
+        prev = _mb_prev_bars(lw, p["code"], day)
         df = naver_kr.fetch_history(p["ticker"], days=200)
         time.sleep(0.15)
-        if df is None:
+        if df is None or prev is None:
             fail.append(p["code"])
             continue
         df = _downcast(df)
@@ -23308,7 +23339,7 @@ def _minute_bank_collect_blocking(day: str, picks: list) -> str:
         os.makedirs(os.path.join(MINUTE_BANK_DIR, day), exist_ok=True)
         path = _mb_file(day, p["code"])
         with gzip.open(path + ".tmp", "wt", encoding="utf-8") as f:
-            _json.dump({"day": day, **{k: p.get(k) for k in ("code", "ticker", "name", "why")}, "bars": cb, "daily": daily},
+            _json.dump({"day": day, **{k: p.get(k) for k in ("code", "ticker", "name", "why")}, "bars": cb, "daily": daily, "prev": prev},
                        f, ensure_ascii=False, separators=(",", ":"))
         os.replace(path + ".tmp", path)
         ent["items"].append(mb.summary(day, p, cb, daily))
@@ -23334,10 +23365,61 @@ def _mb_backfill_days(today: str, confirmed_today: bool) -> list:
     return sorted(out)
 
 
+_mb_prev_checked = {"at": 0.0, "pending": True}
+
+
+def _mb_prev_pending() -> bool:
+    """prev 없는 저장 파일이 남았나 — 파일을 열어 봐야 해서 30분에 한 번만 본다(그 사이엔 마지막 결과)."""
+    import gzip
+    if time.time() - _mb_prev_checked["at"] < 1800:
+        return _mb_prev_checked["pending"]
+    pending = False
+    for d, ent in _mb_index_load().items():
+        for it in ent.get("items", []):
+            path = _mb_file(d, it["code"])
+            if os.path.exists(path):
+                with gzip.open(path, "rt", encoding="utf-8") as f:
+                    if "prev" not in _json.load(f):
+                        pending = True
+                        break
+        if pending:
+            break
+    _mb_prev_checked.update(at=time.time(), pending=pending)
+    return pending
+
+
+def _mb_fill_prev_blocking() -> str:
+    """v5.419 전에 저장된 문제(prev 없음)에 전 거래일 분봉을 채운다. 받기 실패는 다음에 다시."""
+    import gzip
+    lw = _lp_watch_mod()
+    idx = _mb_index_load()
+    n_need = n_ok = 0
+    for d, ent in idx.items():
+        for it in ent.get("items", []):
+            path = _mb_file(d, it["code"])
+            if not os.path.exists(path):
+                continue
+            with gzip.open(path, "rt", encoding="utf-8") as f:
+                data = _json.load(f)
+            if "prev" in data:
+                continue
+            n_need += 1
+            prev = _mb_prev_bars(lw, it["code"], d)
+            if prev is None:
+                continue
+            data["prev"] = prev
+            with gzip.open(path + ".tmp", "wt", encoding="utf-8") as f:
+                _json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+            os.replace(path + ".tmp", path)
+            n_ok += 1
+    _mb_prev_checked.update(at=time.time(), pending=n_need > n_ok)
+    return f"전날 분봉 채우기: 대상 {n_need} · 채움 {n_ok} · 다음에 다시 {n_need - n_ok}"
+
+
 def _minute_bank_run_blocking(today: str, confirmed_today: bool) -> list:
     import minute_bank as mb
     import turnover_rank as tr
-    msgs = []
+    msgs = [_mb_fill_prev_blocking()]
     idx = _mb_index_load()
     ranks = _turnover_rank_load()
     for day in _mb_backfill_days(today, confirmed_today):
@@ -23372,7 +23454,7 @@ async def _maybe_collect_minute_bank():
     except (OSError, ValueError) as e:
         print(f"[minute-bank] 목록 읽기 실패: {e}", flush=True)
         return
-    if all((idx.get(d) or {}).get("done") for d in _mb_backfill_days(today, confirmed)):
+    if all((idx.get(d) or {}).get("done") for d in _mb_backfill_days(today, confirmed)) and not _mb_prev_pending():
         return
     _mb_running = True
     try:
