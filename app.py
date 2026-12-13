@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.424 [종목판 지난 알림 채우기 · 관찰 이름 — 사용자 2026-12-13 "응 지금 채워줘. 관찰종목도 이름 없는거 넣어주고"]
+  - 서버 시작 때 한 번: 최근 5거래일의 스캐너 기록(조용한 거래대금 폭발·120일선 돌파·주도 섹터 대장 상위 5섹터×2·거래대금 상위 10)을
+    종목판 알림으로 채움(alert_board.backfill, backfill_v로 한 번만). 봇만 기록 없이 보낸 알림(급증·피벗·RSI·코인)은 되살릴 수 없음.
+  - 관찰 종목 이름: 봇이 코드만 보내면 이름이 코드로 저장되던 것 → upsert가 naver에서 이름을 찾고, 기존 것도 시작 때 한 번 채움.
 v5.423 [자동 Claude API 호출 3개 끔 — 사용자 2026-12-13 "나 저거 셋 다 안보니까 끄자"]
   - 돈의흐름 리포트(주 1회)·경제 캘린더(7일마다)·테마 지도(돈의흐름 안 자동 + 수동) 생성 함수 맨 앞 ENABLED=False — 어느 경로로 불려도 호출 0.
   - 스케줄러는 꺼진 기능을 아예 부르지 않는다(돈의흐름 무료 1단계 계산도 안 돎). 이미 만들어진 옛 결과는 화면에 그대로 남는다.
@@ -9427,7 +9431,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.423"
+VERSION = "v5.424"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -13847,6 +13851,7 @@ async def _start_scheduler():
         _lp_watch_seed_from_latest()   # v5.325: 기존 주·월봉 히트를 관찰 초기 데이터로(파일 작업만, 네트워크 0)
     except Exception as e:
         print(f"[lowpoint-watch] 시작 시 등록 실패(일일 추적 때 재시도): {type(e).__name__}: {e}", flush=True)
+    asyncio.create_task(_ab_startup_repair())   # v5.424 종목판 지난 알림 채우기 + 관찰 이름 보정(한 번)
     try:
         _lp_eval_migrate_dilution()    # v5.344: 평가 "희석 이력" → "희석 이력 없음" 값 반전 이관(멱등, 파일 작업만)
     except Exception as e:
@@ -22863,6 +22868,38 @@ async def watch_list_get():
             return JSONResponse({"ok": False, "error": f"관찰 목록 읽기 실패: {e}"}, status_code=500)
 
 
+
+def _watch_kr_name(tk: str):
+    """KR 6자리 코드 → 종목 이름(naver basic). 미국·실패는 None."""
+    if not (len(tk) == 6 and tk[0].isdigit()):
+        return None
+    try:
+        b = naver_kr.fetch_basic(tk)
+        return (b or {}).get("name") or None
+    except Exception as e:
+        print(f"[watch-list] {tk} 이름 조회 실패: {e}", flush=True)
+        return None
+
+
+def _watch_fill_names_blocking() -> str:
+    """이름이 코드로 저장된 KR 관찰 종목에 이름을 채운다(v5.424 한 번 보정 — 서버 시작 때). 결과 한 줄."""
+    with _WATCH_LIST_LOCK:
+        items = _rec_list_load(WATCH_LIST_PATH)
+        todo = [x for x in items if (x.get("name") or x.get("ticker")) == x.get("ticker")]
+    fixed = {}
+    for x in todo:
+        nm = _watch_kr_name(x["ticker"])
+        if nm:
+            fixed[x["ticker"]] = nm[:40]
+    if fixed:
+        with _WATCH_LIST_LOCK:
+            items = _rec_list_load(WATCH_LIST_PATH)
+            for x in items:
+                if x.get("ticker") in fixed and (x.get("name") or x["ticker"]) == x["ticker"]:
+                    x["name"] = fixed[x["ticker"]]
+            _rec_list_write(WATCH_LIST_PATH, items)
+    return f"이름 없는 관찰 {len(todo)}개 중 {len(fixed)}개 채움" + (f"({', '.join(fixed.values())})" if fixed else "")
+
 @app.post("/api/watch-list/upsert")
 async def watch_list_upsert(request: Request):
     """한 종목 추가 또는 메모 바꾸기. body {ticker, name?, memo?, price_at_add?, source?}."""
@@ -22872,6 +22909,9 @@ async def watch_list_upsert(request: Request):
         return JSONResponse({"ok": False, "error": "종목 코드가 이상해"}, status_code=400)
     today = datetime.now(KST).strftime("%Y-%m-%d")
     memo = str(b.get("memo") or "").strip()[:200]
+    found_name = None                         # v5.424: 봇이 코드만 보내면 이름이 코드로 저장되던 것 → KR은 naver에서 이름을 찾는다
+    if not b.get("name"):
+        found_name = await asyncio.get_event_loop().run_in_executor(_executor, _watch_kr_name, tk)
     with _WATCH_LIST_LOCK:
         try:
             items = _rec_list_load(WATCH_LIST_PATH)
@@ -22883,13 +22923,15 @@ async def watch_list_upsert(request: Request):
                 old["memo"], old["memo_at"] = memo, today
             if b.get("name"):
                 old["name"] = str(b["name"])[:40]
+            elif found_name and (old.get("name") or tk) == tk:      # 이름이 코드로만 있던 것만 채운다(사용자가 둔 이름은 그대로)
+                old["name"] = found_name[:40]
             it, created = old, False
         else:
             try:
                 px = float(b["price_at_add"]) if b.get("price_at_add") not in (None, "") else None
             except (TypeError, ValueError):
                 px = None
-            it = {"ticker": tk, "name": str(b.get("name") or tk)[:40], "memo": memo, "added": str(b.get("added") or today)[:10],
+            it = {"ticker": tk, "name": str(b.get("name") or found_name or tk)[:40], "memo": memo, "added": str(b.get("added") or today)[:10],
                   "memo_at": today, "price_at_add": px, "source": str(b.get("source") or "web")[:10]}
             items.append(it)
             created = True
@@ -23336,6 +23378,56 @@ def _ab_sections() -> dict:
         watch = [{"sym": r.get("ticker"), "name": r.get("name"), "memo": r.get("memo")} for r in _rec_list_load(WATCH_LIST_PATH)]
     secs = ab.sections(d["alerts"], d["manual"], watch, holds, _ab_keep_days(today, d["alerts"]))
     return {"sections": secs, "today": today, "keep_days": ab.KEEP_DAYS}
+
+
+BACKFILL_V = 1
+
+
+def _ab_backfill_blocking() -> str:
+    """v5.424 한 번 채우기(서버 시작 때) — 최근 5거래일의 스캐너 기록(조용한 폭발·120일선·주도 대장·거래대금 상위)을 종목판 알림으로.
+    alert_board.json의 backfill_v가 BACKFILL_V면 다시 하지 않는다. 같은 날·같은 알림·같은 종목은 add_alerts가 한 번만 넣는다."""
+    import alert_board as ab
+    with _AB_LOCK:
+        d = _ab_load()
+    if d.get("backfill_v") == BACKFILL_V:
+        return "이미 채움"
+    today = datetime.now(KST).strftime("%Y-%m-%d")
+    keep = _ab_trading_days_back(today)
+
+    def _read(path):
+        if not os.path.exists(path):
+            return {}
+        with open(path, encoding="utf-8") as f:
+            return _json.load(f) or {}
+    jobs = ab.backfill(keep, _read(QUIET_BURST_PATH), _read(MA120_BREAK_PATH), _leaders_load(), _turnover_rank_load())
+    n = 0
+    with _AB_LOCK:
+        d = _ab_load()
+        for day, label, items in jobs:
+            n += ab.add_alerts(d["alerts"], items, label, f"{day}T20:20:00+09:00")
+        d["alerts"] = ab.trim_log(d["alerts"], today)
+        d["backfill_v"] = BACKFILL_V
+        _ab_write(d)
+    return f"{len(keep)}거래일({', '.join(keep)}) · 알림 {len(jobs)}건 · 종목 {n}개 채움"
+
+
+def _ab_trading_days_back(today: str) -> list:
+    import alert_board as ab
+    out, d = [], datetime.fromisoformat(today).date()
+    while len(out) < ab.KEEP_DAYS:
+        if is_trading_day("kr", str(d)):
+            out.append(str(d))
+        d -= timedelta(days=1)
+    return out
+
+
+async def _ab_startup_repair():
+    loop = asyncio.get_event_loop()
+    for name, fn in (("alert-board 채우기", _ab_backfill_blocking), ("watch-list 이름", _watch_fill_names_blocking)):
+        try:
+            print(f"[{name}] {await loop.run_in_executor(_executor, fn)}", flush=True)
+        except Exception as e:
+            print(f"[{name}] 실패: {type(e).__name__}: {e}", flush=True)
 
 
 @app.get("/board")

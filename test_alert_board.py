@@ -138,3 +138,48 @@ def test_keep_days_counts_trading_days_keeps_weekend(monkeypatch):
     log = [{"day": d} for d in ("2026-12-13", "2026-12-12", "2026-12-07", "2026-12-04", "2026-12-03")]
     # 2026-12-13(일) 기준 최근 KR 거래일 5개 = 12-11·10·09·08·07 → 12-07 이후 알림은 주말 것도 남는다
     assert app._ab_keep_days("2026-12-13", log) == ["2026-12-13", "2026-12-12", "2026-12-07"]
+
+
+# ── v5.424 지난 알림 채우기 · 관찰 이름 ───────────────────────────
+def test_backfill_real_leaders_and_scopes():
+    import gzip
+    snap = json.load(gzip.open(os.path.join(HERE, "test_fixtures", "leaders_20261127.json.gz"), "rt", encoding="utf-8"))
+    d = snap["day"]
+    turnover = {d: [{"rank": i, "code": f"{i:06d}", "name": f"T{i}"} for i in range(20, 0, -1)]}
+    quiet = {d: [{"code": "030530", "ticker": "030530.KS", "name": "원익홀딩스"}]}
+    jobs = ab.backfill([d, "2026-11-26"], quiet, {}, {d: snap}, turnover)
+    labels = [j[1] for j in jobs]
+    assert labels == ["조용하던 종목 거래대금 폭발", "주도 섹터 대장", "거래대금 상위 10"] and all(j[0] == d for j in jobs)
+    lead = jobs[1][2]
+    top5 = [b for b in snap["baskets"] if b.get("rank") and b["rank"] <= 5]
+    assert len(lead) == sum(min(2, len(b.get("leaders") or [])) for b in top5) > 0
+    assert all(ab.norm_sym(x["sym"]) for x in lead)
+    assert [x["sym"] for x in jobs[2][2]] == [f"{i:06d}" for i in range(1, 11)]       # 순위순 상위 10만
+
+
+def test_backfill_once_and_watch_names(srv, monkeypatch):
+    app, c = srv
+    d = app._ab_trading_days_back("2026-12-13")[0]
+    monkeypatch.setattr(app, "QUIET_BURST_PATH", os.path.join(os.path.dirname(app.ALERT_BOARD_PATH), "qb.json"))
+    monkeypatch.setattr(app, "MA120_BREAK_PATH", os.path.join(os.path.dirname(app.ALERT_BOARD_PATH), "none.json"))
+    with open(app.QUIET_BURST_PATH, "w") as f:
+        json.dump({d: [{"code": "030530", "name": "원익홀딩스"}]}, f)
+    monkeypatch.setattr(app, "_leaders_load", lambda: {})
+    monkeypatch.setattr(app, "_turnover_rank_load", lambda: {})
+    assert "종목 1개" in app._ab_backfill_blocking()
+    assert app._ab_backfill_blocking() == "이미 채움"
+    # 관찰: 이름이 코드인 KR만 naver 이름으로
+    app._rec_list_write(app.WATCH_LIST_PATH, [{"ticker": "295310", "name": "295310"}, {"ticker": "053300", "name": "한국정보인증"},
+                                              {"ticker": "CMI", "name": "CMI"}])
+    monkeypatch.setattr(app.naver_kr, "fetch_basic", lambda code: {"name": "에이치브이엠", "suffix": ".KQ"})
+    assert "1개 채움" in app._watch_fill_names_blocking()
+    names = [x["name"] for x in app._rec_list_load(app.WATCH_LIST_PATH)]
+    assert names == ["에이치브이엠", "한국정보인증", "CMI"]
+    r = c.post("/api/watch-list/upsert", json={"ticker": "247540"}).json()
+    assert r["item"]["name"] == "에이치브이엠"
+
+
+def test_startup_runs_repair():
+    src = open(os.path.join(HERE, "app.py"), encoding="utf-8").read()
+    s = src[src.index("async def _start_scheduler"):]
+    assert s[:s.index("\nasync def ") if "\nasync def " in s else len(s)].count("asyncio.create_task(_ab_startup_repair())") == 1

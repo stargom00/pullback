@@ -110,3 +110,31 @@ def tv_txt(secs: list, us_exch: dict | None = None) -> str:
         parts.append("###" + s["title"].replace(",", " "))
         parts += [tv_symbol(i["sym"], us_exch) for i in s["items"]]
     return ",".join(parts)
+
+
+LEADERS_SHOW = 5          # 얼마냐봇 leaders_alert.SHOW와 같은 값 — 점수 상위 5섹터의 대장 2개씩을 보낸다
+TURNOVER_SHOW = 10        # 얼마냐봇 turnover_alert가 보내는 거래대금 상위 10
+
+
+def backfill(days: list, quiet: dict, ma120: dict, leaders: dict, turnover: dict) -> list:
+    """v5.424 사용자 2026-12-13 "응 지금 채워줘" — 종목판 기록(v3.11) 전에 봇이 보낸 알림 중 스캐너에 날짜별 기록이 남은 넷을
+    그 기록에서 되살린다. 반환 [(day, label, items)] — 봇이 실제로 보낸 종목과 같은 범위(위 두 상수)."""
+    out = []
+    for d in days:
+        rows = [{"sym": r.get("code") or r.get("ticker"), "name": r.get("name")} for r in (quiet.get(d) or [])]
+        if rows:
+            out.append((d, "조용하던 종목 거래대금 폭발", rows))
+        rows = [{"sym": r.get("code") or r.get("ticker"), "name": r.get("name")} for r in (ma120.get(d) or [])]
+        if rows:
+            out.append((d, "120일선 돌파 장대양봉", rows))
+        snap = leaders.get(d) or {}
+        rows = [{"sym": l.get("ticker"), "name": l.get("name")}
+                for b in snap.get("baskets") or [] if b.get("rank") and b["rank"] <= LEADERS_SHOW
+                for l in (b.get("leaders") or [])[:2]]
+        if rows:
+            out.append((d, "주도 섹터 대장", rows))
+        rows = [{"sym": r.get("code") or r.get("ticker"), "name": r.get("name")}
+                for r in sorted(turnover.get(d) or [], key=lambda r: r.get("rank") or 999)[:TURNOVER_SHOW]]
+        if rows:
+            out.append((d, "거래대금 상위 10", rows))
+    return out
