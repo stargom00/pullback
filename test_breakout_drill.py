@@ -1,0 +1,91 @@
+"""v5.425 일봉 돌파 연습 — breakout_drill(문제 찾기) + 서버(답 숨김·기록) + drill.html 순수 함수(node).
+실데이터: test_fixtures/track_doosan_034020_20261202.json.gz(두산에너빌리티 일봉)."""
+import gzip
+import json
+import os
+import random
+import shutil
+import subprocess
+
+import pytest
+
+import breakout_drill as bd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BARS = json.load(gzip.open(os.path.join(HERE, "test_fixtures", "track_doosan_034020_20261202.json.gz"), "rt", encoding="utf-8"))
+
+
+def test_find_breaks_real():
+    br = bd.find_breaks(BARS)
+    assert len(br) >= 5
+    for t in br:
+        r, lo = bd.resistance(BARS, t)
+        assert BARS[t][4] > r >= BARS[t - 1][4]                      # 그날 종가로 처음 넘음
+        assert all(b[4] <= r for b in BARS[t - bd.GAP:t])
+        assert lo <= r * (1 - bd.MIN_DEPTH)
+        assert bd.MIN_HISTORY <= t < len(BARS) - bd.AFTER
+
+
+def test_make_problem_hides_answer_window():
+    t = bd.find_breaks(BARS)[0]
+    p = bd.make_problem(BARS, t, random.Random(3))
+    assert p["start"] == bd.SHOW_BEFORE and bd.LEAD[0] <= p["break_at"] - p["start"] <= bd.LEAD[1]
+    assert len(p["bars"]) == p["break_at"] + bd.AFTER + 1 and len(p["bars"][0]) == 5   # 날짜 없음
+    assert p["bars"][p["break_at"]][3] > p["resistance"]
+
+
+@pytest.fixture
+def srv(monkeypatch, tmp_path):
+    import app
+    monkeypatch.setattr(app, "APP_PASSWORD", "", raising=False)
+    monkeypatch.setattr(app, "DRILL_LOG_PATH", str(tmp_path / "drill_log.json"))
+    monkeypatch.setattr(app, "_drill_pool", lambda: [{"ticker": "034020.KS", "name": "두산에너빌리티"}])
+    monkeypatch.setattr(app, "_drill_bars", lambda t: BARS)
+    from fastapi.testclient import TestClient
+    return app, TestClient(app.app)
+
+
+def test_new_reveal_log(srv):
+    app, c = srv
+    j = c.get("/api/drill/new").json()
+    assert j["ok"] and set(j) == {"ok", "id", "bars", "start"}                         # 종목·날짜·저항은 안 준다
+    import re
+    raw = json.dumps(j, ensure_ascii=False)
+    assert "두산" not in raw and not re.search(r"\d{4}-\d{2}-\d{2}", raw)
+    rv = c.get(f"/api/drill/reveal/{j['id']}").json()
+    assert rv["name"] == "두산에너빌리티" and rv["break_date"] in {b[0] for b in BARS}
+    body = {"id": j["id"], "entry": 100, "stop": 97, "result_r": 1.5, "note": "x", "name": "가짜"}
+    assert c.post("/api/drill/log", json=body).json()["ok"]
+    assert c.post("/api/drill/log", json=body).status_code == 409
+    it = c.get("/api/drill/log").json()["items"][-1]
+    assert it["name"] == "두산에너빌리티" and it["result_r"] == 1.5                      # 이름은 화면 값이 아니라 서버 답
+    assert c.get("/api/drill/reveal/nope").status_code == 404
+
+
+def test_no_unconfirmed_bar(monkeypatch):
+    import app
+    monkeypatch.setattr(app, "confirmed_through_kr", lambda: "2026-11-30")
+    import pandas as pd
+    idx = pd.to_datetime(["2026-11-28", "2026-11-30", "2026-12-01"])
+    df = pd.DataFrame({"Open": [1, 1, 1], "High": [2, 2, 2], "Low": [1, 1, 1], "Close": [1.5] * 3, "Volume": [10] * 3}, index=idx)
+    monkeypatch.setattr(app.naver_kr, "fetch_history", lambda t, days=0: df)
+    assert [b[0] for b in app._drill_bars("x")] == ["2026-11-28", "2026-11-30"]
+
+
+def _node(expr):
+    if not shutil.which("node"):
+        pytest.skip("node 없음")
+    src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
+    blk = src[src.index("// ── 순수 함수("):src.index("// ── 순수 함수 끝")]
+    r = subprocess.run(["node", "-e", blk + "\nconsole.log(JSON.stringify(" + expr + "));"], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def test_js_stop_and_r():
+    # [open, high, low, close, vol]
+    assert _node("[stopFill([100,105,98,103,1],97), stopFill([100,105,96,103,1],97), stopFill([95,99,94,98,1],97)]") == [None, 97, 95]
+    assert _node("resultR(100, 97, [{frac:0.5, px:106},{frac:0.5, px:97}], null)") == pytest.approx(0.5)
+    assert _node("resultR(100, 97, [{frac:0.5, px:106}], 103)") == pytest.approx(1.5)
+    assert _node("[nearestBelow([90,95,110],100), nearestAbove([90,95,110],100), rrTo(100,97,106)]") == [95, 110, 2]
+    assert _node("volRatio([[0,0,0,0,10],[0,0,0,0,10],[0,0,0,0,30]],2,2)") == 3

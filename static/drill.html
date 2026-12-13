@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>돌파 연습</title>
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* v5.425 일봉 돌파 연습 — 사용자 2026-12-13 "선을 넘을때 짧은 손절선으로 진입하기. 이걸 연습할래". 색 토큰은 1분 훈련과 같다. */
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-sub:#3f4a45;--n-muted:#5f6b65;--n-accent:#1d6b58;--n-bad:#b8352a;--c-up:#d13b3b;--c-dn:#2d5ccc;--on:#ffffff;--ma20:#e46b1f;--ma60:#2e8b57;--ma120:#3366cc;--line:#2d5ccc;--res:#e0a000}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-sub:#bcc6c1;--n-muted:#97a39d;--n-accent:#5ec2a4;--n-bad:#ff7a6b;--c-up:#ff6464;--c-dn:#5f8fff;--on:#0d1a15;--line:#7aa2ff;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.5}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.wrap{max-width:1440px;margin:0 auto;padding:16px max(12px,env(safe-area-inset-left)) 90px;display:flex;flex-direction:column;gap:12px}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.top h1{font-family:'Gowun Batang',serif;font-size:24px;margin:0;color:var(--n-accent)}.sp{flex:1}
+.box{background:var(--n-panel);border:1px solid var(--n-line2);border-radius:14px;padding:12px 14px}
+.help{color:var(--n-muted);font-size:12px}.help ol{margin:4px 0 0 18px;padding:0}
+.lb{color:var(--n-muted);font-size:12px}
+.btn{font:inherit;font-weight:600;border:1px solid var(--n-line2);background:var(--n-panel);color:var(--n-text);border-radius:8px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--n-accent);border-color:var(--n-accent);color:var(--on)}
+.btn.buy{background:var(--c-up);border-color:var(--c-up);color:#fff}
+.btn.sell{background:var(--c-dn);border-color:var(--c-dn);color:#fff}
+.btn.on{outline:2px solid var(--n-accent)}
+.btn:disabled{opacity:.45;cursor:default}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:12px}
+@media (max-width:900px){.main{grid-template-columns:1fr}}
+canvas{width:100%;height:min(72vh,680px);display:block;touch-action:none;cursor:crosshair}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}.kv b{text-align:right}
+.side{display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+input.num{font:inherit;width:120px;padding:5px 8px;border:1px solid var(--n-line2);border-radius:8px;background:var(--n-panel);color:var(--n-text)}
+.feed{font-size:12px;max-height:180px;overflow:auto;color:var(--n-sub)}
+.up{color:var(--c-up)}.dn{color:var(--c-dn)}.bad{color:var(--n-bad)}
+.big{font-size:28px;font-weight:700}
+.hide{display:none!important}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:4px 6px;border-top:1px solid var(--n-line);text-align:left}th{color:var(--n-muted);font-weight:500}
+textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8px;padding:6px;background:var(--n-panel);color:var(--n-text)}
+</style>
+</head><body>
+<div class="wrap">
+<div class="top"><h1>📏 돌파 연습</h1><span class="sp"></span><button class="btn pri" id="newBtn" onclick="newProblem()">새 문제</button></div>
+<div class="help">과거 한국 종목 일봉에서 저항을 넘는 순간이 들어 있는 구간을 무작위로 꺼낸다. 종목·날짜는 끝날 때 공개.
+<ol><li>지난 봉을 보고 <b>저항선을 긋는다</b>(선 긋기 → 차트 클릭)</li>
+<li><b>다음 날 ▶</b>(또는 → 키)로 하루씩 넘긴다</li>
+<li>종가로 넘었고 다음 날 거래량이 받쳐 주면 <b>종가 매수</b> — 손절은 <b>선 바로 밑</b></li>
+<li>손절에 닿으면 자동으로 팔린다. 끝나면 결과(R)와 자가 체크</li></ol>
+성공한 돌파만 고르지 않는다 — 실패하는 돌파도 그대로 섞여 있다. 훈련 전용.</div>
+<div class="main">
+ <div class="box">
+  <div class="tools">
+   <button class="btn" id="tH" onclick="setTool('h')">선 긋기 (H)</button>
+   <button class="btn" id="tX" onclick="setTool('x')">지우기 (X)</button>
+   <button class="btn" onclick="S&&(S.lines=[],draw())">선 모두 지우기</button>
+   <span class="lb" id="dayLb"></span>
+  </div>
+  <canvas id="cv"></canvas>
+ </div>
+ <div class="side">
+  <div class="box">
+   <div class="kv mono" id="kv"></div>
+  </div>
+  <div class="box">
+   <div class="lb">손절가</div>
+   <div class="row"><input class="num mono" id="stop" type="number" step="any"><button class="btn" onclick="stopBelow()" title="종가 바로 밑의 내 선 × 0.99">선 바로 밑</button></div>
+   <div class="lb" id="rrLb" style="margin-top:4px"></div>
+   <div class="row" style="margin-top:8px">
+    <button class="btn buy" id="buyBtn" onclick="doBuy()">종가 매수</button>
+    <button class="btn" id="moveBtn" onclick="moveStop()">손절 옮기기</button>
+   </div>
+   <div class="row" style="margin-top:6px">
+    <button class="btn sell" id="halfBtn" onclick="doSell(0.5)">절반 매도</button>
+    <button class="btn sell" id="allBtn" onclick="doSell(1)">전량 매도</button>
+   </div>
+   <div class="row" style="margin-top:10px">
+    <button class="btn pri" id="nextBtn" onclick="nextDay()">다음 날 ▶</button>
+    <button class="btn" id="endBtn" onclick="finish()">끝내기</button>
+   </div>
+  </div>
+  <div class="box"><div class="lb">기록</div><div class="feed mono" id="feed"></div></div>
+ </div>
+</div>
+<div class="box hide" id="resBox">
+ <div class="lb" id="resTitle"></div>
+ <div id="resBody"></div>
+ <div id="resChecks" style="margin-top:8px"></div>
+ <textarea id="memo" rows="2" placeholder="메모 — 무엇을 보고 들어갔나/안 들어갔나"></textarea>
+ <div class="row" style="margin-top:6px"><button class="btn pri" id="saveBtn" onclick="saveLog()">저장</button><span class="lb" id="saveMsg"></span></div>
+</div>
+<div class="box"><div class="lb">지난 연습</div><div id="logBox" class="lb">불러오는 중…</div></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const fmt = v => v == null || !isFinite(v) ? '-' : Math.round(v).toLocaleString();
+const pct = v => v == null || !isFinite(v) ? '-' : (v >= 0 ? '+' : '') + v.toFixed(1) + '%';
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+// ── 순수 함수(test_breakout_drill.py가 node로 실행) ──
+// bar = [open, high, low, close, volume]
+function maAt(bars, i, n){ if (i + 1 < n) return null; let s = 0; for (let k = i - n + 1; k <= i; k++) s += bars[k][3]; return s / n; }
+function volRatio(bars, i, n){ n = n || 20; if (i < n) return null; let s = 0; for (let k = i - n; k < i; k++) s += bars[k][4]; return s > 0 ? bars[i][4] / (s / n) : null; }
+// 손절 체결가: 시가가 이미 손절 아래면 시가(갭 하락), 장중에 닿으면 손절가. 안 닿으면 null.
+function stopFill(bar, stop){ if (stop == null) return null; if (bar[0] <= stop) return bar[0]; if (bar[2] <= stop) return stop; return null; }
+function nearestBelow(lines, px){ let b = null; for (const l of lines) if (l < px && (b == null || l > b)) b = l; return b; }
+function nearestAbove(lines, px){ let b = null; for (const l of lines) if (l > px && (b == null || l < b)) b = l; return b; }
+// 결과 R: 매도마다 (매도가-진입가)×비중을 더하고, 처음 손절폭(진입가-처음 손절)으로 나눈다. 아직 남은 비중은 last로 평가.
+function resultR(entry, stop0, sells, last){
+  const risk = entry - stop0; if (!(risk > 0)) return null;
+  let left = 1, pnl = 0;
+  for (const s of sells){ const f = Math.min(left, s.frac); pnl += (s.px - entry) * f; left -= f; }
+  if (left > 1e-9 && last != null) pnl += (last - entry) * left;
+  return pnl / risk;
+}
+function rrTo(entry, stop, target){ return entry > stop && target > entry ? (target - entry) / (entry - stop) : null; }
+// ── 순수 함수 끝 ──
+let S = null, TOOL = null, LOGS = [];
+const cv = $('cv'), ctx = cv.getContext('2d');
+function setTool(t){ TOOL = TOOL === t ? null : t; $('tH').classList.toggle('on', TOOL === 'h'); $('tX').classList.toggle('on', TOOL === 'x'); }
+function feed(t){ $('feed').innerHTML = `<div>${esc(t)}</div>` + $('feed').innerHTML; }
+async function getJ(u, o){ const r = await fetch(u, o); return r.json(); }
+async function newProblem(){
+  $('newBtn').disabled = true; $('feed').innerHTML = ''; $('resBox').classList.add('hide');
+  try{ const j = await getJ('/api/drill/new'); if (!j.ok) throw new Error(j.error);
+    S = {id: j.id, bars: j.bars, cur: j.start - 1, start: j.start, lines: [], pos: null, sells: [], over: false, reveal: null, buyAt: null, maxCur: j.bars.length - 1};
+    $('stop').value = ''; $('memo').value = ''; $('saveBtn').disabled = false; $('saveBtn').textContent = '저장'; $('saveMsg').textContent = '';
+    feed('새 문제 — 선부터 그어 봐'); render();
+  }catch(e){ alert('문제를 못 받았어: ' + e.message); }
+  $('newBtn').disabled = false;
+}
+function last(){ return S.bars[S.cur]; }
+function render(){
+  if (!S) return;
+  const b = last(), vr = volRatio(S.bars, S.cur, 20), p = S.pos;
+  const r = p ? resultR(p.entry, p.stop0, S.sells, b[3]) : (S.sells.length ? resultR(S.entry0, S.stop00, S.sells, null) : null);
+  const above = nearestAbove(S.lines, b[3]);
+  $('dayLb').textContent = `연습 ${S.cur - S.start + 1}일째 / 최대 ${S.maxCur - S.start + 1}일`;
+  $('kv').innerHTML = `<span>종가</span><b>${fmt(b[3])}</b><span>등락</span><b class="${b[3] >= S.bars[S.cur - 1][3] ? 'up' : 'dn'}">${pct((b[3] / S.bars[S.cur - 1][3] - 1) * 100)}</b>` +
+    `<span>거래량(20일 평균 대비)</span><b>${vr == null ? '-' : vr.toFixed(1) + '배'}</b><span>위 첫 선</span><b>${above == null ? '-' : fmt(above)}</b>` +
+    `<span>보유</span><b>${p ? Math.round(p.left * 100) + '% @ ' + fmt(p.entry) : '-'}</b><span>손절</span><b>${p ? fmt(p.stop) + ' (' + pct((p.stop / p.entry - 1) * 100) + ')' : '-'}</b>` +
+    `<span>지금 R</span><b class="${r == null ? '' : r >= 0 ? 'up' : 'dn'}">${r == null ? '-' : (r >= 0 ? '+' : '') + r.toFixed(2) + 'R'}</b>`;
+  const st = parseFloat($('stop').value), rr = rrTo(b[3], st, above);
+  $('rrLb').innerHTML = !p && isFinite(st) && st < b[3] ? `손절폭 ${pct((st / b[3] - 1) * 100)} · 위 첫 선까지 손익비 ${rr == null ? '-' : rr.toFixed(1)}${rr != null && rr < 2 ? ' <span class="bad">(2 미만)</span>' : ''}` : '';
+  $('buyBtn').disabled = S.over || !!p; $('moveBtn').disabled = S.over || !p; $('halfBtn').disabled = S.over || !p; $('allBtn').disabled = S.over || !p;
+  $('nextBtn').disabled = S.over || S.cur >= S.maxCur; $('endBtn').disabled = S.over;
+  draw();
+}
+function stopBelow(){ if (!S) return; const l = nearestBelow(S.lines, last()[3]); if (l == null){ feed('종가 밑에 그은 선이 없어'); return; } $('stop').value = Math.floor(l * 0.99); render(); }
+function doBuy(){
+  if (!S || S.pos || S.over) return;
+  const b = last(), st = parseFloat($('stop').value);
+  if (!(st > 0 && st < b[3])){ alert('손절가를 종가보다 낮게 먼저 넣어 줘'); return; }
+  S.pos = {entry: b[3], stop: st, stop0: st, left: 1, at: S.cur, vr: volRatio(S.bars, S.cur, 20), rr: rrTo(b[3], st, nearestAbove(S.lines, b[3]))};
+  S.entry0 = b[3]; S.stop00 = st; S.buyAt = S.cur;
+  feed(`매수 ${fmt(b[3])} · 손절 ${fmt(st)} (${pct((st / b[3] - 1) * 100)})`); render();
+}
+function moveStop(){ const st = parseFloat($('stop').value), p = S && S.pos; if (!p) return; if (!(st > 0 && st < last()[3])){ alert('손절은 지금 종가보다 낮아야 해'); return; } p.stop = st; feed(`손절 옮김 → ${fmt(st)}`); render(); }
+function sellAt(frac, px, why){ const p = S.pos; const f = Math.min(p.left, frac); S.sells.push({frac: f, px, why, at: S.cur}); p.left -= f; feed(`${why} ${fmt(px)} × ${Math.round(f * 100)}% · ${pct((px / p.entry - 1) * 100)}`); if (p.left < 1e-9){ S.pos = null; } }
+function doSell(frac){ if (!S || !S.pos || S.over) return; sellAt(S.pos.left * frac, last()[3], frac < 1 ? '절반 매도' : '전량 매도'); render(); }
+function nextDay(){
+  if (!S || S.over || S.cur >= S.maxCur) return;
+  S.cur++; const b = last();
+  if (S.pos){ const px = stopFill(b, S.pos.stop); if (px != null) sellAt(S.pos.left, px, px < S.pos.stop ? '손절(갭 하락)' : '손절'); }
+  if (S.cur >= S.maxCur){ feed('마지막 날이야'); finish(); return; }
+  render();
+}
+async function finish(){
+  if (!S || S.over) return;
+  if (S.pos) sellAt(S.pos.left, last()[3], '끝내기 정리');
+  S.over = true; render();
+  try{ const j = await getJ('/api/drill/reveal/' + S.id); S.reveal = j.ok ? j : null; }catch(e){ S.reveal = null; }
+  S.cur = S.maxCur; draw();
+  const R = S.entry0 != null ? resultR(S.entry0, S.stop00, S.sells, null) : null, rv = S.reveal;
+  $('resTitle').textContent = rv ? `${rv.name} ${rv.ticker} · 돌파일 ${rv.break_date} · 저항 ${fmt(rv.resistance)} (주황 점선)` : '답을 못 받았어(서버가 다시 시작됐을 수 있음)';
+  $('resBody').innerHTML = R == null ? '<div class="big">매수 안 함</div><div class="lb">안 들어간 것도 판단이야 — 뒤 흐름을 보고 메모로 남겨 둬</div>' :
+    `<div class="big ${R >= 0 ? 'up' : 'dn'}">${(R >= 0 ? '+' : '') + R.toFixed(2)}R</div><div class="lb">진입 ${fmt(S.entry0)} · 처음 손절 ${fmt(S.stop00)} (${pct((S.stop00 / S.entry0 - 1) * 100)})</div>`;
+  const p0 = S.buyAt != null ? {vr: volRatio(S.bars, S.buyAt, 20)} : null;
+  const qs = ['저항을 종가로 넘은 뒤에 샀다', '다음 날 거래량이 받쳐 주는 걸 보고 샀다', '손절을 돌파한 선 바로 밑에 뒀다', '사기 전에 손익비 2 이상을 확인했다', '손절에 닿았을 때 그대로 받아들였다(손절을 내리지 않았다)'];
+  $('resChecks').innerHTML = `<div class="lb">자가 체크${p0 && p0.vr != null ? ` · 산 날 거래량 ${p0.vr.toFixed(1)}배` : ''}</div>` + qs.map((q, k) => `<label style="display:block;font-size:13px"><input type="checkbox" data-q="${k}"> ${esc(q)}</label>`).join('');
+  S.checksQ = qs; $('resBox').classList.remove('hide'); $('resBox').scrollIntoView({behavior: 'smooth'});
+}
+async function saveLog(){
+  if (!S || !S.over) return;
+  const R = S.entry0 != null ? resultR(S.entry0, S.stop00, S.sells, null) : null;
+  const body = {id: S.id, entry: S.entry0, stop: S.stop00, result_r: R == null ? null : +R.toFixed(2), result_pct: R == null ? null : +(S.sells.reduce((t, s) => t + (s.px / S.entry0 - 1) * s.frac, 0) * 100).toFixed(2),
+    trades: S.sells.map(s => ({...s, at: s.at - S.start})), lines: S.lines, steps: S.maxCur - S.start + 1, note: $('memo').value.trim(),
+    checks: Object.fromEntries(S.checksQ.map((q, k) => [q, !!document.querySelector(`#resChecks input[data-q="${k}"]`)?.checked]))};
+  $('saveBtn').disabled = true;
+  try{ const j = await getJ('/api/drill/log', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!j.ok) throw new Error(j.error);
+    $('saveBtn').textContent = '저장됨 ✓'; $('saveMsg').textContent = `누적 ${j.count}판`; loadLog(); }
+  catch(e){ $('saveMsg').innerHTML = `<span class="bad">저장 실패: ${esc(e.message)}</span>`; $('saveBtn').disabled = false; }
+}
+async function loadLog(){
+  try{ const j = await getJ('/api/drill/log'); if (!j.ok) throw new Error(j.error); const it = j.items.slice().reverse();
+    const n = it.filter(r => r.result_r != null), w = n.filter(r => r.result_r > 0).length, sumR = n.reduce((t, r) => t + r.result_r, 0);
+    $('logBox').innerHTML = it.length ? `<div style="margin-bottom:6px">최근 ${it.length}판 · 매수 ${n.length}판 · 이긴 판 ${w} · 합계 ${(sumR >= 0 ? '+' : '') + sumR.toFixed(2)}R</div><table><thead><tr><th>저장</th><th>종목</th><th>돌파일</th><th>결과</th><th>메모</th></tr></thead><tbody>${it.map(r => `<tr><td class="mono">${esc((r.saved_at || '').slice(5, 16).replace('T', ' '))}</td><td>${esc(r.name || '?')}</td><td class="mono">${esc(r.break_date || '')}</td><td class="mono ${r.result_r == null ? '' : r.result_r >= 0 ? 'up' : 'dn'}">${r.result_r == null ? '안 삼' : (r.result_r >= 0 ? '+' : '') + r.result_r.toFixed(2) + 'R'}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</tbody></table>` : '아직 기록이 없어.';
+  }catch(e){ $('logBox').innerHTML = `<span class="bad">기록을 못 받았어: ${esc(e.message)}</span>`; }
+}
+// ── 차트 ──
+let GEO = null;
+function draw(){
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  if (!S){ ctx.fillStyle = css('--n-muted'); ctx.font = '14px sans-serif'; ctx.fillText('새 문제를 눌러 시작', 20, 30); return; }
+  const showN = 150, from = Math.max(0, S.cur - showN + 1), to = S.cur, padR = 70, pH = H * 0.76, vTop = H * 0.8;
+  const span = to - from + 1 + 8, bw = (W - padR) / span;
+  let hi = -Infinity, lo = Infinity, vmax = 0;
+  for (let i = from; i <= to; i++){ hi = Math.max(hi, S.bars[i][1]); lo = Math.min(lo, S.bars[i][2]); vmax = Math.max(vmax, S.bars[i][4]); }
+  const extra = [...S.lines]; if (S.pos) extra.push(S.pos.stop); if (S.over && S.reveal) extra.push(S.reveal.resistance);
+  for (const v of extra) if (v > lo * 0.7 && v < hi * 1.3){ hi = Math.max(hi, v); lo = Math.min(lo, v); }
+  const m = (hi - lo) * 0.05; hi += m; lo -= m;
+  const y = p => 8 + (hi - p) / (hi - lo) * (pH - 16), X = i => (i - from + 0.5) * bw;
+  GEO = {y, inv: yy => hi - (yy - 8) / (pH - 16) * (hi - lo), pH};
+  ctx.strokeStyle = css('--n-line'); ctx.lineWidth = 1; ctx.font = '11px IBM Plex Mono, monospace'; ctx.fillStyle = css('--n-muted');
+  for (let k = 0; k <= 5; k++){ const p = lo + (hi - lo) * k / 5, yy = y(p); ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W - padR, yy); ctx.stroke(); ctx.fillText(fmt(p), W - padR + 4, yy + 4); }
+  if (S.start > from){ const xs = X(S.start) - bw / 2; ctx.setLineDash([2, 4]); ctx.strokeStyle = css('--n-muted'); ctx.beginPath(); ctx.moveTo(xs, 0); ctx.lineTo(xs, H); ctx.stroke(); ctx.setLineDash([]); ctx.fillText('연습 시작', xs + 3, 12); }
+  for (const [n, c] of [[20, '--ma20'], [60, '--ma60'], [120, '--ma120']]){
+    ctx.strokeStyle = css(c); ctx.lineWidth = 1.2; ctx.beginPath(); let st = false;
+    for (let i = from; i <= to; i++){ const v = maAt(S.bars, i, n); if (v == null) continue; st ? ctx.lineTo(X(i), y(v)) : ctx.moveTo(X(i), y(v)); st = true; } ctx.stroke();
+  }
+  for (let i = from; i <= to; i++){
+    const [o, h, l, c, v] = S.bars[i], up = c >= o, col = css(up ? '--c-up' : '--c-dn'), x = X(i);
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, y(h)); ctx.lineTo(x, y(l)); ctx.stroke();
+    const w = Math.max(1, bw * 0.7), t = y(Math.max(o, c)), hh = Math.max(1, Math.abs(y(o) - y(c)));
+    up ? ctx.strokeRect(x - w / 2, t, w, hh) : ctx.fillRect(x - w / 2, t, w, hh);
+    const vh = vmax ? v / vmax * (H - vTop - 4) : 0; ctx.globalAlpha = 0.55; ctx.fillRect(x - w / 2, H - vh, w, vh); ctx.globalAlpha = 1;
+  }
+  const hline = (p, color, label, dash) => { const yy = y(p); ctx.strokeStyle = color; ctx.lineWidth = 1.4; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W - padR, yy); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = color; ctx.fillRect(W - padR, yy - 8, padR, 16); ctx.fillStyle = '#fff'; ctx.fillText(label, W - padR + 3, yy + 4); };
+  for (const l of S.lines) hline(l, css('--line'), fmt(l));
+  if (S.over && S.reveal) hline(S.reveal.resistance, css('--res'), fmt(S.reveal.resistance), [6, 4]);
+  if (S.pos) hline(S.pos.stop, css('--n-bad'), '손 ' + fmt(S.pos.stop), [4, 3]);
+  const mark = (i, px, up, txt) => { if (i < from) return; const x = X(i), yy = y(px); ctx.fillStyle = css(up ? '--c-up' : '--c-dn'); ctx.beginPath();
+    if (up){ ctx.moveTo(x, yy + 4); ctx.lineTo(x - 6, yy + 14); ctx.lineTo(x + 6, yy + 14); } else { ctx.moveTo(x, yy - 4); ctx.lineTo(x - 6, yy - 14); ctx.lineTo(x + 6, yy - 14); }
+    ctx.fill(); ctx.fillText(txt, x + 7, up ? yy + 16 : yy - 8); };
+  if (S.buyAt != null) mark(S.buyAt, S.entry0, true, '매수');
+  for (const s of S.sells) mark(s.at, s.px, false, s.why.replace(' 매도', ''));
+}
+cv.addEventListener('click', ev => {
+  if (!S || !GEO || !TOOL) return; const r = cv.getBoundingClientRect(), yy = ev.clientY - r.top; if (yy > GEO.pH) return;
+  if (TOOL === 'h'){ const p = GEO.inv(yy); S.lines.push(+p.toPrecision(5)); }
+  else if (TOOL === 'x'){ let k = -1, best = 10; S.lines.forEach((l, i) => { const d = Math.abs(GEO.y(l) - yy); if (d < best){ best = d; k = i; } }); if (k >= 0) S.lines.splice(k, 1); }
+  render();
+});
+document.addEventListener('keydown', ev => {
+  if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA') return;
+  if (ev.key === 'ArrowRight' || ev.key === ' '){ ev.preventDefault(); nextDay(); }
+  else if (ev.key === 'h' || ev.key === 'H') setTool('h');
+  else if (ev.key === 'x' || ev.key === 'X') setTool('x');
+  else if (ev.key === 'Escape') setTool(null);
+});
+$('stop').addEventListener('input', render);
+window.addEventListener('resize', draw);
+draw(); loadLog();
+</script>
+<script src="/static/ui.js?v=5.413" defer></script>
+</body></html>

@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.425 [일봉 돌파 연습 /drill — 사용자 2026-12-13 "선을 넘을때 짧은 손절선으로 진입하기. 이걸 연습할래" → "일봉 연습 새로"]
+  - 과거 KR 일봉(거래대금 상위 600 보통주)에서 "직전 고점대를 종가로 처음 넘은 날"이 든 구간을 무작위로 — 종목·날짜·저항은 숨김
+    (서버 메모리 비밀, 끝날 때 공개). 성공·실패 돌파를 고르지 않음. 정의·숫자는 breakout_drill.py(AI 어림값, 측정 없음).
+  - 화면: 선 긋기·지우기, 하루씩 넘기기(→), 손절 = 선 바로 밑(×0.99), 종가 매수·절반/전량 매도·손절 옮기기, 손절 자동 체결(갭이면 시가),
+    위 첫 선까지 손익비(2 미만 경고), 결과 R + 자가 체크 5개 + 메모 → drill_log.json(추가만). 홈에 📏 돌파 연습. 훈련 전용.
 v5.424 [종목판 지난 알림 채우기 · 관찰 이름 — 사용자 2026-12-13 "응 지금 채워줘. 관찰종목도 이름 없는거 넣어주고"]
   - 서버 시작 때 한 번: 최근 5거래일의 스캐너 기록(조용한 거래대금 폭발·120일선 돌파·주도 섹터 대장 상위 5섹터×2·거래대금 상위 10)을
     종목판 알림으로 채움(alert_board.backfill, backfill_v로 한 번만). 봇만 기록 없이 보낸 알림(급증·피벗·RSI·코인)은 되살릴 수 없음.
@@ -9056,6 +9061,7 @@ import os
 import subprocess
 import sys
 import threading
+import random
 import time
 import uuid
 import json as _json
@@ -9431,7 +9437,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.424"
+VERSION = "v5.425"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23540,6 +23546,128 @@ async def alert_board_spark(syms: str = ""):
     lst = [x for x in (s.strip() for s in syms.split(",")) if x]
     res = await asyncio.get_event_loop().run_in_executor(_executor, _ab_spark_blocking, lst)
     return JSONResponse({"ok": True, "spark": res})
+
+
+# ── 일봉 돌파 연습 (v5.425) ──────────────────────────────────────
+# 사용자 2026-12-13 "선을 넘을때 짧은 손절선으로 진입하기. 이걸 연습할래" → "일봉 연습 새로". 문제 정의는 breakout_drill.py.
+# 문제는 종목·날짜·저항을 숨기고 봉만 준다(답은 서버 메모리 _DRILL_SECRETS — 재시작하면 공개만 못 하고 연습은 계속 된다).
+# 기록은 drill_log.json(추가만, 500건). 훈련 전용 — 측정·판정에 쓰지 않는다.
+DRILL_LOG_PATH = _resolve_persistent_path("drill_log.json")
+_DRILL_LOCK = _threading.RLock()
+_DRILL_SECRETS: dict = {}
+_DRILL_ROWS = {"at": 0.0, "rows": []}
+DRILL_POOL = 600          # 거래대금 상위 600 보통주에서 고른다(AI 어림값 — 너무 얇은 종목은 연습이 안 됨)
+
+
+def _drill_pool() -> list:
+    if time.time() - _DRILL_ROWS["at"] > 6 * 3600 or not _DRILL_ROWS["rows"]:
+        rows, st = naver_kr.fetch_market_rows()
+        rows = sorted((r for r in rows or [] if r.get("is_stock")), key=lambda r: -(r.get("value_mil") or 0))[:DRILL_POOL]
+        if not rows:
+            raise RuntimeError(f"전 종목 시세 0건 — naver marketValue 실패({st})")
+        _DRILL_ROWS.update(at=time.time(), rows=[{"ticker": r["ticker"], "name": r["name"]} for r in rows])
+    return _DRILL_ROWS["rows"]
+
+
+def _drill_bars(ticker: str) -> list:
+    df = naver_kr.fetch_history(ticker, days=1900)
+    if df is None or df.empty:
+        return []
+    df = _downcast(df)
+    through = confirmed_through_kr()
+    return [[str(i.date()), float(r.Open), float(r.High), float(r.Low), float(r.Close), float(r.Volume)]
+            for i, r in df.iterrows() if str(i.date()) <= through]
+
+
+def confirmed_through_kr() -> str:
+    """오늘 KR 종가가 확정(20:10 KST)됐으면 오늘, 아니면 어제까지 — 확정 안 된 봉은 문제에 넣지 않는다."""
+    now = datetime.now(KST)
+    if now.hour * 60 + now.minute >= KR_CLOSE_CONFIRMED_HM:
+        return now.strftime("%Y-%m-%d")
+    return (now - timedelta(days=1)).strftime("%Y-%m-%d")
+
+
+def _drill_new_blocking(seed=None) -> dict:
+    import breakout_drill as bd
+    import secrets as _sec
+    rng = random.Random(seed)
+    pool = _drill_pool()
+    tried = []
+    for _ in range(10):
+        pick = rng.choice(pool)
+        bars = _drill_bars(pick["ticker"])
+        breaks = bd.find_breaks(bars)
+        tried.append(f"{pick['name']} {len(breaks)}")
+        if not breaks:
+            continue
+        t = rng.choice(breaks)
+        prob = bd.make_problem(bars, t, rng)
+        pid = _sec.token_hex(6)
+        with _DRILL_LOCK:
+            if len(_DRILL_SECRETS) > 300:
+                for k in list(_DRILL_SECRETS)[:100]:
+                    _DRILL_SECRETS.pop(k, None)
+            _DRILL_SECRETS[pid] = {"ticker": pick["ticker"], "name": pick["name"],
+                                   **{k: prob[k] for k in ("break_at", "resistance", "first_date", "break_date", "last_date")}}
+        return {"ok": True, "id": pid, "bars": prob["bars"], "start": prob["start"]}
+    return {"ok": False, "error": f"10종목을 봤는데 문제를 못 만들었어({', '.join(tried)}) — 다시 눌러 줘"}
+
+
+@app.get("/drill")
+async def drill_page():
+    """v5.425 일봉 돌파 연습."""
+    return FileResponse("static/drill.html", headers=_NO_CACHE_HEADERS)
+
+
+@app.get("/api/drill/new")
+async def drill_new():
+    try:
+        res = await asyncio.get_event_loop().run_in_executor(_executor, _drill_new_blocking)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
+    return JSONResponse(_clean_nan(res))
+
+
+@app.get("/api/drill/reveal/{pid}")
+async def drill_reveal(pid: str):
+    with _DRILL_LOCK:
+        sec = _DRILL_SECRETS.get(pid)
+    if not sec:
+        return JSONResponse({"ok": False, "error": "답을 찾을 수 없어(서버가 다시 시작됐을 수 있음)"}, status_code=404)
+    return JSONResponse({"ok": True, **sec})
+
+
+@app.get("/api/drill/log")
+async def drill_log_get():
+    try:
+        with _DRILL_LOCK:
+            items = _rec_list_load(DRILL_LOG_PATH)
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"연습 기록 읽기 실패: {e}"}, status_code=500)
+    return JSONResponse({"ok": True, "items": items[-50:], "count": len(items)})
+
+
+@app.post("/api/drill/log")
+async def drill_log_post(request: Request):
+    """한 판 추가(수정·삭제 없음). 답(종목·날짜)은 서버 비밀에서 붙인다 — 화면이 보낸 값은 믿지 않는다."""
+    b = await request.json()
+    pid = str(b.get("id") or "")
+    with _DRILL_LOCK:
+        sec = dict(_DRILL_SECRETS.get(pid) or {})
+    keep = {k: b.get(k) for k in ("trades", "lines", "result_r", "result_pct", "entry", "stop", "checks", "note", "steps")}
+    keep["note"] = str(keep.get("note") or "")[:500]
+    rec = {"id": pid, "saved_at": datetime.now(KST).isoformat(timespec="seconds"), **keep,
+           **{k: sec.get(k) for k in ("ticker", "name", "break_date", "resistance")}}
+    with _DRILL_LOCK:
+        try:
+            items = _rec_list_load(DRILL_LOG_PATH)
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"연습 기록 읽기 실패: {e}"}, status_code=500)
+        if any(x.get("id") == pid for x in items if pid):
+            return JSONResponse({"ok": False, "error": "이미 저장한 판이야"}, status_code=409)
+        items.append(rec)
+        _rec_list_write(DRILL_LOG_PATH, items[-500:])
+    return JSONResponse({"ok": True, "count": len(items)})
 
 
 # ── 1분봉 매매 훈련 (v5.417) ─────────────────────────────────────
