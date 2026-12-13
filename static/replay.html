@@ -614,6 +614,9 @@ function showReview(r){
   S.blind = false; $('nm').textContent = `${S.it.name} ${S.it.code}`;
   prefill(S.tl.length);
   S.acct.trades = r.trades || []; S.lines = r.lines || []; S.setupAt = r.setup_at || null;
+  // v5.422: 오른쪽 계좌 칸도 저장된 결과로(전에는 새 계좌 10,000,000·0%가 보였다). 장마감 정리 뒤 저장되므로 보유 0, 현금 = 끝 평가.
+  S.acct.start = r.start_cash || S.acct.start; S.acct.cash = r.end_value != null ? r.end_value : S.acct.start; S.acct.qty = 0; S.acct.avg = 0;
+  S.acct.realized = (r.trades || []).reduce((t, x) => t + (x.side === 'S' ? (x.pnl || 0) : 0), 0);
   S.over = true; S.view = Math.max(30, S.done.length + Math.min(60, S.pre.length));
   $('playBtn').textContent = '복기'; $('taskCard').classList.toggle('hide', !S.rule);
   render(); drawDaily();

@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.422 [알림 종목판 /board — 사용자 2026-12-13 "알림봇에서 오는 모든 종목을 트레이딩뷰에서 모아서 보고싶어 … 그게 차트랑연결되어야돼"]
+  - 얼마냐봇 v3.11이 보낸 메시지 속 종목을 POST /api/alert-board/log(토큰 쓰기)로 기록(alert_board.json, 30일).
+  - /board: 보유(일지 entered) · 관찰(watch_list) · 직접 추가 · 날짜별 알림(최근 KR 5거래일, 주말 알림 포함) 섹션, 60일 종가 작은 차트,
+    종목 이름 = 트레이딩뷰 내 레이아웃(0zrxNaq0). 알림 종목은 📌 남기기로 직접 추가에 옮긴다. 한 종목은 한 섹션에만.
+  - /api/alert-board/tv.txt: 트레이딩뷰 관심목록 Import list용(###섹션, KRX:코드, 미국은 nasdaq 목록 거래소 접두어). 표시 전용.
+  - 1분봉 훈련 복기: 오른쪽 계좌 칸이 새 계좌(10,000,000·0%)로 보이던 것 → 저장된 결과로.
 v5.421 [1분봉 훈련 복기 — 사용자 2026-12-09 "저장했는데 다시 클릭이 안되네"]
   - 지난 훈련 기록 줄을 누르면 복기: 그날 전체 봉 + 그때의 매수·매도 표시·그은 선·메모·자가 체크(재생·매매 없음).
   - 저장 뒤 버튼은 "저장됨 ✓"(같은 판 두 번 저장 방지는 그대로).
@@ -9280,7 +9286,8 @@ def _is_bot_read_path(method: str, path: str) -> bool:
 # 되고 GET(조회)은 세션 로그인 없이 막혀 있었음. 같은 용도(curl로 트리거·
 # 확인)이므로 GET도 함께 허용.
 # v5.410: 관찰 종목 한 목록 — 봇이 "관찰종목 …" 명령을 여기 저장(레코드 단위 POST 2개, 관찰 목록 외 데이터 안 건드림).
-_TOKEN_WRITABLE_EXACT_PATHS = {"/api/calendar/macro/run", "/api/watch-list/upsert", "/api/watch-list/remove"}
+_TOKEN_WRITABLE_EXACT_PATHS = {"/api/calendar/macro/run", "/api/watch-list/upsert", "/api/watch-list/remove",
+                               "/api/alert-board/log"}   # v5.422 얼마냐봇 알림 종목 기록
 _TOKEN_READABLE_EXACT_PATHS = {"/api/theme_map", "/api/calendar/macro/status"}
 _TOKEN_READABLE_PATH_PREFIXES = ("/api/theme_map/",)
 
@@ -9416,7 +9423,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.421"
+VERSION = "v5.422"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23251,6 +23258,188 @@ async def quiet_burst_api():
     except Exception as e:
         return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
     return JSONResponse(_clean_nan(res))
+
+
+# ── 알림 종목판 (v5.422) ──────────────────────────────────────────
+# 사용자 2026-12-13 "알림봇에서 오는 모든 종목을 트레이딩뷰에서 모아서 보고싶어 … 그게 차트랑연결되어야돼" — 정의는 alert_board.py.
+# 얼마냐봇 v3.11이 보낸 메시지 속 종목을 POST /api/alert-board/log(토큰 쓰기)로 기록 → /board에서 보유·관찰·직접 추가·알림(5거래일)
+# 섹션으로 보고, 트레이딩뷰 Import list용 txt를 받는다. 기록은 alert_board.json(알림 30일 + 직접 추가). 표시 전용.
+ALERT_BOARD_PATH = _resolve_persistent_path("alert_board.json")
+_AB_LOCK = _threading.RLock()
+_AB_US_EXCH: dict = {}
+TV_LAYOUT_ID = "0zrxNaq0"   # static/index.html의 TV_LAYOUT_ID와 같은 값(사용자 트레이딩뷰 레이아웃)
+
+
+def _ab_load() -> dict:
+    if not os.path.exists(ALERT_BOARD_PATH):
+        return {"alerts": [], "manual": []}
+    with open(ALERT_BOARD_PATH, encoding="utf-8") as f:
+        d = _json.load(f)
+    if not isinstance(d, dict):
+        raise ValueError("alert_board.json 최상위가 객체가 아님")
+    d.setdefault("alerts", [])
+    d.setdefault("manual", [])
+    return d
+
+
+def _ab_write(d: dict) -> None:
+    with open(ALERT_BOARD_PATH + ".tmp", "w", encoding="utf-8") as f:
+        _json.dump(d, f, ensure_ascii=False)
+    os.replace(ALERT_BOARD_PATH + ".tmp", ALERT_BOARD_PATH)
+
+
+def _ab_us_exch() -> dict:
+    """미국 종목 → 거래소(nasdaq 목록 캐시가 있을 때만 — 없으면 빈 dict, 그 종목은 접두어 없이 나간다)."""
+    if _AB_US_EXCH:
+        return _AB_US_EXCH
+    _lp_watch_mod()
+    try:
+        import us_listings
+        if os.path.exists(us_listings.CACHE_PATH):
+            for r in us_listings.load_cache().get("rows", []):
+                _AB_US_EXCH[r["symbol"]] = r.get("exchange") or ""
+    except Exception as e:
+        print(f"[alert-board] 미국 거래소 목록 못 읽음: {e}", flush=True)
+    return _AB_US_EXCH
+
+
+def _ab_keep_days(today: str, log: list) -> list:
+    """남길 알림 날짜(최신 먼저) = 최근 KR 거래일 KEEP_DAYS개 중 가장 오래된 날 이후의 알림 날짜 전부
+    (주말·휴장일에 온 알림도 — 그날은 거래일이 아니어도 버리지 않는다)."""
+    import alert_board as ab
+    n, d = 0, datetime.fromisoformat(today).date()
+    while True:
+        if is_trading_day("kr", str(d)):
+            n += 1
+            if n == ab.KEEP_DAYS:
+                break
+        d -= timedelta(days=1)
+    return sorted({x["day"] for x in log if x["day"] >= str(d)}, reverse=True)
+
+
+def _ab_sections() -> dict:
+    import alert_board as ab
+    today = datetime.now(KST).strftime("%Y-%m-%d")
+    with _AB_LOCK:
+        d = _ab_load()
+    holds = [{"sym": r.get("ticker"), "name": r.get("name")} for r in load_journal()
+             if (r.get("status") or "entered") == "entered"]
+    with _WATCH_LIST_LOCK:
+        watch = [{"sym": r.get("ticker"), "name": r.get("name"), "memo": r.get("memo")} for r in _rec_list_load(WATCH_LIST_PATH)]
+    secs = ab.sections(d["alerts"], d["manual"], watch, holds, _ab_keep_days(today, d["alerts"]))
+    return {"sections": secs, "today": today, "keep_days": ab.KEEP_DAYS}
+
+
+@app.get("/board")
+async def board_page():
+    """v5.422 알림 종목판."""
+    return FileResponse("static/board.html", headers=_NO_CACHE_HEADERS)
+
+
+@app.get("/api/alert-board")
+async def alert_board_get():
+    try:
+        res = await asyncio.get_event_loop().run_in_executor(_executor, _ab_sections)
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"종목판 읽기 실패: {e}"}, status_code=500)
+    res["layout"] = TV_LAYOUT_ID
+    res["n"] = sum(len(s["items"]) for s in res["sections"])
+    return JSONResponse({"ok": True, **res})
+
+
+@app.post("/api/alert-board/log")
+async def alert_board_log(request: Request):
+    """얼마냐봇이 보낸 메시지의 종목 기록. body {items:[{sym, name}], label}. 토큰 쓰기(_TOKEN_WRITABLE_EXACT_PATHS)."""
+    import alert_board as ab
+    b = await request.json()
+    items = b.get("items") if isinstance(b.get("items"), list) else None
+    if items is None or len(items) > 200:
+        return JSONResponse({"ok": False, "error": "items(200개 이하) 필요"}, status_code=400)
+    now = datetime.now(KST)
+    with _AB_LOCK:
+        try:
+            d = _ab_load()
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"종목판 읽기 실패: {e}"}, status_code=500)
+        n = ab.add_alerts(d["alerts"], items, str(b.get("label") or "알림")[:30], now.isoformat(timespec="seconds"))
+        d["alerts"] = ab.trim_log(d["alerts"], now.strftime("%Y-%m-%d"))
+        _ab_write(d)
+    return JSONResponse({"ok": True, "added": n, "total": len(d["alerts"])})
+
+
+@app.post("/api/alert-board/manual")
+async def alert_board_manual(request: Request):
+    """직접 추가·빼기. body {q(종목명 또는 코드·미국 티커), action: add|remove}."""
+    import alert_board as ab
+    b = await request.json()
+    action = b.get("action")
+    if action not in ("add", "remove"):
+        return JSONResponse({"ok": False, "error": "action은 add 또는 remove"}, status_code=400)
+    q = str(b.get("q") or "").strip()
+    if action == "remove":
+        sym, name = ab.norm_sym(q), None
+    elif ab.norm_sym(q) and not ab.is_kr(ab.norm_sym(q)) and _re_wl.fullmatch(r"[A-Za-z][A-Za-z0-9.\-]{0,9}", q) and not _re_wl.search(r"[가-힣]", q):
+        sym, name = ab.norm_sym(q), ab.norm_sym(q)          # 미국 티커
+    else:
+        r = await asyncio.get_event_loop().run_in_executor(_executor, _compare_resolve, q)
+        if r.get("error"):
+            return JSONResponse({"ok": False, "error": r["error"]}, status_code=404)
+        sym, name = ab.norm_sym(r["ticker"]), r["name"]
+    if not sym:
+        return JSONResponse({"ok": False, "error": "종목 코드가 이상해"}, status_code=400)
+    with _AB_LOCK:
+        d = _ab_load()
+        d["manual"] = [x for x in d["manual"] if x["sym"] != sym]
+        if action == "add":
+            d["manual"].append({"sym": sym, "name": name, "added": datetime.now(KST).strftime("%Y-%m-%d")})
+        _ab_write(d)
+    return JSONResponse({"ok": True, "sym": sym, "name": name, "count": len(d["manual"])})
+
+
+@app.get("/api/alert-board/tv.txt")
+async def alert_board_txt():
+    """트레이딩뷰 Import list용 파일."""
+    import alert_board as ab
+    try:
+        res = await asyncio.get_event_loop().run_in_executor(_executor, _ab_sections)
+        ex = await asyncio.get_event_loop().run_in_executor(_executor, _ab_us_exch)
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"종목판 읽기 실패: {e}"}, status_code=500)
+    fname = f"alert_board_{res['today'].replace('-', '')}.txt"
+    return Response(ab.tv_txt(res["sections"], ex), media_type="text/plain; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"', **_NO_CACHE_HEADERS})
+
+
+_AB_SPARK: dict = {}
+
+
+def _ab_spark_blocking(syms: list) -> dict:
+    """KR 종목 최근 확정 일봉 종가 60개(작은 차트용, 같은 날 캐시). 미국은 비움."""
+    import alert_board as ab
+    today = datetime.now(KST).strftime("%Y-%m-%d")
+    out = {}
+    for s in syms[:80]:
+        if not ab.is_kr(s):
+            continue
+        hit = _AB_SPARK.get(s)
+        if hit and hit[0] == today:
+            out[s] = hit[1]
+            continue
+        df = naver_kr.fetch_history(s, days=120)
+        if df is None or df.empty:
+            continue
+        df = _downcast(df).tail(60)
+        v = {"c": [round(float(x), 2) for x in df["Close"]], "last": str(df.index[-1].date())}
+        _AB_SPARK[s] = (today, v)
+        out[s] = v
+    return out
+
+
+@app.get("/api/alert-board/spark")
+async def alert_board_spark(syms: str = ""):
+    lst = [x for x in (s.strip() for s in syms.split(",")) if x]
+    res = await asyncio.get_event_loop().run_in_executor(_executor, _ab_spark_blocking, lst)
+    return JSONResponse({"ok": True, "spark": res})
 
 
 # ── 1분봉 매매 훈련 (v5.417) ─────────────────────────────────────

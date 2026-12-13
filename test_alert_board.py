@@ -1,0 +1,140 @@
+"""v5.422 알림 종목판 — alert_board 순수 함수 + 엔드포인트 + board.html JS(node)."""
+import json
+import os
+import shutil
+import subprocess
+
+import pytest
+
+import alert_board as ab
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def test_norm_sym():
+    assert ab.norm_sym("030530.KS") == "030530"
+    assert ab.norm_sym("KRX:0013V0") == "0013V0"
+    assert ab.norm_sym("nasdaq:aapl") == "AAPL"
+    assert ab.norm_sym("BRK.B") == "BRK.B"
+    assert ab.norm_sym("") is None and ab.norm_sym("삼성전자") is None and ab.norm_sym("12345") is None
+
+
+def test_tv_symbol():
+    ex = {"AAPL": "NASDAQ", "KO": "N", "SPY": "P"}
+    assert ab.tv_symbol("000660", ex) == "KRX:000660"
+    assert ab.tv_symbol("AAPL", ex) == "NASDAQ:AAPL"
+    assert ab.tv_symbol("KO", ex) == "NYSE:KO"
+    assert ab.tv_symbol("SPY", ex) == "AMEX:SPY"
+    assert ab.tv_symbol("ZZZZ", ex) == "ZZZZ"                     # 거래소 모름 → 심볼만
+    assert ab.tv_symbol("BRK.B", {"BRK.B": "N"}) == "NYSE:BRKB"
+
+
+def test_label_of():
+    assert ab.label_of("🔥 <b>조용하던 종목 거래대금 폭발</b>\n원익홀딩스") == "조용하던 종목 거래대금 폭발"
+    assert ab.label_of("") == "알림"
+
+
+def test_add_alerts_dedup_and_trim():
+    log = []
+    assert ab.add_alerts(log, [{"sym": "030530.KS", "name": "원익홀딩스"}, {"sym": "KRX:030530"}, {"sym": "bad!"}],
+                         "거래대금 폭발", "2026-12-12T10:00:00+09:00") == 1
+    assert ab.add_alerts(log, [{"sym": "030530"}], "거래대금 폭발", "2026-12-12T11:00:00+09:00") == 0   # 같은 날 같은 알림
+    assert ab.add_alerts(log, [{"sym": "030530"}], "120일선 돌파", "2026-12-12T20:20:00+09:00") == 1    # 다른 알림은 따로
+    log.append({"sym": "OLD", "name": "", "label": "x", "at": "2026-10-01T00:00:00+09:00", "day": "2026-10-01"})
+    assert [x["sym"] for x in ab.trim_log(log, "2026-12-13")] == ["030530", "030530"]
+
+
+def test_sections_priority_and_merge():
+    log = []
+    ab.add_alerts(log, [{"sym": "000660", "name": "SK하이닉스"}, {"sym": "030530", "name": "원익홀딩스"}], "A알림", "2026-12-11T10:00:00+09:00")
+    ab.add_alerts(log, [{"sym": "030530", "name": "원익홀딩스"}], "B알림", "2026-12-11T12:00:00+09:00")
+    ab.add_alerts(log, [{"sym": "030530", "name": "원익홀딩스"}, {"sym": "AAPL", "name": "AAPL"}], "C알림", "2026-12-12T09:00:00+09:00")
+    ab.add_alerts(log, [{"sym": "111111", "name": "옛날"}], "D알림", "2026-12-01T09:00:00+09:00")   # 남길 날 밖
+    secs = ab.sections(log, manual=[{"sym": "247540", "name": "에코프로비엠"}],
+                       watch=[{"sym": "000660.KS", "name": "SK하이닉스", "memo": "눌림"}],
+                       holdings=[{"sym": "247540.KQ", "name": "에코프로비엠"}],
+                       keep_days=["2026-12-12", "2026-12-11"])
+    # 직접 추가(247540)는 보유와 겹쳐 비고, 12-11은 000660(관찰)·030530(12-12가 먼저)이 빠져 비어 섹션이 없다
+    assert [s["title"] for s in secs] == ["보유", "관찰", "12-12 알림"]
+    flat = [i["sym"] for s in secs for i in s["items"]]
+    assert len(flat) == len(set(flat)) and "111111" not in flat
+    assert secs[1]["items"][0]["memo"] == "눌림"
+    assert secs[2]["items"][0]["sym"] == "030530" and secs[2]["items"][0]["labels"] == ["C알림"]
+
+
+def test_sections_label_merge_same_day():
+    log = []
+    ab.add_alerts(log, [{"sym": "030530"}], "A", "2026-12-11T10:00:00+09:00")
+    ab.add_alerts(log, [{"sym": "030530"}], "B", "2026-12-11T12:00:00+09:00")
+    secs = ab.sections(log, [], [], [], ["2026-12-11"])
+    assert secs == [{"title": "12-11 알림", "kind": "alert", "items": [{"sym": "030530", "name": "030530", "labels": ["A", "B"], "day": "2026-12-11"}]}]
+
+
+def test_tv_txt():
+    secs = [{"title": "보유", "items": [{"sym": "000660"}]}, {"title": "12-12 알림", "items": [{"sym": "AAPL"}, {"sym": "0013V0"}]}]
+    assert ab.tv_txt(secs, {"AAPL": "NASDAQ"}) == "###보유,KRX:000660,###12-12 알림,NASDAQ:AAPL,KRX:0013V0"
+
+
+# ── 엔드포인트 ─────────────────────────────────────────────
+@pytest.fixture
+def srv(monkeypatch, tmp_path):
+    import app
+    monkeypatch.setattr(app, "APP_PASSWORD", "", raising=False)
+    monkeypatch.setattr(app, "ALERT_BOARD_PATH", str(tmp_path / "alert_board.json"))
+    monkeypatch.setattr(app, "WATCH_LIST_PATH", str(tmp_path / "watch.json"))
+    monkeypatch.setattr(app, "load_journal", lambda: [{"ticker": "247540.KQ", "name": "에코프로비엠", "status": "entered"},
+                                                     {"ticker": "005930.KS", "name": "삼성전자", "status": "closed"}])
+    monkeypatch.setattr(app, "_compare_resolve", lambda q: {"ticker": "030530.KS", "name": "원익홀딩스"} if "원익" in q else {"error": "없음"})
+    monkeypatch.setattr(app, "_AB_US_EXCH", {"AAPL": "NASDAQ"})
+    from fastapi.testclient import TestClient
+    return app, TestClient(app.app)
+
+
+def test_log_manual_list_txt(srv):
+    app, c = srv
+    r = c.post("/api/alert-board/log", json={"label": "거래대금 폭발", "items": [{"sym": "000660.KS", "name": "SK하이닉스"}, {"sym": "AAPL"}]}).json()
+    assert r["ok"] and r["added"] == 2
+    assert c.post("/api/alert-board/log", json={"items": "x"}).status_code == 400
+    assert c.post("/api/alert-board/manual", json={"q": "원익홀딩스", "action": "add"}).json()["sym"] == "030530"
+    assert c.post("/api/alert-board/manual", json={"q": "없는회사", "action": "add"}).status_code == 404
+    assert c.post("/api/alert-board/manual", json={"q": "msft", "action": "add"}).json()["sym"] == "MSFT"
+    assert c.post("/api/alert-board/manual", json={"q": "MSFT", "action": "remove"}).json()["ok"]
+    j = c.get("/api/alert-board").json()
+    assert j["ok"] and j["layout"] == "0zrxNaq0"
+    titles = [s["title"] for s in j["sections"]]
+    assert titles[:2] == ["보유", "직접 추가"] and titles[2].endswith("알림")
+    assert [i["sym"] for i in j["sections"][0]["items"]] == ["247540"]          # 종료(closed) 기록은 보유 아님
+    txt = c.get("/api/alert-board/tv.txt")
+    assert txt.status_code == 200 and "attachment" in txt.headers["content-disposition"]
+    assert txt.text.startswith("###보유,KRX:247540,###직접 추가,KRX:030530,###") and txt.text.endswith("KRX:000660,NASDAQ:AAPL")
+
+
+def test_log_is_token_writable():
+    import app
+    assert "/api/alert-board/log" in app._TOKEN_WRITABLE_EXACT_PATHS
+    assert "/api/alert-board/manual" not in app._TOKEN_WRITABLE_EXACT_PATHS     # 직접 추가는 로그인한 화면에서만
+
+
+# ── board.html JS ─────────────────────────────────────────
+def _node(expr):
+    if not shutil.which("node"):
+        pytest.skip("node 없음")
+    src = open(os.path.join(HERE, "static", "board.html"), encoding="utf-8").read()
+    blk = src[src.index("// ── 순수 함수("):src.index("// ── 순수 함수 끝")]
+    r = subprocess.run(["node", "-e", blk + "\nconsole.log(JSON.stringify(" + expr + "));"], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def test_js_tvlink_spark():
+    assert _node("tvLink('030530','0zrxNaq0')") == "https://www.tradingview.com/chart/0zrxNaq0/?symbol=KRX%3A030530"
+    assert _node("tvLink('BRK.B','L')") == "https://www.tradingview.com/chart/L/?symbol=BRKB"
+    assert _node("sparkPath([1,2],10,10)") == "M1.0 8.0 L9.0 2.0"
+    assert _node("[pctChg([100,110],1),pctChg([100],1)]") == [pytest.approx(10.0), None]
+
+
+def test_keep_days_counts_trading_days_keeps_weekend(monkeypatch):
+    import app
+    log = [{"day": d} for d in ("2026-12-13", "2026-12-12", "2026-12-07", "2026-12-04", "2026-12-03")]
+    # 2026-12-13(일) 기준 최근 KR 거래일 5개 = 12-11·10·09·08·07 → 12-07 이후 알림은 주말 것도 남는다
+    assert app._ab_keep_days("2026-12-13", log) == ["2026-12-13", "2026-12-12", "2026-12-07"]

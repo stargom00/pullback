@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>종목판</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--up:#c8402f;--dn:#2f62c8}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--up:#ef6f5e;--dn:#6f9bf0;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.5}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left)) 90px}
+h1{font-size:18px;margin:0 0 10px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+form.s{flex:1;min-width:200px;display:flex;gap:6px;background:var(--n-panel);border:1px solid var(--n-line2);border-radius:10px;padding:6px 10px}
+form.s input{flex:1;min-width:0;font:inherit;font-size:16px;border:0;outline:0;background:transparent;color:var(--n-text)}
+button,.btn{font:inherit;font-size:13px;border:1px solid var(--n-line2);background:var(--n-panel);color:var(--n-text);border-radius:8px;padding:5px 10px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.pri{background:var(--n-accent);border-color:var(--n-accent);color:#fff;font-weight:600}
+.sec{margin-top:16px;background:var(--n-panel);border:1px solid var(--n-line);border-radius:12px;overflow:hidden}
+.sec h2{font-size:14px;margin:0;padding:8px 12px;border-bottom:1px solid var(--n-line);display:flex;justify-content:space-between}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;gap:10px;align-items:center;padding:7px 12px;border-top:1px solid var(--n-line)}
+.row:first-of-type{border-top:0}
+.nm a{color:var(--n-text);font-weight:600;text-decoration:none}.nm a:hover{text-decoration:underline}
+.mut{color:var(--n-muted);font-size:12px}
+.tag{display:inline-block;font-size:11px;padding:0 6px;margin:2px 3px 0 0;border-radius:6px;background:var(--n-bg);border:1px solid var(--n-line);color:var(--n-muted)}
+svg.sp{width:120px;height:34px;display:block}
+.chg{font-size:12px;text-align:right}
+.acts{display:flex;gap:4px}
+.msg{margin:8px 2px;font-size:13px;color:var(--n-muted)}
+.help ol{margin:6px 0 0 18px;padding:0}.help{font-size:13px;color:var(--n-muted);margin-top:8px}
+@media (max-width:520px){.row{grid-template-columns:minmax(0,1fr) 84px}.acts{grid-column:1/-1}svg.sp{width:84px}}
+</style>
+</head><body>
+<div class="wrap">
+<h1>📋 종목판</h1>
+<div class="bar">
+<form class="s" onsubmit="return addManual(event)"><input id="q" placeholder="종목 직접 추가 — 이름·코드·미국 티커" autocomplete="off"><button>추가</button></form>
+<a class="btn pri" href="/api/alert-board/tv.txt" download>⬇ 트레이딩뷰 txt</a>
+</div>
+<div class="help">봇 알림 종목(최근 5거래일) · 보유 · 관찰 · 직접 추가를 한곳에. 종목 이름을 누르면 내 트레이딩뷰 레이아웃으로 열린다.
+<ol><li>⬇ 트레이딩뷰 txt를 받는다</li><li>트레이딩뷰 관심목록 이름 옆 ▾ → <b>Import list…</b> → 받은 파일 선택</li><li>보유·관찰·직접 추가·날짜별 알림이 섹션으로 나뉘어 들어간다 (같은 이름 목록을 다시 import하면 새 목록이 하나 더 생기니, 예전 목록은 지우고 넣는다)</li></ol>
+미국 종목은 거래소 접두어(NASDAQ:·NYSE:)를 붙여 넣는다 — 거래소를 모르는 종목은 접두어 없이 들어가 빠질 수 있다.</div>
+<div class="msg" id="msg">불러오는 중…</div>
+<div id="out"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let LAYOUT='0zrxNaq0';
+// ── 순수 함수(test_alert_board.py가 node로 실행) ──
+function tvLink(sym,layout){const kr=/^[0-9][0-9A-Z]{5}$/.test(sym);const s=kr?'KRX:'+sym:String(sym).replace(/\./g,'');
+  return 'https://www.tradingview.com/chart/'+(layout?layout+'/':'')+'?symbol='+encodeURIComponent(s)}
+function sparkPath(c,w,h){if(!c||c.length<2)return '';const lo=Math.min(...c),hi=Math.max(...c),r=(hi-lo)||1;
+  return c.map((v,i)=>(i?'L':'M')+(i*(w-2)/(c.length-1)+1).toFixed(1)+' '+(h-2-(v-lo)/r*(h-4)).toFixed(1)).join(' ')}
+function pctChg(c,n){if(!c||c.length<=n)return null;const a=c[c.length-1-n],b=c[c.length-1];return a>0?(b/a-1)*100:null}
+// ── 순수 함수 끝 ──
+let DATA=null,SPARK={};
+function rowHTML(it,kind){
+  const sp=SPARK[it.sym],c=sp&&sp.c,ch=pctChg(c,1),ch5=pctChg(c,5);
+  const col=ch==null?'':ch>=0?'var(--up)':'var(--dn)';
+  const svg=c?`<svg class="sp" viewBox="0 0 120 34" preserveAspectRatio="none"><path d="${sparkPath(c,120,34)}" fill="none" stroke="${col||'var(--n-muted)'}" stroke-width="1.4"/></svg>`:'<span class="mut">—</span>';
+  const tags=(it.labels||[]).map(l=>`<span class="tag">${esc(l)}</span>`).join('')+(it.memo?`<span class="tag">${esc(it.memo)}</span>`:'');
+  let act='';
+  if(kind==='alert')act=`<button onclick="pin('${esc(it.sym)}','${esc(it.name)}')" title="직접 추가로 옮겨 5거래일 뒤에도 남김">📌 남기기</button>`;
+  if(kind==='manual')act=`<button onclick="unpin('${esc(it.sym)}','${esc(it.name)}')">빼기</button>`;
+  const kr=/^[0-9][0-9A-Z]{5}$/.test(it.sym);
+  return `<div class="row"><div class="nm"><a href="${esc(tvLink(it.sym,LAYOUT))}" target="_blank" rel="noopener">${esc(it.name)}</a> <span class="mut">${esc(it.sym)}</span>
+    ${ch!=null?`<span class="mut" style="color:${col}">${ch>=0?'+':''}${ch.toFixed(1)}%</span>`:''}${ch5!=null?` <span class="mut">5일 ${ch5>=0?'+':''}${ch5.toFixed(1)}%</span>`:''}<div>${tags}</div></div>
+    ${svg}<div class="acts">${kr?`<a class="btn" href="/company?q=${esc(it.sym)}">정보</a>`:''}${act}</div></div>`}
+function paint(){if(!DATA)return;
+  $('out').innerHTML=DATA.sections.length?DATA.sections.map(s=>`<div class="sec"><h2><span>${esc(s.title)}</span><span class="mut">${s.items.length}</span></h2>${s.items.map(it=>rowHTML(it,s.kind)).join('')}</div>`).join(''):'<div class="msg">아직 종목이 없어 — 봇 알림이 오면 여기 쌓인다.</div>'}
+async function load(){
+  try{const r=await fetch('/api/alert-board');const j=await r.json();if(!j.ok){$('msg').textContent=j.error||'실패';return}
+    DATA=j;LAYOUT=j.layout||LAYOUT;$('msg').textContent=`${j.n}종목 · 알림은 최근 ${j.keep_days}거래일`;paint();
+    const syms=[...new Set(j.sections.flatMap(s=>s.items.map(i=>i.sym)))].filter(s=>!(s in SPARK));
+    if(syms.length){const sr=await fetch('/api/alert-board/spark?syms='+encodeURIComponent(syms.join(',')));const sj=await sr.json();if(sj.ok){Object.assign(SPARK,sj.spark);paint()}}
+  }catch(e){$('msg').textContent='불러오지 못했어: '+e.message}}
+async function post(body){const r=await fetch('/api/alert-board/manual',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json()}
+async function addManual(ev){ev.preventDefault();const q=$('q').value.trim();if(!q)return false;$('msg').textContent='추가 중…';
+  try{const j=await post({q,action:'add'});if(!j.ok){$('msg').textContent=j.error||'실패';return false}$('q').value='';load()}catch(e){$('msg').textContent='실패: '+e.message}return false}
+async function pin(sym,name){const j=await post({q:sym,action:'add'});if(!j.ok)alert(j.error||'실패');load()}
+async function unpin(sym,name){if(!confirm(name+' 직접 추가에서 뺄까?'))return;const j=await post({q:sym,action:'remove'});if(!j.ok)alert(j.error||'실패');load()}
+load();
+</script>
+<script src="/static/ui.js?v=5.413" defer></script>
+</body></html>
