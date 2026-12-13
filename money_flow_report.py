@@ -116,12 +116,19 @@ def _diet_snapshot(snapshot: dict) -> dict:
     return {**snapshot, "top": [_diet_row(r) for r in (snapshot.get("top") or [])]}
 
 
+# v5.423 사용자 2026-12-13 "나 저거 셋 다 안보니까 끄자"(돈의흐름·경제 캘린더·테마 지도 — 자동 Claude API 호출 비용).
+# 함수 자신이 맨 앞에서 막는다(어느 경로로 불려도 호출 0). 다시 켜려면 True.
+ENABLED = False
+
+
 def generate_report(snapshot: dict, market: str, daykey: str) -> tuple[str | None, str | None]:
     """(markdown, error) 튜플 — 정확히 하나만 채워짐. snapshot은
     money_flow.compute_snapshot()/run_daily()의 반환값 그대로. market/daykey는
     v5.141부터 필수 인자(사용자 지시 2번) — 이 함수 자신이 "오늘 이미
     생성했다"/"쿨다운 중" 게이트를 파일로 판정하려면 호출부(스케줄러든 수동
     HTTP 라우트든)가 어느 시장·어느 거래일인지 알려줘야 한다."""
+    if not ENABLED:
+        return None, "돈의흐름 리포트 꺼짐(v5.423, 비용 절감)"
     state = _load_state()
     m = state.setdefault(market, {})
     if m.get("last_success_daykey") == daykey:

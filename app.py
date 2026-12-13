@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.423 [자동 Claude API 호출 3개 끔 — 사용자 2026-12-13 "나 저거 셋 다 안보니까 끄자"]
+  - 돈의흐름 리포트(주 1회)·경제 캘린더(7일마다)·테마 지도(돈의흐름 안 자동 + 수동) 생성 함수 맨 앞 ENABLED=False — 어느 경로로 불려도 호출 0.
+  - 스케줄러는 꺼진 기능을 아예 부르지 않는다(돈의흐름 무료 1단계 계산도 안 돎). 이미 만들어진 옛 결과는 화면에 그대로 남는다.
+  - 다시 켜려면 money_flow_report·macro_calendar·theme_map의 ENABLED = True. 뉴스 요약(버튼, Haiku)은 그대로.
 v5.422 [알림 종목판 /board — 사용자 2026-12-13 "알림봇에서 오는 모든 종목을 트레이딩뷰에서 모아서 보고싶어 … 그게 차트랑연결되어야돼"]
   - 얼마냐봇 v3.11이 보낸 메시지 속 종목을 POST /api/alert-board/log(토큰 쓰기)로 기록(alert_board.json, 30일).
   - /board: 보유(일지 entered) · 관찰(watch_list) · 직접 추가 · 날짜별 알림(최근 KR 5거래일, 주말 알림 포함) 섹션, 60일 종가 작은 차트,
@@ -9423,7 +9427,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.422"
+VERSION = "v5.423"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -13756,8 +13760,12 @@ async def _scheduler_loop():
             for market in ("kr", "us"):
                 await _warm_market(market)
             await _maybe_run_jongga_snapshot()
-            _maybe_refresh_macro_calendar()   # v5.108: 캘린더 탭 매크로 일정, 주 1회
-            await _maybe_run_weekly_money_flow()   # v5.147: 돈의흐름 주 1회 전환
+            # v5.423 사용자 2026-12-13 "셋 다 안보니까 끄자": 경제 캘린더·돈의흐름 자동 실행 끔(테마 지도 자동 생성은 돈의흐름 안에서만 불렸다).
+            # 유료 호출은 각 generate_* 함수의 ENABLED=False가 막고, 여기선 무료 1단계 계산까지 안 돌게 스케줄 자체를 뺀다.
+            if macro_calendar.ENABLED:
+                _maybe_refresh_macro_calendar()
+            if money_flow_report.ENABLED:
+                await _maybe_run_weekly_money_flow()
             await _maybe_record_turnover_rank()   # v5.403: 거래대금 상위 순위 하루 1회(KR 종가 확정 뒤)
             await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
             await _maybe_build_sector_flow()   # v5.413: 섹터 수급(외국인·기관) 하루 1회(그날 값이 나온 뒤)

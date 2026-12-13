@@ -414,6 +414,9 @@ ABC 상태 줄이 저점일지에 남던 버그). 스캔형 탭 전용 요소를
 
 ---
 
+### ⛔ 돈의흐름·경제 캘린더·테마 지도 — 꺼짐 (v5.423, 2026-12-13 사용자 "나 저거 셋 다 안보니까 끄자")
+세 모듈(`money_flow_report`·`macro_calendar`·`theme_map`)의 `ENABLED = False` — 생성 함수 맨 앞에서 막고, 스케줄러도 부르지 않는다(`test_paid_ai_off.py`). 아래 설명은 켜져 있던 시절 기록이다. 다시 켜려면 사용자 확인 후 세 `ENABLED`를 True로.
+
 ### 돈의흐름(money flow) 리포트 — 주 1회 전환 (v5.147)
 - 비용 절감 목적(월 ~$50 → ~$8, 호출당 ~113k input+13k output, 실제 활용도가 참고용이라 매일 필요 없다는 판단). 매일→**토요일 09:00 KST 이후 주 1회**로 전환.
 - `_maybe_run_weekly_money_flow()`(app.py, 스케줄러 루프에서 4분마다 체크)가 트리거. `daykey`는 "토요일 날짜"가 아니라 `_last_trading_daykey()`로 역산한 **그 주의 실제 마지막 거래일**(보통 금요일, 공휴일이면 그 이전) — 기존 마커(`_moneyflow_warmed_*.marker`)/저장 함수(`money_flow.save_report_markdown` 등)를 형식 변경 없이 그대로 재사용(값이 주 1회만 생기는 날짜라 ISO 주차 같은 새 포맷 불필요).

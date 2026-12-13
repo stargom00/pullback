@@ -180,6 +180,11 @@ def _code_from_ticker(raw: str) -> str:
     return digits[:6] if len(digits) >= 6 else digits
 
 
+# v5.423 사용자 2026-12-13 "나 저거 셋 다 안보니까 끄자"(돈의흐름·경제 캘린더·테마 지도 — 자동 Claude API 호출 비용).
+# 함수 자신이 맨 앞에서 막는다(어느 경로로 불려도 호출 0). 다시 켜려면 True.
+ENABLED = False
+
+
 def generate_theme_map(theme_name: str, kr_universe: dict, trigger: str = "manual") -> dict:
     """theme_name에 대해 Claude(web_search)로 KR 관련주 생성 + 스캐너
     유니버스 대조 검증(환각 방지, 사용자 지시 2번). kr_universe:
@@ -195,6 +200,8 @@ def generate_theme_map(theme_name: str, kr_universe: dict, trigger: str = "manua
     무방비였다 — 새 호출 경로가 하나라도 생기면 그 경로가 사전 체크를
     깜빡하는 순간 한도가 무의미해진다. 그래서 이 함수 자신이 트리거별
     일일 한도와 전역 상한(api_call_guard)을 다시 확인한다."""
+    if not ENABLED:
+        return {"error": "테마 지도 생성 꺼짐(v5.423, 비용 절감)"}
     limit = AUTO_DAILY_LIMIT if trigger == "auto" else MANUAL_DAILY_LIMIT
     if _today_generation_count(_load(), trigger=trigger) >= limit:
         return {"error": f"오늘 {trigger} 생성 한도({limit}건) 도달"}

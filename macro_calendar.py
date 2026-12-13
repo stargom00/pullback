@@ -118,8 +118,15 @@ def _save_guard(data: dict):
         print(f"[macro_calendar] 가드 상태 저장 실패: {e}")
 
 
+# v5.423 사용자 2026-12-13 "나 저거 셋 다 안보니까 끄자"(돈의흐름·경제 캘린더·테마 지도 — 자동 Claude API 호출 비용).
+# 함수 자신이 맨 앞에서 막는다(어느 경로로 불려도 호출 0). 다시 켜려면 True.
+ENABLED = False
+
+
 def generate_calendar(today: str) -> tuple[list | None, str | None]:
     """(events, error) 튜플 — 정확히 하나만 채워짐. today: "YYYY-MM-DD"."""
+    if not ENABLED:
+        return None, "경제 캘린더 생성 꺼짐(v5.423, 비용 절감)"
     guard = _load_guard()
     now_ts = datetime.now(KST).timestamp()
     last_ts = guard.get("last_attempt_ts")
