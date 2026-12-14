@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>돌파 후보</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--a:#c8402f;--b:#2f62c8;--warn:#b8352a}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--a:#ef6f5e;--b:#6f9bf0;--warn:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.55}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left)) 90px}
+h1{font-size:20px;margin:0 0 4px}.sub{color:var(--n-muted);font-size:13px;margin:0 0 12px}
+.box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.box h2{font-size:15px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 6px;border-top:1px solid var(--n-line);text-align:left;vertical-align:top}th{color:var(--n-muted);font-weight:500;border-top:0}
+a.go{display:inline-block;border:1px solid var(--n-line2);border-radius:8px;padding:2px 9px;text-decoration:none;color:var(--n-accent);font-weight:600;white-space:nowrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:620px){.two{grid-template-columns:1fr}}
+.card{border:1px solid var(--n-line2);border-radius:10px;padding:10px 12px}.card h3{margin:0 0 6px;font-size:14px}
+.card.a h3{color:var(--a)}.card.b h3{color:var(--b)}
+.card ul{margin:0;padding-left:18px}.card li{margin:2px 0}
+.mut{color:var(--n-muted);font-size:12px}.warn{color:var(--warn)}
+.bar{height:10px;border-radius:6px;background:var(--n-line);overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--n-accent)}
+.big{font-size:18px;font-weight:700}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;margin:2px 4px 0 0;border-radius:999px;border:1px solid var(--n-line2)}
+.help{font-size:12px;color:var(--n-muted);margin-top:6px}
+</style>
+</head><body>
+<div class="wrap">
+<h1>🎯 오늘의 돌파 후보</h1>
+<p class="sub" id="sub">불러오는 중…</p>
+<div class="box" style="padding:8px 12px"><label><input type="checkbox" id="top5" checked onchange="paint()"> 주도 섹터 상위 5개만</label></div>
+<div id="out"></div>
+<div class="help">매매 연습(A 돌파)과 같은 조건을 마지막 확정 종가에 돌린 목록이다. <b>저항</b> = 앞 60~5거래일 최고가(그 사이 8% 이상 눌린 적이 있어야 함).
+<b>저항 밑</b> = 종가가 저항 밑 5% 안, 아직 종가로 못 넘음 → 선을 긋고 알림을 걸어 두고 기다리는 자리. <b>오늘 넘음</b> = 오늘 종가로 처음 넘음 → 다음 날 거래량이 받쳐 주는지 보는 자리.
+이 목록은 "오를 종목"이 아니다 — 연습에서 본 것처럼 절반 가까이는 못 넘거나 넘고 나서 밀린다. 5%·60일·8%는 임시로 정한 값이다(측정 전).
+돌파 성패는 넘은 날이 아니라 다음 며칠 거래량으로 본다. 거래량은 관심의 크기만 알려 주고, 방향은 종가 위치가 정한다.</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=v=>v==null?'-':Math.round(v).toLocaleString();
+// ── 순수 함수(test_near.py가 node로 실행) ──
+// 섹터 순위 → 오늘 넘음 먼저 → 저항에 가까운 순
+function pick(rows,top5){return rows.filter(r=>!top5||r.sector_rank<=5)
+  .sort((a,b)=>a.sector_rank-b.sector_rank||(a.status==='broke'?0:1)-(b.status==='broke'?0:1)||Math.abs(a.gap_pct)-Math.abs(b.gap_pct))}
+function gapText(r){return r.status==='broke'?'저항 위 '+(-r.gap_pct).toFixed(1)+'%':'저항까지 +'+r.gap_pct.toFixed(1)+'%'}
+// ── 순수 함수 끝 ──
+let SNAP=null;
+function paint(){if(!SNAP)return;const all=SNAP.near;
+  if(!all){$('out').innerHTML='<div class="box mut">이 날짜 판에는 돌파 후보 칸이 아직 없어 — 서버가 판을 다시 만들면(몇 분) 채워진다.</div>';return}
+  const rows=pick(all,$('top5').checked);
+  if(!rows.length){$('out').innerHTML='<div class="box mut">조건에 맞는 종목이 없어.</div>';return}
+  let html='',cur=null;
+  for(const r of rows){
+    if(r.sector!==cur){if(cur!==null)html+='</table></div>';cur=r.sector;html+=`<div class="box"><h2>${r.sector_rank}위 ${esc(r.sector)}</h2><table><tr><th>종목</th><th>상태</th><th>종가 · 저항</th><th>다진 깊이</th><th>거래량</th><th></th></tr>`}
+    const code=String(r.ticker).split('.')[0],br=r.status==='broke';
+    html+=`<tr><td><a class="go" href="/company?q=${esc(code)}">${esc(r.name)}</a></td>`+
+      `<td><b style="color:${br?'var(--a)':'var(--n-accent)'}">${br?'오늘 넘음':'저항 밑'}</b><br><span class="mut">${esc(gapText(r))}</span></td>`+
+      `<td>${fmt(r.close)}<br><span class="mut">저항 ${fmt(r.resistance)}</span></td><td class="mut">${r.depth_pct}%</td>`+
+      `<td>${r.vol_x==null?'-':r.vol_x+'배'}</td><td><a class="go" href="/track?add=${esc(code)}&name=${encodeURIComponent(r.name)}">+ 선</a></td></tr>`}
+  $('out').innerHTML=html+'</table></div>'}
+(async()=>{try{const j=await (await fetch('/api/leaders')).json();if(!j.ok)throw new Error(j.error);SNAP=j.snapshot;
+  if(!SNAP){$('sub').textContent='아직 주도 섹터 판이 없어';return}
+  const n=SNAP.near||[];$('sub').textContent=`${SNAP.day} 종가 기준 · 저항 밑 ${n.filter(r=>r.status==='near').length}종목 · 오늘 넘음 ${n.filter(r=>r.status==='broke').length}종목 · 여기서 골라 선을 긋고 알림을 건다`;paint()
+}catch(e){$('sub').textContent='못 불러왔어 — '+e.message}})();
+</script>
+<script src="/static/ui.js?v=5.413" defer></script>
+</body></html>

@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.438 [오늘의 돌파 후보 /near + 연습에 못 넘는 문제 — 사용자 2026-12-14 "문제는 네가 퀴즈를 내준 시점을 내가 알아야된다는거야 … 상승전 딱 그 시점을 어떻게 알수있어?" → "둘다"]
+  - breakout_drill.near_now·near_board: 연습과 같은 저항(앞 60~5봉 최고가, 8% 이상 다진 자리)을 오늘 봉에 돌려 "저항 밑 5% 안(아직 안 넘음)"·"오늘 종가로 처음 넘음".
+    주도 섹터 판에 near로 저장(LEADERS_SNAP_V 4 → 마지막 날 판 다시 만듦). /near 페이지 — 섹터 순위별, 저항까지 %, 다진 깊이, 거래량 배수, + 선 긋기. 홈·계획 ⑤에 링크.
+  - breakout_drill.find_fails: 저항 밑 5% 안으로 처음 들어온 뒤 15봉 동안 종가로 못 넘은 자리. A 문제의 35%(FAIL_MIX)로 섞는다 — 화면엔 구분 없이 나오고 끝날 때 공개.
+    기록에 kind(break/fail). 숫자(5%·15봉·35%)는 AI 어림값, 측정 없음. 훈련·표시 전용.
+
 v5.437 [/drill 손절을 종가 기준으로 — 사용자 2026-12-14 "손절선에서 자꾸 털리는데 종가는 손절선 위에서 끝나도 털려. 손절을 종가로 바꿔야돼."]
   - 기본 = 종가가 손절가 아래로 끝난 날 그날 종가에 매도(stopFillClose). 장중에 찍고 올라오면 유지. 체결가가 손절가보다 낮을 수 있어 한 번 손실이 -1R보다 커질 수 있다.
   - 옛 방식(장중에 닿으면 손절가·갭이면 시가)은 선택으로 남김(브라우저에 기억). 기록에 stop_mode 저장.
@@ -9482,7 +9488,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.437"
+VERSION = "v5.438"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23136,7 +23142,7 @@ def _leaders_member_df(t: str, bdata: dict, day: str):
     return df[pd.to_datetime(df.index).normalize() <= pd.Timestamp(day)]
 
 
-LEADERS_SNAP_V = 3     # 3 = 소프트웨어 바구니 추가 뒤 다시 만들기(v5.432) · 1 = 기준봉(v5.429, 값 없이 keybars 칸만) · 2 = 단계·흐름선(v5.431)
+LEADERS_SNAP_V = 4     # 4 = 돌파 후보 near(v5.438) · 3 = 소프트웨어 바구니 추가 뒤 다시 만들기(v5.432) · 1 = 기준봉(v5.429, 값 없이 keybars 칸만) · 2 = 단계·흐름선(v5.431)
 
 
 def _leaders_build_blocking(day: str) -> str:
@@ -23181,7 +23187,9 @@ def _leaders_build_blocking(day: str) -> str:
                 "n_tickers": len(tks), "n_ok": n_ok, "n_stale": len(stale),
                 "v": LEADERS_SNAP_V,
                 # v5.429 기준봉: 같은 일봉으로 섹터 종목 중 최근 20거래일 안에 기준봉이 뜬 것(정의 keybar.py — AI 어림값, 표시 전용)
-                "keybars": __import__("keybar").board(ranked, {t: df for t, df in dfs.items() if stats.get(t)})}
+                "keybars": __import__("keybar").board(ranked, {t: df for t, df in dfs.items() if stats.get(t)}),
+                # v5.438 돌파 후보: 연습(/drill)과 같은 저항 정의로 "저항 밑 5% 안" · "오늘 종가로 처음 넘음"(breakout_drill.near_now — AI 어림값, 표시 전용)
+                "near": __import__("breakout_drill").near_board(ranked, {t: df for t, df in dfs.items() if stats.get(t)})}
         days[day] = snap
         _leaders_write(ld.trim(days))
     if n_ok == 0:
@@ -23669,10 +23677,12 @@ def _drill_new_blocking(seed=None, mode: str = "a") -> dict:
     rng = random.Random(seed)
     pool = _drill_pool()
     tried = []
+    want_fail = mode != "b" and rng.random() < bd.FAIL_MIX      # v5.438 A 문제에 "저항 밑까지 왔다가 못 넘은 구간"을 섞는다
     for _ in range(10):
         pick = rng.choice(pool)
         bars = _drill_bars(pick["ticker"])
-        breaks = bd.find_dips(bars) if mode == "b" else bd.find_breaks(bars)
+        kind = "dip" if mode == "b" else ("fail" if want_fail else "break")
+        breaks = bd.find_dips(bars) if mode == "b" else (bd.find_fails(bars) if want_fail else bd.find_breaks(bars))
         tried.append(f"{pick['name']} {len(breaks)}")
         if not breaks:
             continue
@@ -23683,7 +23693,7 @@ def _drill_new_blocking(seed=None, mode: str = "a") -> dict:
             if len(_DRILL_SECRETS) > 300:
                 for k in list(_DRILL_SECRETS)[:100]:
                     _DRILL_SECRETS.pop(k, None)
-            _DRILL_SECRETS[pid] = {"ticker": pick["ticker"], "name": pick["name"], "mode": mode,
+            _DRILL_SECRETS[pid] = {"ticker": pick["ticker"], "name": pick["name"], "mode": mode, "kind": kind,
                                    **{k: prob[k] for k in ("break_at", "resistance", "first_date", "break_date", "last_date")}}
         return {"ok": True, "id": pid, "bars": prob["bars"], "start": prob["start"], "mode": mode}
     return {"ok": False, "error": f"10종목을 봤는데 문제를 못 만들었어({', '.join(tried)}) — 다시 눌러 줘"}
@@ -23699,6 +23709,12 @@ async def plan_page():
 async def keybar_page():
     """v5.429 주도 섹터 기준봉(자료 = /api/leaders 판의 keybars)."""
     return FileResponse("static/keybar.html", headers=_NO_CACHE_HEADERS)
+
+
+@app.get("/near")
+async def near_page():
+    """v5.438 오늘의 돌파 후보(자료 = /api/leaders 판의 near)."""
+    return FileResponse("static/near.html", headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/stage")
@@ -23752,7 +23768,7 @@ async def drill_log_post(request: Request):
     keep = {k: b.get(k) for k in ("trades", "buys", "stop_mode", "lines", "result_r", "result_pct", "entry", "stop", "checks", "note", "steps")}
     keep["note"] = str(keep.get("note") or "")[:500]
     rec = {"id": pid, "saved_at": datetime.now(KST).isoformat(timespec="seconds"), **keep,
-           **{k: sec.get(k) for k in ("ticker", "name", "break_date", "resistance", "mode")}}
+           **{k: sec.get(k) for k in ("ticker", "name", "break_date", "resistance", "mode", "kind")}}
     with _DRILL_LOCK:
         try:
             items = _rec_list_load(DRILL_LOG_PATH)

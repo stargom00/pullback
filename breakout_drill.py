@@ -51,6 +51,75 @@ def make_problem(bars: list, t: int, rng: random.Random) -> dict:
             "first_date": bars[lo][0], "break_date": bars[t][0], "last_date": seg[-1][0]}
 
 
+# ── 못 넘는 문제 · 오늘의 돌파 후보(v5.438) ─────────────────────────
+# 사용자 2026-12-14 "문제는 네가 퀴즈를 내준 시점을 내가 알아야된다는거야 … 상승전 딱 그 시점을 어떻게 알수있어?" → 제안 둘(오늘의 돌파 후보 목록 ·
+# 퀴즈에 안 넘는 문제 섞기)에 "둘다". 돌파 문제는 "곧 넘는다"는 걸 알고 푸는 연습이라, 저항 밑까지 왔다가 못 넘은 구간을 섞고,
+# 같은 저항 정의를 오늘 봉에 돌려 "저항 바로 밑" 종목을 찾는다. NEAR·FAIL_AHEAD·FAIL_MIX는 AI 어림값(측정 없음). 훈련·표시 전용.
+NEAR = 0.05          # 종가가 저항 밑 5% 안이면 "저항 바로 밑"
+FAIL_AHEAD = 15      # 다가간 날부터 이만큼 지나도록 종가로 못 넘으면 "못 넘은 자리"
+FAIL_MIX = 0.35      # A 문제 중 못 넘는 문제 비율
+
+
+def _is_near(bars: list, t: int):
+    """t일 종가가 저항 밑 NEAR 안(저항 이하)이고 다진 자리면 저항, 아니면 None. 앞 GAP봉 종가도 저항 이하(아직 안 넘음)."""
+    r, lo = resistance(bars, t)
+    if r is None or lo is None or lo > r * (1 - MIN_DEPTH):
+        return None
+    c = bars[t][4]
+    if not (r * (1 - NEAR) <= c <= r) or any(b[4] > r for b in bars[t - GAP:t]):
+        return None
+    return r
+
+
+def find_fails(bars: list) -> list:
+    """저항 밑 NEAR 안으로 처음 들어온 날(전날은 밖) 중, 그 뒤 FAIL_AHEAD봉 동안 종가로 그 저항을 못 넘은 날 인덱스들."""
+    out = []
+    for t in range(MIN_HISTORY + LEAD[1], len(bars) - AFTER):
+        r = _is_near(bars, t)
+        if r is None or bars[t - 1][4] >= r * (1 - NEAR):
+            continue
+        if all(b[4] <= r for b in bars[t + 1:t + 1 + FAIL_AHEAD]):
+            out.append(t)
+    return out
+
+
+def near_now(bars: list):
+    """오늘(마지막 확정 봉) 상태. 'broke' = 오늘 종가로 저항을 처음 넘음(find_breaks와 같은 조건) ·
+    'near' = 내일을 돌파일로 봤을 때의 저항 밑 NEAR 안에서 아직 안 넘음. 아니면 None."""
+    n = len(bars)
+    if n < LOOKBACK + 25:
+        return None
+    last = bars[-1]
+    avg = sum(b[5] for b in bars[-21:-1]) / 20
+    base = {"close": last[4], "date": last[0], "vol_x": round(last[5] / avg, 1) if avg > 0 else None}
+    t = n - 1
+    r, lo = resistance(bars, t)
+    if r is not None and lo <= r * (1 - MIN_DEPTH) and last[4] > r and all(b[4] <= r for b in bars[t - GAP:t]):
+        return {**base, "status": "broke", "resistance": r, "gap_pct": round((r / last[4] - 1) * 100, 1), "depth_pct": round((lo / r - 1) * 100, 1)}
+    win = bars[n - LOOKBACK:n - GAP]            # 내일(n)이 돌파일이라면 resistance(bars, n)이 보는 구간
+    r, lo = max(b[2] for b in win), min(b[3] for b in win)
+    if lo > r * (1 - MIN_DEPTH) or not (r * (1 - NEAR) <= last[4] <= r) or any(b[4] > r for b in bars[n - GAP:]):
+        return None
+    return {**base, "status": "near", "resistance": r, "gap_pct": round((r / last[4] - 1) * 100, 1), "depth_pct": round((lo / r - 1) * 100, 1)}
+
+
+def near_board(ranked: list, dfs: dict) -> list:
+    """주도 섹터 판의 섹터 목록 + 종목별 일봉 → 저항 바로 밑·오늘 넘은 종목(한 종목은 순위가 가장 높은 섹터 하나에만)."""
+    out, seen = [], set()
+    for b in sorted((x for x in ranked if x.get("rank")), key=lambda x: x["rank"]):
+        for row in b.get("rows") or []:
+            t = row.get("ticker")
+            df = dfs.get(t)
+            if not t or t in seen or df is None or len(df) < LOOKBACK + 25:
+                continue
+            d = df.tail(LOOKBACK + 30)
+            k = near_now([[str(i)[:10], float(x.Open), float(x.High), float(x.Low), float(x.Close), float(x.Volume)] for i, x in d.iterrows()])
+            if k:
+                seen.add(t)
+                out.append({"ticker": t, "name": row.get("name") or t, "sector": b["name"], "sector_rank": b["rank"], **k})
+    return out
+
+
 # ── B 추세 눌림(v5.428) ─────────────────────────────────────────
 # 사용자 2026-12-14 "추세안에서 움직이는 매매(하락할때 rsi30미만일때 진입, 추세선 상단에서 매도 등)를 겸해야해" → B 연습 "응 만들어서 같이 붙여줘".
 # 문제 = 오르는 추세(120일선이 20봉 전보다 높고, 최근 60봉 안에 종가가 120일선 위였던 날이 절반 이상) 안에서 일봉 RSI14가 30 아래로
