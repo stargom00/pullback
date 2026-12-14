@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>100% 오른 뒤</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--a:#c8402f;--b:#2f62c8;--warn:#b8352a}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--a:#ef6f5e;--b:#6f9bf0;--warn:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.55}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left)) 90px}
+h1{font-size:20px;margin:0 0 4px}.sub{color:var(--n-muted);font-size:13px;margin:0 0 12px}
+.box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.box h2{font-size:15px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 6px;border-top:1px solid var(--n-line);text-align:left;vertical-align:top}th{color:var(--n-muted);font-weight:500;border-top:0}
+a.go{display:inline-block;border:1px solid var(--n-line2);border-radius:8px;padding:2px 9px;text-decoration:none;color:var(--n-accent);font-weight:600;white-space:nowrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:620px){.two{grid-template-columns:1fr}}
+.card{border:1px solid var(--n-line2);border-radius:10px;padding:10px 12px}.card h3{margin:0 0 6px;font-size:14px}
+.card.a h3{color:var(--a)}.card.b h3{color:var(--b)}
+.card ul{margin:0;padding-left:18px}.card li{margin:2px 0}
+.mut{color:var(--n-muted);font-size:12px}.warn{color:var(--warn)}
+.bar{height:10px;border-radius:6px;background:var(--n-line);overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--n-accent)}
+.big{font-size:18px;font-weight:700}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;margin:2px 4px 0 0;border-radius:999px;border:1px solid var(--n-line2)}
+.help{font-size:12px;color:var(--n-muted);margin-top:6px}
+</style>
+</head><body>
+<div class="wrap">
+<h1>📈 이미 100% 오른 섹터는 더 갔나</h1>
+<p class="sub" id="sub">불러오는 중…</p>
+<div class="box" id="sum"></div>
+<div class="box"><h2>섹터 사건 전체</h2>
+<div style="margin:4px 0 8px"><label><input type="radio" name="f" value="all" checked onchange="paint()"> 전체</label> <label><input type="radio" name="f" value="win" onchange="paint()"> 성공</label> <label><input type="radio" name="f" value="lose" onchange="paint()"> 실패</label></div>
+<div style="overflow-x:auto"><table id="tb"></table></div></div>
+<div class="box"><h2>가장 멀리 간 종목 20</h2><div style="overflow-x:auto"><table id="tk"></table></div></div>
+<div class="help"><b>재는 법</b>: 테마 바구니 종목을 같은 금액씩 든 값(섹터)과 종목 각각에서, 최근 1년 최저의 2배(+100%)에 처음 닿은 날을 사건으로 잡았다.
+그 뒤 종가가 고점에서 −30% 내려오면 "끝". <b>성공</b> = 끝나기 전에 도달일 값에서 +50% 더 감. "도달 뒤" = +100%를 찍은 날 값에서 더 간 폭.
+<b>한계</b>: 지금 바구니에 남아 있는 종목만 봐서 실제보다 좋게 나온다. 섹터 35건 중 16건이 2020년 코로나 반등, 5건이 2025-09~2026-01에 몰려 있다 — 그 두 시기를 빼면 14건 중 성공 2건.
+섹터 값은 종목보다 완만해서, 섹터가 −30% 안 꺾였어도 그 안 종목은 −30%를 여러 번 겪었을 수 있다. 1년·−30%·+50%는 임시로 정한 값. 가설(성공률이 절반을 넘는다)은 섹터·종목 모두 기각.
+근거 문서 docs/leader_after_double.md.</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// ── 순수 함수(test_runs_page.py가 node로 실행) ──
+function pc(v,sign){if(v==null)return '-';const n=Math.round(v*100);return (sign&&n>0?'+':'')+n.toLocaleString()+'%'}
+function resText(r){return r==='win'?'성공':r==='lose'?'실패':'진행 중'}
+function pickEv(ev,f){return ev.filter(e=>f==='all'||e.result===f)}
+function sumRows(s){return [['저점 대비 +200% · +300% · +500% · +900%까지 감',[3,4,6,10].map(k=>pc(s.reach[k])).join(' · ')],
+  ['+100% 닿은 날부터 더 간 폭(가운데 값)',pc(s.peak_vs_p0.p50,1)+' (절반은 '+pc(s.peak_vs_p0.p25,1)+' ~ '+pc(s.peak_vs_p0.p75,1)+')'],
+  ['최종 고점까지',s.days_to_peak.p50+'거래일'],['가는 동안 가장 깊은 눌림',pc(-s.max_pullback.p50)+' (깊은 쪽 25%는 '+pc(-s.max_pullback.p75)+' 넘게)'],
+  ['가장 긴 전고점 회복',s.longest_under.p50+'거래일'],['고점 −30% 전에 +50% 더 간 비율',pc(s.h1.p)+' ('+s.h1.n+'건) · 아무 날 '+pc(s.baseline.p)+' · 판정 '+s.h1.verdict]]}
+// ── 순수 함수 끝 ──
+let D=null;
+function paint(){if(!D)return;const f=document.querySelector('input[name=f]:checked').value;
+  $('tb').innerHTML='<tr><th>+100% 도달일</th><th>섹터</th><th>저점 대비 최고</th><th>도달 뒤</th><th>고점일</th><th>끝</th><th>깊은 눌림</th><th>결과</th></tr>'+
+    pickEv(D.events,f).map(e=>`<tr><td>${esc(e.date)}</td><td>${esc(e.sector)}</td><td>${pc(e.peak_vs_low,1)}</td><td>${pc(e.peak_vs_p0,1)}</td><td class="mut">${esc((e.peak_date||'').slice(0,7))}</td><td class="mut">${e.end_date?esc(e.end_date.slice(0,7)):'진행 중'}</td><td>${pc(-e.max_pullback)}</td><td><b style="color:${e.result==='win'?'var(--a)':e.result==='lose'?'var(--n-bad)':'inherit'}">${resText(e.result)}</b></td></tr>`).join('')}
+(async()=>{try{D=await (await fetch('/static/leader_double.json')).json();
+  $('sub').textContent=`${D.first_bar} ~ ${D.as_of} · 섹터 ${D.sector.n}건 · 종목 ${D.stock.n.toLocaleString()}건 · 측정 ${D.run_at}`;
+  const a=sumRows(D.sector),b=sumRows(D.stock);
+  $('sum').innerHTML='<h2>요약</h2><table><tr><th></th><th>섹터</th><th>종목 하나</th></tr>'+a.map((r,i)=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(b[i][1])}</td></tr>`).join('')+'</table>';
+  $('tk').innerHTML='<tr><th>+100% 도달일</th><th>종목</th><th>저점 대비 최고</th><th>도달 뒤</th><th>끝</th><th>깊은 눌림</th></tr>'+D.stock_top.map(e=>`<tr><td>${esc(e.date)}</td><td>${esc(e.name)}</td><td>${pc(e.peak_vs_low,1)}</td><td>${pc(e.peak_vs_p0,1)}</td><td class="mut">${e.end_date?esc(e.end_date.slice(0,7)):'진행 중'}</td><td>${pc(-e.max_pullback)}</td></tr>`).join('');
+  paint()}catch(e){$('sub').textContent='못 불러왔어 — '+e.message}})();
+</script>
+<script src="/static/ui.js?v=5.413" defer></script>
+</body></html>

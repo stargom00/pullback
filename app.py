@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.442 [/runs 측정 결과 페이지 — 사용자 2026-12-14 "내가볼수잇어?" → "홈 화면에서 보이게 링크를 붙여줘."]
+  - 측정 leader_after_double(이미 +100% 오른 섹터·종목은 더 갔나 — 섹터 H1 기각 65% z 1.71, 종목 H1 기각 39%) 결과를 static/leader_double.json으로 내고
+    /runs 페이지에 요약 표 + 섹터 사건 35건(성공·실패 거르기) + 가장 멀리 간 종목 20. 홈·테마 단계에 링크. 표시 전용.
+
 v5.441 [테마 단계 화면에 섹터 측정 요약(static/sector_run.json) — 재측정 docs/sector_run_hold.md]
   - 첫 측정(sector_run_length)은 지수 정의 결함(하루 중앙값 누적)으로 무효 기록. 사용자 "응"으로 수익 식만 바꿔 새로 등록·실행.
   - 결과: 새로 상위 5에 든 섹터 160번, 60거래일 안 최고 가운데 +10%(절반 +4~+22%) · 정점까지 35거래일 — 아무 날에 산 것(+12%)과 차이 없음. H1 기각.
@@ -9499,7 +9503,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.441"
+VERSION = "v5.442"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23723,6 +23727,12 @@ async def plan_page():
 async def keybar_page():
     """v5.429 주도 섹터 기준봉(자료 = /api/leaders 판의 keybars)."""
     return FileResponse("static/keybar.html", headers=_NO_CACHE_HEADERS)
+
+
+@app.get("/runs")
+async def runs_page():
+    """v5.442 '이미 100% 오른 섹터는 더 갔나' 측정 결과(자료 = static/leader_double.json, 근거 docs/leader_after_double.md)."""
+    return FileResponse("static/runs.html", headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/near")

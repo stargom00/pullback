@@ -1,0 +1,695 @@
+{
+ "as_of": "2026-12-14",
+ "first_bar": "2011-11-24",
+ "run_at": "2026-12-14 20:38:43 KST",
+ "sector": {
+  "n": 35,
+  "ended": 34,
+  "open": 1,
+  "reach": {
+   "3": 0.629,
+   "4": 0.457,
+   "6": 0.2,
+   "10": 0.114
+  },
+  "peak_vs_low": {
+   "p25": 1.5686,
+   "p50": 2.5947,
+   "p75": 4.1992
+  },
+  "peak_vs_p0": {
+   "p25": 0.2784,
+   "p50": 0.7804,
+   "p75": 1.5616
+  },
+  "days_to_peak": {
+   "p25": 98.0,
+   "p50": 242.0,
+   "p75": 349.0
+  },
+  "max_pullback": {
+   "p25": 0.109,
+   "p50": 0.1698,
+   "p75": 0.2288
+  },
+  "longest_under": {
+   "p25": 29.0,
+   "p50": 54.0,
+   "p75": 138.5
+  },
+  "win_pullback": {
+   "p50": 0.1959,
+   "p75": 0.2585
+  },
+  "baseline": {
+   "n": 3095,
+   "p": 0.499
+  },
+  "h1": {
+   "n": 34,
+   "open": 1,
+   "verdict": "기각",
+   "p": 0.647,
+   "z": 1.71,
+   "p_first_half": 0.765,
+   "p_second_half": 0.529
+  }
+ },
+ "stock": {
+  "n": 2087,
+  "ended": 2047,
+  "open": 40,
+  "reach": {
+   "3": 0.441,
+   "4": 0.246,
+   "6": 0.097,
+   "10": 0.03
+  },
+  "peak_vs_low": {
+   "p25": 1.297,
+   "p50": 1.8071,
+   "p75": 2.9416
+  },
+  "peak_vs_p0": {
+   "p25": 0.0841,
+   "p50": 0.3158,
+   "p75": 0.8617
+  },
+  "days_to_peak": {
+   "p25": 4.0,
+   "p50": 24.0,
+   "p75": 88.0
+  },
+  "max_pullback": {
+   "p25": 0.0239,
+   "p50": 0.1299,
+   "p75": 0.2216
+  },
+  "longest_under": {
+   "p25": 1.0,
+   "p50": 10.0,
+   "p75": 38.0
+  },
+  "win_pullback": {
+   "p50": 0.2183,
+   "p75": 0.2603
+  },
+  "baseline": {
+   "n": 70146,
+   "p": 0.347
+  },
+  "h1": {
+   "n": 2052,
+   "open": 35,
+   "verdict": "기각",
+   "p": 0.388,
+   "z": -10.11,
+   "p_first_half": 0.425,
+   "p_second_half": 0.352
+  }
+ },
+ "events": [
+  {
+   "date": "2014-10-20",
+   "sector": "화장품",
+   "peak_vs_low": 4.103479128583166,
+   "peak_vs_p0": 1.4902129726110211,
+   "peak_date": "2018-04-16",
+   "end_date": "2018-10-29",
+   "max_pullback": 0.2953356078151701,
+   "longest_under": 346,
+   "days_to_peak": 859,
+   "result": "win"
+  },
+  {
+   "date": "2015-05-19",
+   "sector": "비만치료제",
+   "peak_vs_low": 1.5706985545502055,
+   "peak_vs_p0": 0.2842725374122914,
+   "peak_date": "2015-07-24",
+   "end_date": "2015-08-24",
+   "max_pullback": 0.10769867264828581,
+   "longest_under": 18,
+   "days_to_peak": 47,
+   "result": "lose"
+  },
+  {
+   "date": "2015-05-20",
+   "sector": "치매·아리바이오",
+   "peak_vs_low": 1.8984242411003232,
+   "peak_vs_p0": 0.44657078990160004,
+   "peak_date": "2016-07-12",
+   "end_date": "2016-12-01",
+   "max_pullback": 0.252463738424501,
+   "longest_under": 186,
+   "days_to_peak": 283,
+   "result": "lose"
+  },
+  {
+   "date": "2015-09-22",
+   "sector": "보안",
+   "peak_vs_low": 1.6831219247232765,
+   "peak_vs_p0": 0.32468935321346737,
+   "peak_date": "2018-01-29",
+   "end_date": "2018-10-24",
+   "max_pullback": 0.19999725030644455,
+   "longest_under": 216,
+   "days_to_peak": 576,
+   "result": "lose"
+  },
+  {
+   "date": "2020-05-18",
+   "sector": "보안",
+   "peak_vs_low": 2.5947319636785062,
+   "peak_vs_p0": 0.7773715571889415,
+   "peak_date": "2021-07-06",
+   "end_date": "2022-06-22",
+   "max_pullback": 0.12746007625175182,
+   "longest_under": 49,
+   "days_to_peak": 283,
+   "result": "win"
+  },
+  {
+   "date": "2020-06-03",
+   "sector": "조선",
+   "peak_vs_low": 11.396798351582868,
+   "peak_vs_p0": 5.082747236328727,
+   "peak_date": "2026-04-27",
+   "end_date": "2026-06-08",
+   "max_pullback": 0.27740851037150005,
+   "longest_under": 320,
+   "days_to_peak": 1447,
+   "result": "win"
+  },
+  {
+   "date": "2020-06-24",
+   "sector": "비만치료제",
+   "peak_vs_low": 2.388909972084171,
+   "peak_vs_p0": 0.6623617515853462,
+   "peak_date": "2021-09-03",
+   "end_date": "2022-06-20",
+   "max_pullback": 0.1575889706725352,
+   "longest_under": 121,
+   "days_to_peak": 298,
+   "result": "win"
+  },
+  {
+   "date": "2020-07-06",
+   "sector": "반도체 장비·소재",
+   "peak_vs_low": 3.037587097602098,
+   "peak_vs_p0": 1.0034531512040292,
+   "peak_date": "2022-01-03",
+   "end_date": "2022-06-23",
+   "max_pullback": 0.17321123446393716,
+   "longest_under": 68,
+   "days_to_peak": 370,
+   "result": "win"
+  },
+  {
+   "date": "2020-07-07",
+   "sector": "2차전지",
+   "peak_vs_low": 4.346124579354239,
+   "peak_vs_p0": 1.667645044408499,
+   "peak_date": "2021-11-19",
+   "end_date": "2022-09-28",
+   "max_pullback": 0.14621470499045486,
+   "longest_under": 47,
+   "days_to_peak": 339,
+   "result": "win"
+  },
+  {
+   "date": "2020-07-21",
+   "sector": "반도체",
+   "peak_vs_low": 3.012575595631084,
+   "peak_vs_p0": 0.997572697590178,
+   "peak_date": "2022-01-03",
+   "end_date": "2022-09-23",
+   "max_pullback": 0.1913991037543623,
+   "longest_under": 68,
+   "days_to_peak": 359,
+   "result": "win"
+  },
+  {
+   "date": "2020-07-21",
+   "sector": "우주항공",
+   "peak_vs_low": 17.440908835990697,
+   "peak_vs_p0": 8.180294163111311,
+   "peak_date": "2026-05-06",
+   "end_date": "2026-06-19",
+   "max_pullback": 0.2874114871327461,
+   "longest_under": 201,
+   "days_to_peak": 1418,
+   "result": "win"
+  },
+  {
+   "date": "2020-07-24",
+   "sector": "치매·아리바이오",
+   "peak_vs_low": 2.5709284210532424,
+   "peak_vs_p0": 0.7803803905069941,
+   "peak_date": "2021-09-06",
+   "end_date": "2022-01-27",
+   "max_pullback": 0.13522331072958915,
+   "longest_under": 74,
+   "days_to_peak": 277,
+   "result": "win"
+  },
+  {
+   "date": "2020-08-05",
+   "sector": "엔터",
+   "peak_vs_low": 2.7398441504037456,
+   "peak_vs_p0": 0.8693282344651012,
+   "peak_date": "2021-11-18",
+   "end_date": "2022-06-14",
+   "max_pullback": 0.1397850252801841,
+   "longest_under": 79,
+   "days_to_peak": 317,
+   "result": "win"
+  },
+  {
+   "date": "2020-08-10",
+   "sector": "로봇",
+   "peak_vs_low": 5.810287053924385,
+   "peak_vs_p0": 2.3860622782410394,
+   "peak_date": "2024-03-22",
+   "end_date": "2024-12-09",
+   "max_pullback": 0.22327830031185647,
+   "longest_under": 282,
+   "days_to_peak": 891,
+   "result": "win"
+  },
+  {
+   "date": "2020-08-10",
+   "sector": "전력",
+   "peak_vs_low": 2.4320471344093533,
+   "peak_vs_p0": 0.7008591718304382,
+   "peak_date": "2021-07-19",
+   "end_date": "2022-09-28",
+   "max_pullback": 0.1102706558119072,
+   "longest_under": 51,
+   "days_to_peak": 232,
+   "result": "win"
+  },
+  {
+   "date": "2020-08-31",
+   "sector": "콘텐츠",
+   "peak_vs_low": 3.491624429039203,
+   "peak_vs_p0": 1.2389426128684558,
+   "peak_date": "2021-11-18",
+   "end_date": "2022-06-13",
+   "max_pullback": 0.1580246276413636,
+   "longest_under": 54,
+   "days_to_peak": 300,
+   "result": "win"
+  },
+  {
+   "date": "2020-09-07",
+   "sector": "광통신",
+   "peak_vs_low": 1.4612574584271179,
+   "peak_vs_p0": 0.21396922196864665,
+   "peak_date": "2021-08-05",
+   "end_date": "2022-06-20",
+   "max_pullback": 0.16336791750048352,
+   "longest_under": 84,
+   "days_to_peak": 226,
+   "result": "lose"
+  },
+  {
+   "date": "2020-09-07",
+   "sector": "원전",
+   "peak_vs_low": 14.369187259890628,
+   "peak_vs_p0": 6.5721365100945945,
+   "peak_date": "2026-05-06",
+   "end_date": "2026-06-02",
+   "max_pullback": 0.2665913728539291,
+   "longest_under": 211,
+   "days_to_peak": 1385,
+   "result": "win"
+  },
+  {
+   "date": "2020-09-07",
+   "sector": "방산",
+   "peak_vs_low": 14.642596338467303,
+   "peak_vs_p0": 6.8114785485752165,
+   "peak_date": "2026-05-04",
+   "end_date": "2026-06-08",
+   "max_pullback": 0.27833808361910917,
+   "longest_under": 491,
+   "days_to_peak": 1384,
+   "result": "win"
+  },
+  {
+   "date": "2020-11-23",
+   "sector": "소프트웨어",
+   "peak_vs_low": 2.5904038922692028,
+   "peak_vs_p0": 0.7423174280492828,
+   "peak_date": "2022-01-03",
+   "end_date": "2022-05-09",
+   "max_pullback": 0.21882305889910492,
+   "longest_under": 69,
+   "days_to_peak": 275,
+   "result": "win"
+  },
+  {
+   "date": "2021-01-07",
+   "sector": "음식료",
+   "peak_vs_low": 1.4954401525472338,
+   "peak_vs_p0": 0.24138280830267167,
+   "peak_date": "2021-06-30",
+   "end_date": "2022-10-13",
+   "max_pullback": 0.06116458195347485,
+   "longest_under": 33,
+   "days_to_peak": 119,
+   "result": "lose"
+  },
+  {
+   "date": "2021-01-14",
+   "sector": "면세·카지노·여행",
+   "peak_vs_low": 1.5664334970424068,
+   "peak_vs_p0": 0.27255582710143345,
+   "peak_date": "2021-06-09",
+   "end_date": "2022-06-22",
+   "max_pullback": 0.07835271198326144,
+   "longest_under": 34,
+   "days_to_peak": 99,
+   "result": "lose"
+  },
+  {
+   "date": "2021-03-17",
+   "sector": "화장품",
+   "peak_vs_low": 1.3062767911168902,
+   "peak_vs_p0": 0.14435205524413663,
+   "peak_date": "2021-06-18",
+   "end_date": "2022-01-25",
+   "max_pullback": 0.038299330882702765,
+   "longest_under": 13,
+   "days_to_peak": 65,
+   "result": "lose"
+  },
+  {
+   "date": "2023-01-27",
+   "sector": "소프트웨어",
+   "peak_vs_low": 3.267663663993404,
+   "peak_vs_p0": 1.0467366634116115,
+   "peak_date": "2024-01-22",
+   "end_date": "2024-06-20",
+   "max_pullback": 0.2951736830062992,
+   "longest_under": 100,
+   "days_to_peak": 242,
+   "result": "win"
+  },
+  {
+   "date": "2023-07-24",
+   "sector": "2차전지",
+   "peak_vs_low": 1.2344576210431182,
+   "peak_vs_p0": 0.11014677917491555,
+   "peak_date": "2024-06-11",
+   "end_date": "2024-11-14",
+   "max_pullback": 0.2740864727702129,
+   "longest_under": 156,
+   "days_to_peak": 214,
+   "result": "lose"
+  },
+  {
+   "date": "2024-03-04",
+   "sector": "반도체",
+   "peak_vs_low": 1.3851915308350407,
+   "peak_vs_p0": 0.18650542797801806,
+   "peak_date": "2024-07-11",
+   "end_date": "2024-11-12",
+   "max_pullback": 0.0880485601697717,
+   "longest_under": 25,
+   "days_to_peak": 88,
+   "result": "lose"
+  },
+  {
+   "date": "2025-06-09",
+   "sector": "소프트웨어",
+   "peak_vs_low": 1.408985890004634,
+   "peak_vs_p0": 0.18082804534952124,
+   "peak_date": "2025-06-24",
+   "end_date": "2025-11-18",
+   "max_pullback": 0.03531908822110574,
+   "longest_under": 2,
+   "days_to_peak": 11,
+   "result": "lose"
+  },
+  {
+   "date": "2025-09-19",
+   "sector": "로봇",
+   "peak_vs_low": 3.8732467236189523,
+   "peak_vs_p0": 1.4229511796076477,
+   "peak_date": "2026-06-01",
+   "end_date": "2026-06-26",
+   "max_pullback": 0.23431136991817558,
+   "longest_under": 47,
+   "days_to_peak": 166,
+   "result": "win"
+  },
+  {
+   "date": "2025-09-22",
+   "sector": "반도체",
+   "peak_vs_low": 5.2649596113538095,
+   "peak_vs_p0": 2.1275541592649847,
+   "peak_date": "2026-06-15",
+   "end_date": "2026-07-20",
+   "max_pullback": 0.18196200164899912,
+   "longest_under": 14,
+   "days_to_peak": 174,
+   "result": "win"
+  },
+  {
+   "date": "2025-09-24",
+   "sector": "반도체 장비·소재",
+   "peak_vs_low": 4.2948567606756365,
+   "peak_vs_p0": 1.6329938535710955,
+   "peak_date": "2026-06-12",
+   "end_date": "2026-07-08",
+   "max_pullback": 0.2004363110099321,
+   "longest_under": 39,
+   "days_to_peak": 171,
+   "result": "win"
+  },
+  {
+   "date": "2025-12-12",
+   "sector": "광통신",
+   "peak_vs_low": 7.527873522791305,
+   "peak_vs_p0": 3.2440171020696162,
+   "peak_date": "2026-05-11",
+   "end_date": "2026-06-02",
+   "max_pullback": 0.16979915540266965,
+   "longest_under": 13,
+   "days_to_peak": 97,
+   "result": "win"
+  },
+  {
+   "date": "2026-01-20",
+   "sector": "전력",
+   "peak_vs_low": 3.0259255206631703,
+   "peak_vs_p0": 0.9558115563274541,
+   "peak_date": "2026-05-06",
+   "end_date": "2026-06-05",
+   "max_pullback": 0.20528679986829135,
+   "longest_under": 33,
+   "days_to_peak": 70,
+   "result": "win"
+  },
+  {
+   "date": "2026-04-10",
+   "sector": "2차전지",
+   "peak_vs_low": 1.5997116470727342,
+   "peak_vs_p0": 0.2851317580950914,
+   "peak_date": "2026-05-06",
+   "end_date": "2026-06-08",
+   "max_pullback": 0.03527140599633949,
+   "longest_under": 2,
+   "days_to_peak": 16,
+   "result": "lose"
+  },
+  {
+   "date": "2026-10-02",
+   "sector": "광통신",
+   "peak_vs_low": 1.1364779309738657,
+   "peak_vs_p0": 0.0339951440493611,
+   "peak_date": "2026-10-06",
+   "end_date": "2026-11-03",
+   "max_pullback": 0.0,
+   "longest_under": 0,
+   "days_to_peak": 1,
+   "result": "lose"
+  },
+  {
+   "date": "2026-12-07",
+   "sector": "보안",
+   "peak_vs_low": 1.2089378905967747,
+   "peak_vs_p0": 0.06733896283648466,
+   "peak_date": "2026-12-14",
+   "end_date": null,
+   "max_pullback": 0.05631831611575655,
+   "longest_under": 1,
+   "days_to_peak": 5,
+   "result": "open"
+  }
+ ],
+ "stock_top": [
+  {
+   "date": "2023-12-27",
+   "name": "아이오케이이엔엠",
+   "peak_vs_low": 62.05113636363637,
+   "peak_vs_p0": 1.6249556475458307,
+   "end_date": "2024-09-10",
+   "max_pullback": 0.2718934650321898
+  },
+  {
+   "date": "2025-10-27",
+   "name": "성호전자",
+   "peak_vs_low": 57.52585258525853,
+   "peak_vs_p0": 27.31293241085684,
+   "end_date": "2026-05-19",
+   "max_pullback": 0.2509920634920635
+  },
+  {
+   "date": "2023-02-08",
+   "name": "실리콘투",
+   "peak_vs_low": 29.78717201166181,
+   "peak_vs_p0": 14.260115606936417,
+   "end_date": "2024-08-05",
+   "max_pullback": 0.27643064985451016
+  },
+  {
+   "date": "2025-09-09",
+   "name": "RF머트리얼즈",
+   "peak_vs_low": 27.410415671285236,
+   "peak_vs_p0": 12.106237601939608,
+   "end_date": "2026-05-28",
+   "max_pullback": 0.2214264097649551
+  },
+  {
+   "date": "2022-08-24",
+   "name": "HD현대일렉트릭",
+   "peak_vs_low": 21.9874213836478,
+   "peak_vs_p0": 10.042296072507552,
+   "end_date": "2024-09-05",
+   "max_pullback": 0.22332506203473945
+  },
+  {
+   "date": "2022-08-26",
+   "name": "제룡전기",
+   "peak_vs_low": 21.20204313280363,
+   "peak_vs_p0": 9.878754171301447,
+   "end_date": "2024-08-05",
+   "max_pullback": 0.2784905660377358
+  },
+  {
+   "date": "2025-03-06",
+   "name": "아센디오",
+   "peak_vs_low": 20.72645739910314,
+   "peak_vs_p0": 1.3462469733656173,
+   "end_date": "2025-06-26",
+   "max_pullback": 0.22324455205811133
+  },
+  {
+   "date": "2025-03-26",
+   "name": "브이엠",
+   "peak_vs_low": 20.56756756756757,
+   "peak_vs_p0": 8.876237623762377,
+   "end_date": "2026-07-22",
+   "max_pullback": 0.22519685039370074
+  },
+  {
+   "date": "2025-10-20",
+   "name": "삼성전기",
+   "peak_vs_low": 20.49621212121212,
+   "peak_vs_p0": 9.68235294117647,
+   "end_date": "2026-07-08",
+   "max_pullback": 0.22293676312968913
+  },
+  {
+   "date": "2020-10-22",
+   "name": "솔루스첨단소재",
+   "peak_vs_low": 19.418455743879473,
+   "peak_vs_p0": 2.328482839074108,
+   "end_date": "2022-01-11",
+   "max_pullback": 0.2628824179874677
+  },
+  {
+   "date": "2020-06-24",
+   "name": "엘앤에프",
+   "peak_vs_low": 18.4841735052755,
+   "peak_vs_p0": 8.501486393780013,
+   "end_date": "2022-01-27",
+   "max_pullback": 0.2473976488689088
+  },
+  {
+   "date": "2025-09-11",
+   "name": "SK하이닉스",
+   "peak_vs_low": 18.103403141361255,
+   "peak_vs_p0": 8.50814332247557,
+   "end_date": "2026-07-13",
+   "max_pullback": 0.26569608735213834
+  },
+  {
+   "date": "2024-11-12",
+   "name": "효성중공업",
+   "peak_vs_low": 17.515090543259557,
+   "peak_vs_p0": 8.202,
+   "end_date": "2026-06-08",
+   "max_pullback": 0.2823639774859287
+  },
+  {
+   "date": "2023-04-21",
+   "name": "한미반도체",
+   "peak_vs_low": 16.5,
+   "peak_vs_p0": 7.75,
+   "end_date": "2024-07-30",
+   "max_pullback": 0.20965309200603321
+  },
+  {
+   "date": "2025-05-16",
+   "name": "디앤디파마텍",
+   "peak_vs_low": 16.104649354688227,
+   "peak_vs_p0": 3.8732943469785575,
+   "end_date": "2026-03-04",
+   "max_pullback": 0.25290659941775295
+  },
+  {
+   "date": "2012-11-23",
+   "name": "삼립",
+   "peak_vs_low": 15.760563380281692,
+   "peak_vs_p0": 5.635687732342007,
+   "end_date": "2014-11-17",
+   "max_pullback": 0.28624535315985133
+  },
+  {
+   "date": "2020-06-02",
+   "name": "에코프로",
+   "peak_vs_low": 15.696712018140591,
+   "peak_vs_p0": 7.227094972067039,
+   "end_date": "2021-12-15",
+   "max_pullback": 0.2753687315634218
+  },
+  {
+   "date": "2021-01-21",
+   "name": "한국비엔씨",
+   "peak_vs_low": 15.441899915182358,
+   "peak_vs_p0": 7.122206703910615,
+   "end_date": "2021-10-01",
+   "max_pullback": 0.24102903831290712
+  },
+  {
+   "date": "2020-07-07",
+   "name": "삼아알미늄",
+   "peak_vs_low": 15.392156862745097,
+   "peak_vs_p0": 7.10077519379845,
+   "end_date": "2021-09-30",
+   "max_pullback": 0.29230769230769227
+  },
+  {
+   "date": "2025-07-03",
+   "name": "테스",
+   "peak_vs_low": 15.27196333078686,
+   "peak_vs_p0": 6.947761194029851,
+   "end_date": "2026-07-07",
+   "max_pullback": 0.2814526588845655
+  }
+ ]
+}
