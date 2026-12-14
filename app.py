@@ -5,6 +5,8 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.433 [버그 — 홈 달력에 빗각×기준선 자동 일정이 그대로 뜸(사용자 2026-12-14 "달력 밑에 빗각이 그대로야")]
+  - 원인: v5.430 거르기가 없는 필드(e.auto)를 봤다. 서버가 붙이는 표시는 source "auto_converge". 그 값으로 거른다.
 v5.432 [테마 바구니 "소프트웨어" 추가 — 사용자 2026-12-14 "추가해"(소보로 그림의 소프트웨어 10종목: NAVER·카카오·LG씨엔에스·한컴·셀바스AI·솔트룩스·코난테크놀로지·폴라리스오피스·이스트소프트·와이즈넛)]
   - theme_baskets_seed.json tb2_software(씨앗 — 서버가 한 번 심는다). 주도 섹터 판은 바구니 수가 바뀌면 마지막 날 판을 다시 만든다(LEADERS_SNAP_V 3).
 v5.431 [테마 단계 /stage — 사용자 2026-12-14 "테마 오름과 내림을 내가 더 직관적으로 판단할 수 있게 보여줘. 지금 바닥에서 막출발하려는 AI다음 테마주가 뭔지"]
@@ -9461,7 +9463,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.432"
+VERSION = "v5.433"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집

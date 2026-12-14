@@ -61,7 +61,9 @@ IDX = open(os.path.join(HERE, "static", "index.html"), encoding="utf-8").read()
 
 def test_index_home_trimmed():
     assert IDX.count('id="homeLeadBox"') == 1 and IDX.count("loadHomeLeaders();") == 1
-    assert IDX.count("_cal.user = (d.events || []).filter(e => !e.auto);") == 1      # 빗각×기준선 자동 일정은 달력에서 뺌
+    assert IDX.count("_cal.user = (d.events || []).filter(e => e.source !== 'auto_converge');") == 1      # 빗각×기준선 자동 일정은 달력에서 뺌
+    src = open(os.path.join(HERE, "app.py"), encoding="utf-8").read()
+    assert src.count('"source": "auto_converge"') >= 1      # 서버가 실제로 붙이는 표시와 같은 값(v5.430은 없는 필드를 봤다)
     panel = IDX[IDX.index('id="moreTabsPanel"'):]
     rest = panel[panel.index("쉬는 탭"):]
     for m in ("pullback", "abc", "newlisting", "lowpoint_floor", "themes", "lowpoint_track", "coin_journal"):

@@ -1512,7 +1512,7 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
   <div class="hdr-row">
     <div class="hdr-brand">
       <span class="hdr-title">눌림목 스캐너</span>
-      <span class="ver mono" id="verBadge">v5.432</span>
+      <span class="ver mono" id="verBadge">v5.433</span>
       <a class="hdr-guide" href="/guide" target="_blank" title="활용 가이드 — 챕터별 탭 사용법·매매 규칙·루틴">가이드</a>
     </div>
     <div class="hdr-navs">
@@ -6527,7 +6527,7 @@ function calUpcomingTickerEvents(user, today, limit) {
 const _cal = { ym: null, sel: null, user: [], error: null, editId: null, busy: false };
 function _calToday() { return (_calendarData && _calendarData.today) || kstStr(new Date(), 10); }
 async function loadUserEvents() {
-  try { const d = await apiJson('/api/user-events'); _cal.user = (d.events || []).filter(e => !e.auto); _cal.error = null; }   // v5.430: 빗각×기준선 자동 일정(auto)은 달력에 안 띄운다(사용자 "달력에 붙은 빗각종목 뜨는것 빼줘")
+  try { const d = await apiJson('/api/user-events'); _cal.user = (d.events || []).filter(e => e.source !== 'auto_converge'); _cal.error = null; }   // v5.430: 빗각×기준선 자동 일정(source 'auto_converge' — v5.433: v5.430은 없는 필드 auto를 봐서 안 걸러졌다)은 달력에 안 띄운다(사용자 "달력에 붙은 빗각종목 뜨는것 빼줘")
   catch (e) { _cal.error = e; }
   renderHomeCal();
 }
