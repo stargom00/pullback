@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.443 [/drill 끝낸 뒤 그 뒤 흐름 — 사용자 2026-12-14 "매매연습 봉이 몇개 더 나오는거야? 30개? 어떤건 그 뒤 흐름이 궁금할때가있어"]
+  - 판을 끝내면(답 공개) 문제 뒤 최대 120봉(breakout_drill.MORE_AFTER — AI 어림값)을 이어 붙여 보여 준다. "연습 끝" 세로 점선 뒤는 매매 불가(결과·기록 무관).
+    문제 응답엔 들어가지 않는다(답 공개 응답에만).
+
 v5.442 [/runs 측정 결과 페이지 — 사용자 2026-12-14 "내가볼수잇어?" → "홈 화면에서 보이게 링크를 붙여줘."]
   - 측정 leader_after_double(이미 +100% 오른 섹터·종목은 더 갔나 — 섹터 H1 기각 65% z 1.71, 종목 H1 기각 39%) 결과를 static/leader_double.json으로 내고
     /runs 페이지에 요약 표 + 섹터 사건 35건(성공·실패 거르기) + 가장 멀리 간 종목 20. 홈·테마 단계에 링크. 표시 전용.
@@ -9503,7 +9507,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.442"
+VERSION = "v5.443"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23711,7 +23715,7 @@ def _drill_new_blocking(seed=None, mode: str = "a") -> dict:
             if len(_DRILL_SECRETS) > 300:
                 for k in list(_DRILL_SECRETS)[:100]:
                     _DRILL_SECRETS.pop(k, None)
-            _DRILL_SECRETS[pid] = {"ticker": pick["ticker"], "name": pick["name"], "mode": mode, "kind": kind,
+            _DRILL_SECRETS[pid] = {"ticker": pick["ticker"], "name": pick["name"], "mode": mode, "kind": kind, "more": bd.more_after(bars, t),
                                    **{k: prob[k] for k in ("break_at", "resistance", "first_date", "break_date", "last_date")}}
         return {"ok": True, "id": pid, "bars": prob["bars"], "start": prob["start"], "mode": shown}
     return {"ok": False, "error": f"10종목을 봤는데 문제를 못 만들었어({', '.join(tried)}) — 다시 눌러 줘"}

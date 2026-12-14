@@ -139,3 +139,25 @@ def test_mixed_mode_hides_kind(monkeypatch, tmp_path):
     src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
     assert src.index('<option value="x">') < src.index('<option value="a">')            # 기본 = 섞어서
     assert src.count("if (S.reveal && S.reveal.mode) S.mode = S.reveal.mode;") == 1
+
+
+def test_more_after_only_on_reveal(monkeypatch, tmp_path):
+    """v5.443 그 뒤 흐름: 문제 응답엔 없고 답 공개에만. 문제 마지막 봉 바로 다음부터 이어진다."""
+    import app
+    monkeypatch.setattr(app, "APP_PASSWORD", "", raising=False)
+    monkeypatch.setattr(app, "DRILL_LOG_PATH", str(tmp_path / "drill_log.json"))
+    monkeypatch.setattr(app, "_drill_pool", lambda: [{"ticker": "034020.KS", "name": "두산에너빌리티"}])
+    monkeypatch.setattr(app, "_drill_bars", lambda t: BARS)
+    seen = 0
+    for s in range(12):
+        j = app._drill_new_blocking(seed=s, mode="x")
+        assert "more" not in j
+        sec = app._DRILL_SECRETS[j["id"]]
+        i = [b[0] for b in BARS].index(sec["last_date"])
+        want = [[round(b[1], 2), round(b[2], 2), round(b[3], 2), round(b[4], 2), int(b[5])] for b in BARS[i + 1:i + 1 + bd.MORE_AFTER]]
+        assert sec["more"] == want and len(sec["more"]) <= bd.MORE_AFTER and j["bars"][-1] == [round(v, 2) for v in BARS[i][1:5]] + [int(BARS[i][5])]
+        seen += bool(sec["more"])
+    assert seen >= 6                                                      # 실데이터에서 실제로 뒤 봉이 붙는다
+    src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
+    assert "S.bars = S.bars.concat(S.reveal.more)" in src and "연습 끝 · 그 뒤 흐름" in src
+    assert src.index("if (S.pos) sellAt(S.pos.left, last()[3], '끝내기 정리');") < src.index("S.bars = S.bars.concat(S.reveal.more)")   # 정리 매도가 먼저

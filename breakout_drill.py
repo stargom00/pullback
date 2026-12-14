@@ -58,6 +58,7 @@ def make_problem(bars: list, t: int, rng: random.Random) -> dict:
 NEAR = 0.05          # 종가가 저항 밑 5% 안이면 "저항 바로 밑"
 FAIL_AHEAD = 15      # 다가간 날부터 이만큼 지나도록 종가로 못 넘으면 "못 넘은 자리"
 FAIL_MIX = 0.35      # A 문제 중 못 넘는 문제 비율
+MORE_AFTER = 120     # 끝낸 뒤 "그 뒤 흐름"으로 더 보여 주는 봉 수(v5.443, AI 어림값 — 약 6개월)
 MIX_B = 1 / 3        # 섞어서(x) 모드에서 B 추세 눌림 문제 비율(v5.439, AI 어림값)
 
 
@@ -119,6 +120,11 @@ def near_board(ranked: list, dfs: dict) -> list:
                 seen.add(t)
                 out.append({"ticker": t, "name": row.get("name") or t, "sector": b["name"], "sector_rank": b["rank"], **k})
     return out
+
+
+def more_after(bars: list, t: int) -> list:
+    """문제가 끝난 봉(t+AFTER) 다음부터 MORE_AFTER봉 — 판을 끝낸 뒤에만 준다(날짜 없이). 자료가 모자라면 있는 만큼."""
+    return [[round(b[1], 2), round(b[2], 2), round(b[3], 2), round(b[4], 2), int(b[5])] for b in bars[t + AFTER + 1:t + AFTER + 1 + MORE_AFTER]]
 
 
 # ── B 추세 눌림(v5.428) ─────────────────────────────────────────

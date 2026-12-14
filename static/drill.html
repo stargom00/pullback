@@ -221,7 +221,11 @@ async function finish(){
   S.over = true; render();
   try{ const j = await getJ('/api/drill/reveal/' + S.id); S.reveal = j.ok ? j : null; }catch(e){ S.reveal = null; }
   if (S.reveal && S.reveal.mode) S.mode = S.reveal.mode;      // 섞어서(x)로 푼 판은 여기서 진짜 모드가 정해진다
-  S.cur = S.maxCur; draw();
+  S.cur = S.maxCur;
+  if (S.reveal && Array.isArray(S.reveal.more) && S.reveal.more.length){      // 그 뒤 흐름: 끝낸 뒤에만 이어 붙인다(매매·결과와 무관)
+    S.after = S.bars.length; S.bars = S.bars.concat(S.reveal.more); S.rsi = rsiSeries(S.bars, 14); S.cur = S.bars.length - 1;
+    feed(`그 뒤 ${S.reveal.more.length}거래일 흐름을 이어 붙였어(세로 점선 "연습 끝" 뒤)`); }
+  draw();
   const R = roundR(S.trades, null), P = roundPct(S.trades), rv = S.reveal;
   $('resTitle').textContent = rv ? (S.mode === 'b' ? `${rv.name} ${rv.ticker} · RSI 30 아래 첫날 ${rv.break_date} (주황 세로 점선)` : rv.kind === 'fail' ? `${rv.name} ${rv.ticker} · 못 넘은 문제 — ${rv.break_date}에 저항 ${fmt(rv.resistance)} 밑 5% 안까지 왔다가 15일 동안 종가로 못 넘음 (주황 점선)` : `${rv.name} ${rv.ticker} · 돌파일 ${rv.break_date} · 저항 ${fmt(rv.resistance)} (주황 점선)`) : '답을 못 받았어(서버가 다시 시작됐을 수 있음)';
   $('resBody').innerHTML = R == null ? (rv && rv.kind === 'fail' ? '<div class="big up">매수 안 함 — 맞는 판단</div><div class="lb">저항을 종가로 못 넘은 문제였어. 안 넘으면 안 산다.</div>' : '<div class="big">매수 안 함</div><div class="lb">안 들어간 것도 판단이야 — 뒤 흐름을 보고 메모로 남겨 둬</div>') :
@@ -254,7 +258,7 @@ function draw(){
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
   if (!S){ ctx.fillStyle = css('--n-muted'); ctx.font = '14px sans-serif'; ctx.fillText('새 문제를 눌러 시작', 20, 30); return; }
-  const showN = 150, from = Math.max(0, S.cur - showN + 1), to = S.cur, padR = 104, pH = H * 0.6, vTop = H * 0.63, vBot = H * 0.76, rTop = H * 0.79, rBot = H - 4;
+  const showN = S.after ? 150 + (S.bars.length - S.after) : 150, from = Math.max(0, S.cur - showN + 1), to = S.cur, padR = 104, pH = H * 0.6, vTop = H * 0.63, vBot = H * 0.76, rTop = H * 0.79, rBot = H - 4;
   const span = to - from + 1 + 8, bw = (W - padR) / span;
   let hi = -Infinity, lo = Infinity, vmax = 0;
   for (let i = from; i <= to; i++){ hi = Math.max(hi, S.bars[i][1]); lo = Math.min(lo, S.bars[i][2]); vmax = Math.max(vmax, S.bars[i][4]); }
@@ -266,6 +270,7 @@ function draw(){
   ctx.strokeStyle = css('--n-line'); ctx.lineWidth = 1; ctx.font = '11px IBM Plex Mono, monospace'; ctx.fillStyle = css('--n-muted');
   for (let k = 0; k <= 5; k++){ const p = lo + (hi - lo) * k / 5, yy = y(p); ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W - padR, yy); ctx.stroke(); ctx.fillText(fmt(p), W - padR + 4, yy + 4); }
   if (S.start > from){ const xs = X(S.start) - bw / 2; ctx.setLineDash([2, 4]); ctx.strokeStyle = css('--n-muted'); ctx.beginPath(); ctx.moveTo(xs, 0); ctx.lineTo(xs, H); ctx.stroke(); ctx.setLineDash([]); ctx.fillText('연습 시작', xs + 3, 12); }
+  if (S.after && S.after > from){ const xe = X(S.after) - bw / 2; ctx.setLineDash([2, 4]); ctx.strokeStyle = css('--n-muted'); ctx.beginPath(); ctx.moveTo(xe, 0); ctx.lineTo(xe, H); ctx.stroke(); ctx.setLineDash([]); ctx.fillText('연습 끝 · 그 뒤 흐름', xe + 3, 12); }
   if (S.over && S.reveal && S.mode === 'b'){ const bx = X(S.reveal.break_at); ctx.setLineDash([6, 4]); ctx.strokeStyle = css('--res'); ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx, H); ctx.stroke(); ctx.setLineDash([]); }
   for (const [n, c] of [[20, '--ma20'], [60, '--ma60'], [120, '--ma120']]){
     ctx.strokeStyle = css(c); ctx.lineWidth = 1.2; ctx.beginPath(); let st = false;
