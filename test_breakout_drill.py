@@ -48,7 +48,7 @@ def srv(monkeypatch, tmp_path):
 def test_new_reveal_log(srv):
     app, c = srv
     j = c.get("/api/drill/new").json()
-    assert j["ok"] and set(j) == {"ok", "id", "bars", "start"}                         # 종목·날짜·저항은 안 준다
+    assert j["ok"] and set(j) == {"ok", "id", "bars", "start", "mode"}                         # 종목·날짜·저항은 안 준다
     import re
     raw = json.dumps(j, ensure_ascii=False)
     assert "두산" not in raw and not re.search(r"\d{4}-\d{2}-\d{2}", raw)
@@ -89,3 +89,34 @@ def test_js_stop_and_r():
     assert _node("resultR(100, 97, [{frac:0.5, px:106}], 103)") == pytest.approx(1.5)
     assert _node("[nearestBelow([90,95,110],100), nearestAbove([90,95,110],100), rrTo(100,97,106)]") == [95, 110, 2]
     assert _node("volRatio([[0,0,0,0,10],[0,0,0,0,10],[0,0,0,0,30]],2,2)") == 3
+
+
+# ── v5.428 B 추세 눌림 ────────────────────────────────────────
+def test_rsi_wilder_matches_js_and_dips_real():
+    c = [b[4] for b in BARS]
+    rsi = bd.rsi_wilder(c)
+    js = _node("rsiSeries(%s,14)" % json.dumps([[0, 0, 0, x, 0] for x in c[:300]]))
+    assert rsi[13] is None and all(abs(a - b) < 1e-6 for a, b in zip(rsi[14:300], js[14:300]))
+    dips = bd.find_dips(BARS)
+    assert len(dips) >= 1
+    for t in dips:
+        assert rsi[t] < 30 <= rsi[t - 1]
+        ma = lambda i: sum(c[i - 119:i + 1]) / 120
+        assert ma(t) > ma(t - 20)
+    p = bd.make_dip_problem(BARS, dips[0], random.Random(2))
+    assert p["resistance"] is None and len(p["bars"]) == p["break_at"] + bd.AFTER + 1
+
+
+def test_mode_b_endpoint(srv):
+    app, c = srv
+    j = c.get("/api/drill/new?mode=b").json()
+    assert j["ok"] and j["mode"] == "b"
+    rv = c.get(f"/api/drill/reveal/{j['id']}").json()
+    assert rv["mode"] == "b" and rv["resistance"] is None
+    assert c.post("/api/drill/log", json={"id": j["id"], "result_r": None}).json()["ok"]
+    assert c.get("/api/drill/log").json()["items"][-1]["mode"] == "b"
+    assert c.get("/api/drill/new?mode=zzz").json()["mode"] == "a"
+
+
+def test_js_lineval():
+    assert _node("[lineVal(100,7), lineVal({x1:10,p1:100,x2:20,p2:120},25)]") == [100, 130]

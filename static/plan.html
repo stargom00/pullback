@@ -78,13 +78,13 @@ a.go{display:inline-block;border:1px solid var(--n-line2);border-radius:8px;padd
 <tr><td>장 전 08:00 / 12:00</td><td>위 ① 순서 1~5</td><td>30분</td></tr>
 <tr><td>장중</td><td>봇 알림 올 때만 차트 확인 · 계획 3줄 쓰고 진입</td><td>알림 때만</td></tr>
 <tr><td>종가 확정 뒤 20:30 / 00:30<br><span class="mut">또는 다음 날 아침</span></td><td>종가·거래량 확인 → 일지</td><td>15분</td></tr>
-<tr><td>아무 때나</td><td><a class="go" href="/drill">돌파 연습</a> 5판 + 자가 체크</td><td>30~40분</td></tr>
+<tr><td>아무 때나</td><td><a class="go" href="/drill">연습</a> 5판(A 돌파·B 추세 눌림 섞어서) + 자가 체크</td><td>30~40분</td></tr>
 <tr><td>주말</td><td>기록표에서 가장 많이 어긴 체크 항목 하나 적기</td><td>30분</td></tr></table></div>
 
 <div class="box"><h2>⑤ 단계 — 자신감은 기록에서</h2>
 <div id="prog" class="mut">연습 기록 불러오는 중…</div>
 <table style="margin-top:8px"><tr><th>단계</th><th>넘어가는 조건</th><th>실전</th></tr>
-<tr><td>1</td><td>돌파 연습 30판</td><td>없음 (관찰만)</td></tr>
+<tr><td>1</td><td>연습 30판 (A·B 합쳐서)</td><td>없음 (관찰만)</td></tr>
 <tr><td>2</td><td>30판 합계 R이 플러스 + 자가 체크 대부분 지킴</td><td>1회 손실이 시드의 0.5% 이내</td></tr>
 <tr><td>3</td><td>실전 20번을 계획대로 실행 (수익과 무관)</td><td>1회 손실 1%</td></tr></table></div>
 
@@ -109,7 +109,7 @@ async function load(){
   }catch(e){$('lead').textContent='주도 섹터를 못 불러왔어 — '+e.message}
   try{const j=await (await fetch('/api/drill/log')).json();if(!j.ok)throw new Error(j.error);const s=drillStage(j.items);
     $('prog').className='';$('prog').innerHTML=`<div class="big">지금 ${s.stage}단계</div><div class="bar"><i style="width:${Math.min(100,s.n/30*100)}%"></i></div>`+
-      `돌파 연습 ${s.n}/30판 · 매수 ${s.buys}판 · 합계 ${(s.sumR>=0?'+':'')+s.sumR.toFixed(2)}R`+(s.kept!=null?` · 자가 체크 ${Math.round(s.kept*100)}% 지킴`:'')+
+      `연습 ${s.n}/30판 · 매수 ${s.buys}판 · 합계 ${(s.sumR>=0?'+':'')+s.sumR.toFixed(2)}R`+(s.kept!=null?` · 자가 체크 ${Math.round(s.kept*100)}% 지킴`:'')+
       (s.need?` · <b>${s.need}판 남음</b>`:(s.stage===1?' · <span class="warn">조건 미달 — 30판 더</span>':' · 소액 실전 가능'))+
       (j.count>50?'<div class="mut">최근 50판 기준</div>':'')
   }catch(e){$('prog').textContent='연습 기록을 못 불러왔어 — '+e.message}}

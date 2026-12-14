@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.428 [돌파 연습에 B 추세 눌림 모드 — 사용자 2026-12-14 "응 만들어서 같이 붙여줘"]
+  - /drill 모드 선택(A 돌파 / B 추세 눌림). B 문제 = 오르는 추세(120일선 상승 + 최근 60봉 절반 이상 120일선 위) 안에서 일봉 RSI14가 30 아래로 처음 간 날(AI 어림값).
+  - 차트에 RSI 칸, 추세선 긋기(T, 두 번 클릭), "선 바로 밑" 손절이 추세선의 오늘 값도 쓴다. 자가 체크는 모드별. 기록에 mode.
 v5.427 [내 매매 계획 /plan + 홈 정리 — 사용자 2026-12-14 "멈춤은 메뉴에서 안보이거나 접어서 … 설계한 것들을 한번에 확인할 수 있는 새로운 페이지 … 화면에 뭐가 너무 많아
         … 돌파매매는 하락장에서 빛을 내지 못하는것 같아. 추세안에서 움직이는 매매(rsi30미만 진입, 추세선 상단 매도)를 겸해야"]
   - /plan: 종목 고르기 5순서(4번 = 수급 확인, 관점킹 EP41 참고) · 매매 두 가지(A 돌파 / B 추세 눌림, 지수 상태로 고름) · 계획 3줄 · 하루 루틴 · 단계(돌파 연습 기록 자동 집계).
@@ -9445,7 +9448,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.427"
+VERSION = "v5.428"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23614,7 +23617,7 @@ def confirmed_through_kr() -> str:
     return (now - timedelta(days=1)).strftime("%Y-%m-%d")
 
 
-def _drill_new_blocking(seed=None) -> dict:
+def _drill_new_blocking(seed=None, mode: str = "a") -> dict:
     import breakout_drill as bd
     import secrets as _sec
     rng = random.Random(seed)
@@ -23623,20 +23626,20 @@ def _drill_new_blocking(seed=None) -> dict:
     for _ in range(10):
         pick = rng.choice(pool)
         bars = _drill_bars(pick["ticker"])
-        breaks = bd.find_breaks(bars)
+        breaks = bd.find_dips(bars) if mode == "b" else bd.find_breaks(bars)
         tried.append(f"{pick['name']} {len(breaks)}")
         if not breaks:
             continue
         t = rng.choice(breaks)
-        prob = bd.make_problem(bars, t, rng)
+        prob = bd.make_dip_problem(bars, t, rng) if mode == "b" else bd.make_problem(bars, t, rng)
         pid = _sec.token_hex(6)
         with _DRILL_LOCK:
             if len(_DRILL_SECRETS) > 300:
                 for k in list(_DRILL_SECRETS)[:100]:
                     _DRILL_SECRETS.pop(k, None)
-            _DRILL_SECRETS[pid] = {"ticker": pick["ticker"], "name": pick["name"],
+            _DRILL_SECRETS[pid] = {"ticker": pick["ticker"], "name": pick["name"], "mode": mode,
                                    **{k: prob[k] for k in ("break_at", "resistance", "first_date", "break_date", "last_date")}}
-        return {"ok": True, "id": pid, "bars": prob["bars"], "start": prob["start"]}
+        return {"ok": True, "id": pid, "bars": prob["bars"], "start": prob["start"], "mode": mode}
     return {"ok": False, "error": f"10종목을 봤는데 문제를 못 만들었어({', '.join(tried)}) — 다시 눌러 줘"}
 
 
@@ -23653,9 +23656,10 @@ async def drill_page():
 
 
 @app.get("/api/drill/new")
-async def drill_new():
+async def drill_new(mode: str = "a"):
+    mode = "b" if mode == "b" else "a"          # a = 돌파, b = 추세 눌림(v5.428)
     try:
-        res = await asyncio.get_event_loop().run_in_executor(_executor, _drill_new_blocking)
+        res = await asyncio.get_event_loop().run_in_executor(_executor, _drill_new_blocking, None, mode)
     except Exception as e:
         return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
     return JSONResponse(_clean_nan(res))
@@ -23690,7 +23694,7 @@ async def drill_log_post(request: Request):
     keep = {k: b.get(k) for k in ("trades", "lines", "result_r", "result_pct", "entry", "stop", "checks", "note", "steps")}
     keep["note"] = str(keep.get("note") or "")[:500]
     rec = {"id": pid, "saved_at": datetime.now(KST).isoformat(timespec="seconds"), **keep,
-           **{k: sec.get(k) for k in ("ticker", "name", "break_date", "resistance")}}
+           **{k: sec.get(k) for k in ("ticker", "name", "break_date", "resistance", "mode")}}
     with _DRILL_LOCK:
         try:
             items = _rec_list_load(DRILL_LOG_PATH)

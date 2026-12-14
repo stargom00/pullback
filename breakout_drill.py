@@ -49,3 +49,53 @@ def make_problem(bars: list, t: int, rng: random.Random) -> dict:
     return {"bars": [[round(b[1], 2), round(b[2], 2), round(b[3], 2), round(b[4], 2), int(b[5])] for b in seg],
             "start": start - lo, "break_at": t - lo, "resistance": round(r, 2),
             "first_date": bars[lo][0], "break_date": bars[t][0], "last_date": seg[-1][0]}
+
+
+# ── B 추세 눌림(v5.428) ─────────────────────────────────────────
+# 사용자 2026-12-14 "추세안에서 움직이는 매매(하락할때 rsi30미만일때 진입, 추세선 상단에서 매도 등)를 겸해야해" → B 연습 "응 만들어서 같이 붙여줘".
+# 문제 = 오르는 추세(120일선이 20봉 전보다 높고, 최근 60봉 안에 종가가 120일선 위였던 날이 절반 이상) 안에서 일봉 RSI14가 30 아래로
+# 처음 내려간 날. RSI = 고전 Wilder(첫 14개 단순평균 — 트레이딩뷰와 같은 시딩). 추세 정의·숫자는 AI 어림값, 측정 없음.
+RSI_N = 14
+RSI_CUT = 30.0
+MA_N = 120
+
+
+def rsi_wilder(closes: list, n: int = RSI_N) -> list:
+    out = [None] * len(closes)
+    if len(closes) <= n:
+        return out
+    ch = [closes[i] - closes[i - 1] for i in range(1, len(closes))]
+    ag = sum(max(c, 0) for c in ch[:n]) / n
+    al = sum(max(-c, 0) for c in ch[:n]) / n
+    out[n] = 100.0 if al == 0 else 100 - 100 / (1 + ag / al)
+    for i in range(n, len(ch)):
+        ag = (ag * (n - 1) + max(ch[i], 0)) / n
+        al = (al * (n - 1) + max(-ch[i], 0)) / n
+        out[i + 1] = 100.0 if al == 0 else 100 - 100 / (1 + ag / al)
+    return out
+
+
+def find_dips(bars: list) -> list:
+    """오르는 추세 안에서 RSI가 30 아래로 처음 내려간 날 인덱스들(전날 RSI ≥ 30)."""
+    c = [b[4] for b in bars]
+    rsi = rsi_wilder(c)
+    out = []
+    for t in range(max(MIN_HISTORY + LEAD[1], MA_N + 80), len(bars) - AFTER):
+        if rsi[t] is None or rsi[t - 1] is None or not (rsi[t] < RSI_CUT <= rsi[t - 1]):
+            continue
+        ma = lambda i: sum(c[i - MA_N + 1:i + 1]) / MA_N
+        if ma(t) <= ma(t - 20):
+            continue
+        above = sum(1 for i in range(t - 60, t) if c[i] > ma(i))
+        if above >= 30:
+            out.append(t)
+    return out
+
+
+def make_dip_problem(bars: list, t: int, rng: random.Random) -> dict:
+    start = t - rng.randint(*LEAD)
+    lo = start - SHOW_BEFORE
+    seg = bars[lo:t + AFTER + 1]
+    return {"bars": [[round(b[1], 2), round(b[2], 2), round(b[3], 2), round(b[4], 2), int(b[5])] for b in seg],
+            "start": start - lo, "break_at": t - lo, "resistance": None,
+            "first_date": bars[lo][0], "break_date": bars[t][0], "last_date": seg[-1][0]}
