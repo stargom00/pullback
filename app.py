@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.431 [테마 단계 /stage — 사용자 2026-12-14 "테마 오름과 내림을 내가 더 직관적으로 판단할 수 있게 보여줘. 지금 바닥에서 막출발하려는 AI다음 테마주가 뭔지"]
+  - theme_stage.py: 섹터를 막 출발/상승 중/과열/꺾임/바닥·횡보/하락으로(5·20·60일 중앙 수익률 + 20일선 위 비율, 문턱 AI 어림값) + 60일 섹터 흐름선. 판에 저장(v=2).
+  - /stage: 단계별 묶음 — 흐름선·5/20/60일·20일선 위 비율·주도주. 홈·계획·스캐너 홈에 연결. 표시 전용.
+  - 측정 사전등록: docs/sector_run_length.md(주도 섹터가 보통 며칠·몇 % 가나) — 실행은 KR 종가 확정 뒤.
 v5.430 [스캐너 첫 화면 정리 — 사용자 2026-12-14 "아직도 스캐너 첫 페이지가 옛날 그대로야. 전체적으로 필요없는건 접고 빼줘. 일단 오른쪽 달력에 붙은 빗각종목 뜨는것 빼줘.
         저점종목도 안보여도돼. 주도주를 보여주고 흐름을 간단히 표시해줘"]
   - 홈: ⑤ 주도 섹터 · 주도주(/api/leaders 상위 5 — 5일·20일·흐름·주도주, 기준봉·계획 링크). 저점종목·내 추적·섹터별 특징 종목·종가베팅 실전·섹터 가속 카드 뺌.
@@ -9455,7 +9459,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.430"
+VERSION = "v5.431"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23109,6 +23113,9 @@ def _leaders_member_df(t: str, bdata: dict, day: str):
     return df[pd.to_datetime(df.index).normalize() <= pd.Timestamp(day)]
 
 
+LEADERS_SNAP_V = 2     # 1 = 기준봉(v5.429, 값 없이 keybars 칸만) · 2 = 단계·흐름선(v5.431)
+
+
 def _leaders_build_blocking(day: str) -> str:
     import pandas as pd
     import leaders as ld
@@ -23135,6 +23142,11 @@ def _leaders_build_blocking(day: str) -> str:
             h = h[pd.to_datetime(h.index).normalize() <= pd.Timestamp(day)]
         mk.append(ld.market_block(name, h))
     lead_ids = [b["id"] for b in ranked if b["rank"] and b["rank"] <= ld.LEAD_TOP]
+    import theme_stage as ts                 # v5.431 테마 단계·60일 흐름선(정의 theme_stage.py — AI 어림값, 표시 전용)
+    members = {b["id"]: [m["ticker"] for m in b["members"]] for b in baskets}
+    for b in ranked:
+        b["stage"] = ts.stage(b)
+        b["curve"] = ts.curve([dfs.get(t) for t in members.get(b["id"], []) if stats.get(t)])
     with _LEADERS_LOCK:
         days = _leaders_load()
         streak = ld.lead_streaks(days, day, lead_ids)
@@ -23144,6 +23156,7 @@ def _leaders_build_blocking(day: str) -> str:
         snap = {"day": day, "built_at": datetime.now(KST).isoformat(timespec="seconds"), "market": mk, "verdict": ld.market_verdict(mk),
                 "baskets": ranked, "lead_ids": lead_ids, "top20_known": bool(top20), "rs_known": bool(rs),
                 "n_tickers": len(tks), "n_ok": n_ok, "n_stale": len(stale),
+                "v": LEADERS_SNAP_V,
                 # v5.429 기준봉: 같은 일봉으로 섹터 종목 중 최근 20거래일 안에 기준봉이 뜬 것(정의 keybar.py — AI 어림값, 표시 전용)
                 "keybars": __import__("keybar").board(ranked, {t: df for t, df in dfs.items() if stats.get(t)})}
         days[day] = snap
@@ -23167,7 +23180,7 @@ async def _maybe_build_leaders():
     day = _last_kr_trading_day(thru)
     try:
         have = _leaders_load()
-        if day in have and "keybars" in have[day]:      # v5.429: 기준봉 칸이 없는 옛 판은 한 번 다시 만든다
+        if day in have and have[day].get("v") == LEADERS_SNAP_V:      # 판 모양이 바뀌면(기준봉 v5.429 · 단계 v5.431) 마지막 날 판을 한 번 다시 만든다
             return
         if day == now.strftime("%Y-%m-%d") and day not in _turnover_rank_load():
             return
@@ -23663,6 +23676,12 @@ async def plan_page():
 async def keybar_page():
     """v5.429 주도 섹터 기준봉(자료 = /api/leaders 판의 keybars)."""
     return FileResponse("static/keybar.html", headers=_NO_CACHE_HEADERS)
+
+
+@app.get("/stage")
+async def stage_page():
+    """v5.431 테마 단계(자료 = /api/leaders 판의 stage·curve)."""
+    return FileResponse("static/stage.html", headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/drill")

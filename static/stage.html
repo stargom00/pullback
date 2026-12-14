@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>테마 단계</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--a:#c8402f;--b:#2f62c8;--warn:#b8352a}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--a:#ef6f5e;--b:#6f9bf0;--warn:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.55}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left)) 90px}
+h1{font-size:20px;margin:0 0 4px}.sub{color:var(--n-muted);font-size:13px;margin:0 0 12px}
+.box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.box h2{font-size:15px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 6px;border-top:1px solid var(--n-line);text-align:left;vertical-align:top}th{color:var(--n-muted);font-weight:500;border-top:0}
+a.go{display:inline-block;border:1px solid var(--n-line2);border-radius:8px;padding:2px 9px;text-decoration:none;color:var(--n-accent);font-weight:600;white-space:nowrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:620px){.two{grid-template-columns:1fr}}
+.card{border:1px solid var(--n-line2);border-radius:10px;padding:10px 12px}.card h3{margin:0 0 6px;font-size:14px}
+.card.a h3{color:var(--a)}.card.b h3{color:var(--b)}
+.card ul{margin:0;padding-left:18px}.card li{margin:2px 0}
+.mut{color:var(--n-muted);font-size:12px}.warn{color:var(--warn)}
+.bar{height:10px;border-radius:6px;background:var(--n-line);overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--n-accent)}
+.big{font-size:18px;font-weight:700}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;margin:2px 4px 0 0;border-radius:999px;border:1px solid var(--n-line2)}
+.help{font-size:12px;color:var(--n-muted);margin-top:6px}
+</style>
+</head><body>
+<div class="wrap">
+<h1>🌊 테마 단계</h1>
+<p class="sub" id="sub">불러오는 중…</p>
+<div id="run" class="box hide" style="display:none"></div>
+<div id="out"></div>
+<div class="help"><b>막 출발</b> = 60일·20일은 아직 안 올랐는데(+10% 미만) 최근 5일 +3% 이상이고 종목 60% 이상이 20일선 위 · <b>상승 중</b> = 20일 +10% 이상이고 5일도 플러스 · <b>과열</b> = 20일 +40% 이상 ·
+<b>꺾임</b> = 20일 +10% 이상인데 5일이 마이너스 · <b>하락</b> = 20일 −5% 이하이고 20일선 위 종목 40% 미만 · 나머지는 <b>바닥·횡보</b>. 수익률은 섹터 종목의 가운데 값. 문턱은 임시로 정한 값이다(측정 전).
+흐름선은 최근 60거래일 섹터 지수(종목 하루 수익률의 가운데 값을 이어 붙임).</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ORDER=['막 출발','상승 중','과열','꺾임','바닥·횡보','하락'];
+const NOTE={'막 출발':'아직 안 오른 섹터가 움직이기 시작 — 다음 주도 후보','상승 중':'오르는 중 — 주도 섹터','과열':'20일에 +40% 넘게 오름 — 늦은 추격 주의','꺾임':'올랐다가 최근 5일 밀림','바닥·횡보':'움직임 없음','하락':'내리는 중'};
+// ── 순수 함수(test_theme_stage.py가 node로 실행) ──
+function groupStages(baskets,order){const g={};for(const s of order)g[s]=[];
+  for(const b of baskets||[])if(b.stage&&g[b.stage])g[b.stage].push(b);
+  for(const s of order)g[s].sort((a,b)=>(b.ret5??-9)-(a.ret5??-9));return g}
+function sparkPath(c,w,h){if(!c||c.length<2)return '';const lo=Math.min(...c),hi=Math.max(...c),r=(hi-lo)||1;
+  return c.map((v,i)=>(i?'L':'M')+(i*(w-2)/(c.length-1)+1).toFixed(1)+' '+(h-2-(v-lo)/r*(h-4)).toFixed(1)).join(' ')}
+// ── 순수 함수 끝 ──
+const pc=v=>v==null?'-':`<span style="color:${v>=0?'var(--a)':'var(--b)'}">${v>=0?'+':''}${(v*100).toFixed(1)}%</span>`;
+function row(b){const c=b.curve||[],up=c.length>1&&c[c.length-1]>=c[0];
+  const svg=c.length>1?`<svg viewBox="0 0 110 30" preserveAspectRatio="none" style="width:110px;height:30px;display:block"><path d="${sparkPath(c,110,30)}" fill="none" stroke="${up?'var(--a)':'var(--b)'}" stroke-width="1.4"/></svg>`:'<span class="mut">—</span>';
+  return `<tr><td><b>${esc(b.name)}</b>${b.rank&&b.rank<=5?` <span class="chip">주도 ${b.rank}위</span>`:''}</td><td>${svg}</td><td>${pc(b.ret5)}</td><td>${pc(b.ret20)}</td><td>${pc(b.ret60)}</td><td>${b.above20==null?'-':Math.round(b.above20*100)+'%'}</td>`+
+    `<td>${(b.leaders||[]).slice(0,3).map(l=>`<a class="go" href="/company?q=${esc(String(l.ticker).split('.')[0])}">${esc(l.name)}</a>`).join(' ')}</td></tr>`}
+(async()=>{try{const j=await (await fetch('/api/leaders')).json();if(!j.ok)throw new Error(j.error);const s=j.snapshot;
+  if(!s){$('sub').textContent='아직 주도 섹터 판이 없어';return}
+  if(!(s.baskets||[]).some(b=>b.stage)){$('sub').textContent=s.day+' 판에는 단계 칸이 아직 없어 — 서버가 판을 다시 만들면(몇 분) 채워진다.';return}
+  $('sub').textContent=`${s.day} 종가 기준 · ${esc(s.verdict||'')}`;
+  const g=groupStages(s.baskets,ORDER);
+  $('out').innerHTML=ORDER.filter(k=>g[k].length).map(k=>`<div class="box"><h2>${k} <span class="mut">${g[k].length} · ${NOTE[k]}</span></h2>
+    <table><tr><th>섹터</th><th>60일 흐름</th><th>5일</th><th>20일</th><th>60일</th><th>20일선 위</th><th>주도주</th></tr>${g[k].map(row).join('')}</table></div>`).join('');
+  try{const r=await (await fetch('/static/sector_run.json')).json();if(r&&r.lines){$('run').style.display='';$('run').innerHTML='<h2>주도 섹터는 보통 얼마나 가나 <span class="mut">측정 '+esc(r.as_of||'')+'</span></h2>'+r.lines.map(x=>'<div>'+esc(x)+'</div>').join('')+'<div class="help">'+esc(r.note||'')+'</div>'}}catch(e){}
+}catch(e){$('sub').textContent='못 불러왔어 — '+e.message}})();
+</script>
+<script src="/static/ui.js?v=5.413" defer></script>
+</body></html>

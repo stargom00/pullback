@@ -26,7 +26,7 @@ def test_route_and_links():
 def test_hub_trimmed():
     main, more = HUB.split('<div class="panel" id="more">')
     assert main.count('href="/plan"') == 1
-    assert main.count('class="ic"') == 10                     # 매일 6(기준봉 포함) + 연습·기록 3 + 쉬는 메뉴 버튼
+    assert main.count('class="ic"') == 11                     # 매일 7(테마 단계·기준봉 포함) + 연습·기록 3 + 쉬는 메뉴 버튼
     for stopped in ("tab=종가베팅", "tab=돌파\"", "tab=US눌림목", "tab=저점일지", "/compare"):
         assert stopped not in main and stopped in more, stopped
 
