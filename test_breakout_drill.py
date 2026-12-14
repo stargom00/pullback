@@ -147,3 +147,14 @@ def test_js_line_pct_rows():
     assert rows[0]["pct"] == pytest.approx(10) and rows[2]["pct"] == pytest.approx(-5)
     src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
     assert src.count("pct(pctFrom(") >= 2 and 'id="lineBox"' in src and "STOP_TIGHT_PCT" in src
+
+
+def test_js_profit_won():
+    """v5.436 — 수익금 = 수익률 합 × 한 번 매수 금액. 들고 있는 비중은 지금 종가로."""
+    assert _node("roundPct([{entry:100, stop0:97, sells:[{frac:0.5, px:110}]}], 120)") == pytest.approx(15)
+    assert _node("roundPct([{entry:100, stop0:97, sells:[{frac:0.5, px:110}]}], null)") == pytest.approx(5)
+    assert _node("roundPct([{entry:100, stop0:97, sells:[{frac:1, px:97}]}, {entry:200, stop0:190, sells:[]}], 220)") == pytest.approx(7)
+    assert _node("[wonOf(15, 1000000), wonOf(-3, 1000000), wonOf(null, 1000000), wonOf(5, 0)]") == [150000, -30000, None, None]
+    assert _node("[fmtWon(150000), fmtWon(-30000), fmtWon(2300000), fmtWon(5000), fmtWon(null)]") == ["+15.0만 원", "−3.0만 원", "+230만 원", "+5,000원", "-"]
+    src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
+    assert 'id="amt"' in src and "<th>수익금</th>" in src and "지금 수익금" in src

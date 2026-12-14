@@ -67,6 +67,8 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
    <div id="lineBox" style="margin-top:8px"></div>
   </div>
   <div class="box">
+   <div class="lb">한 번 매수 금액(만 원) — 수익금 계산용</div>
+   <div class="row" style="margin-bottom:6px"><input class="num mono" id="amt" type="number" step="10" min="1" value="100" onchange="amtSave()"></div>
    <div class="lb">손절가</div>
    <div class="row"><input class="num mono" id="stop" type="number" step="any"><button class="btn" onclick="stopBelow()" title="종가 바로 밑의 내 선(추세선은 오늘 값) × 0.99">선 바로 밑</button></div>
    <div class="lb" id="rrLb" style="margin-top:4px"></div>
@@ -124,7 +126,13 @@ function roundR(trades, last){
   for (let k = 0; k < trades.length; k++){ const r = resultR(trades[k].entry, trades[k].stop0, trades[k].sells, k === trades.length - 1 ? last : null); if (r == null) return null; t += r; }
   return t;
 }
-function roundPct(trades){ if (!trades || !trades.length) return null; let t = 0; for (const tr of trades) for (const s of tr.sells) t += (s.px / tr.entry - 1) * s.frac; return t * 100; }
+// 수익률 합(%): 매매마다 (매도가/진입가-1)×비중. last가 있으면 마지막 매매의 남은 비중을 그 값으로 평가.
+function roundPct(trades, last){ if (!trades || !trades.length) return null; let t = 0;
+  trades.forEach((tr, k) => { let left = 1; for (const s of tr.sells){ t += (s.px / tr.entry - 1) * s.frac; left -= s.frac; } if (k === trades.length - 1 && last != null && left > 1e-9) t += (last / tr.entry - 1) * left; });
+  return t * 100; }
+// 수익금(원): 한 번 살 때마다 같은 금액(amt 원)을 산다고 보고 수익률 합을 곱한다.
+function wonOf(pctSum, amt){ return pctSum == null || !isFinite(pctSum) || !(amt > 0) ? null : Math.round(pctSum / 100 * amt); }
+function fmtWon(w){ if (w == null) return '-'; const a = Math.abs(w), sg = w >= 0 ? '+' : '−'; return sg + (a >= 10000 ? (a / 10000).toFixed(a >= 1000000 ? 0 : 1).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '만 원' : a.toLocaleString() + '원'); }
 // v5.433 이하에서 한 판에 두 번 이상 산 기록: 마지막 진입가로만 계산돼 결과가 틀렸고, 앞 매수의 진입가가 안 남아 다시 계산할 수 없다.
 function oldMulti(rec){ if (!rec || rec.buys || !Array.isArray(rec.trades)) return false; let t = 0; for (const s of rec.trades) t += +s.frac || 0; return t > 1.0001; }
 // 현재가에서 선까지 거리(%) — 위는 +, 아래는 −.
@@ -142,6 +150,9 @@ function rsiSeries(bars, n){ n = n || 14; const out = new Array(bars.length).fil
   for (let i = n + 1; i < bars.length; i++){ const c = bars[i][3] - bars[i-1][3]; ag = (ag * (n-1) + Math.max(c, 0)) / n; al = (al * (n-1) + Math.max(-c, 0)) / n; out[i] = al === 0 ? 100 : 100 - 100 / (1 + ag / al); }
   return out; }
 // ── 순수 함수 끝 ──
+const AMT_DEFAULT = 100;   // 한 번 매수 금액(만 원) 기본값 — AI 어림값, 화면에서 바꿈
+function amtWon(){ const v = parseFloat($('amt').value); return (v > 0 ? v : AMT_DEFAULT) * 10000; }
+function amtSave(){ try{ localStorage.setItem('drill_amt', $('amt').value); }catch(e){} if (S) render(); loadLog(); }
 let S = null, TOOL = null, PEND = null, LOGS = [];
 const vals = () => S.lines.map(l => lineVal(l, S.cur));
 const cv = $('cv'), ctx = cv.getContext('2d');
@@ -161,13 +172,14 @@ function last(){ return S.bars[S.cur]; }
 function render(){
   if (!S) return;
   const b = last(), vr = volRatio(S.bars, S.cur, 20), p = S.pos;
-  const r = roundR(S.trades, p ? b[3] : null);
+  const r = roundR(S.trades, p ? b[3] : null), pp = roundPct(S.trades, p ? b[3] : null);
   const above = nearestAbove(vals(), b[3]);
   $('dayLb').textContent = `연습 ${S.cur - S.start + 1}일째 / 최대 ${S.maxCur - S.start + 1}일`;
   $('kv').innerHTML = `<span>종가</span><b>${fmt(b[3])}</b><span>등락</span><b class="${b[3] >= S.bars[S.cur - 1][3] ? 'up' : 'dn'}">${pct((b[3] / S.bars[S.cur - 1][3] - 1) * 100)}</b>` +
     `<span>거래량(20일 평균 대비)</span><b>${vr == null ? '-' : vr.toFixed(1) + '배'}</b><span>RSI 14</span><b>${S.rsi[S.cur] == null ? '-' : S.rsi[S.cur].toFixed(1)}</b><span>위 첫 선</span><b>${above == null ? '-' : fmt(above)}</b>` +
     `<span>보유</span><b>${p ? Math.round(p.left * 100) + '% @ ' + fmt(p.entry) : '-'}</b><span>손절</span><b>${p ? fmt(p.stop) + ' (' + pct((p.stop / p.entry - 1) * 100) + ')' : '-'}</b>` +
-    `<span>지금 R</span><b class="${r == null ? '' : r >= 0 ? 'up' : 'dn'}">${r == null ? '-' : (r >= 0 ? '+' : '') + r.toFixed(2) + 'R'}</b>`;
+    `<span>지금 R</span><b class="${r == null ? '' : r >= 0 ? 'up' : 'dn'}">${r == null ? '-' : (r >= 0 ? '+' : '') + r.toFixed(2) + 'R'}</b>` +
+    `<span>지금 수익금</span><b class="${pp == null ? '' : pp >= 0 ? 'up' : 'dn'}">${pp == null ? '-' : fmtWon(wonOf(pp, amtWon())) + ' (' + pct(pp) + ')'}</b>`;
   const st = parseFloat($('stop').value), rr = rrTo(b[3], st, above);
   const sp = pctFrom(st, b[3]);
   $('rrLb').innerHTML = isFinite(st) && st < b[3] ? `손절폭 ${pct(sp)}${-sp < STOP_TIGHT_PCT ? ` <span class="bad">(${STOP_TIGHT_PCT}% 미만 — 하루 흔들림에 걸리기 쉬워)</span>` : ''}` + (!p ? ` · 위 첫 선까지 손익비 ${rr == null ? '-' : rr.toFixed(1)}${rr != null && rr < 2 ? ' <span class="bad">(2 미만)</span>' : ''}` : '') : '';
@@ -206,7 +218,7 @@ async function finish(){
   const R = roundR(S.trades, null), P = roundPct(S.trades), rv = S.reveal;
   $('resTitle').textContent = rv ? (S.mode === 'b' ? `${rv.name} ${rv.ticker} · RSI 30 아래 첫날 ${rv.break_date} (주황 세로 점선)` : `${rv.name} ${rv.ticker} · 돌파일 ${rv.break_date} · 저항 ${fmt(rv.resistance)} (주황 점선)`) : '답을 못 받았어(서버가 다시 시작됐을 수 있음)';
   $('resBody').innerHTML = R == null ? '<div class="big">매수 안 함</div><div class="lb">안 들어간 것도 판단이야 — 뒤 흐름을 보고 메모로 남겨 둬</div>' :
-    `<div class="big ${R >= 0 ? 'up' : 'dn'}">${(R >= 0 ? '+' : '') + R.toFixed(2)}R</div><div class="lb">수익률 합 ${pct(P)}${S.trades.length > 1 ? ` · 매매 ${S.trades.length}번을 더한 값` : ''}</div>` + S.trades.map((t, k) => { const r = resultR(t.entry, t.stop0, t.sells, null); return `<div class="lb">${S.trades.length > 1 ? (k + 1) + '번째 · ' : ''}진입 ${fmt(t.entry)} · 처음 손절 ${fmt(t.stop0)} (${pct((t.stop0 / t.entry - 1) * 100)}) → ${(r >= 0 ? '+' : '') + r.toFixed(2)}R</div>`; }).join('');
+    `<div class="big ${R >= 0 ? 'up' : 'dn'}">${(R >= 0 ? '+' : '') + R.toFixed(2)}R</div><div class="big ${P >= 0 ? 'up' : 'dn'}" style="font-size:20px">${fmtWon(wonOf(P, amtWon()))}</div><div class="lb">수익률 합 ${pct(P)} · 한 번에 ${fmt(amtWon() / 10000)}만 원 매수 기준${S.trades.length > 1 ? ` · 매매 ${S.trades.length}번을 더한 값` : ''}</div>` + S.trades.map((t, k) => { const r = resultR(t.entry, t.stop0, t.sells, null); return `<div class="lb">${S.trades.length > 1 ? (k + 1) + '번째 · ' : ''}진입 ${fmt(t.entry)} · 처음 손절 ${fmt(t.stop0)} (${pct((t.stop0 / t.entry - 1) * 100)}) → ${(r >= 0 ? '+' : '') + r.toFixed(2)}R</div>`; }).join('');
   const p0 = S.buyAt != null ? {vr: volRatio(S.bars, S.buyAt, 20)} : null;
   const qs = S.mode === 'b' ? ['오르는 추세(추세선·채널)가 살아 있는 걸 확인했다', 'RSI가 30 아래로 간 뒤에 샀다', '추세선 근처 양봉 종가를 보고 샀다', '손절을 추세선 밑에 뒀다', '채널 상단이나 RSI 70 근처에서 나눠 팔았다'] : ['저항을 종가로 넘은 뒤에 샀다', '다음 날 거래량이 받쳐 주는 걸 보고 샀다', '손절을 돌파한 선 바로 밑에 뒀다', '사기 전에 손익비 2 이상을 확인했다', '손절에 닿았을 때 그대로 받아들였다(손절을 내리지 않았다)'];
   $('resChecks').innerHTML = `<div class="lb">자가 체크${p0 && p0.vr != null ? ` · 산 날 거래량 ${p0.vr.toFixed(1)}배` : ''}</div>` + qs.map((q, k) => `<label style="display:block;font-size:13px"><input type="checkbox" data-q="${k}"> ${esc(q)}</label>`).join('');
@@ -225,8 +237,8 @@ async function saveLog(){
 }
 async function loadLog(){
   try{ const j = await getJ('/api/drill/log'); if (!j.ok) throw new Error(j.error); const it = j.items.slice().reverse();
-    const n = it.filter(r => r.result_r != null && !oldMulti(r)), w = n.filter(r => r.result_r > 0).length, sumR = n.reduce((t, r) => t + r.result_r, 0);
-    $('logBox').innerHTML = it.length ? `<div style="margin-bottom:6px">최근 ${it.length}판 · 매수 ${n.length}판 · 이긴 판 ${w} · 합계 ${(sumR >= 0 ? '+' : '') + sumR.toFixed(2)}R</div><table><thead><tr><th>저장</th><th>모드</th><th>종목</th><th>기준일</th><th>결과</th><th>메모</th></tr></thead><tbody>${it.map(r => `<tr><td class="mono">${esc((r.saved_at || '').slice(5, 16).replace('T', ' '))}</td><td>${r.mode === 'b' ? 'B' : 'A'}</td><td>${esc(r.name || '?')}</td><td class="mono">${esc(r.break_date || '')}</td><td class="mono ${r.result_r == null || oldMulti(r) ? '' : r.result_r >= 0 ? 'up' : 'dn'}">${oldMulti(r) ? '계산 오류(합계에서 뺌)' : r.result_r == null ? '안 삼' : (r.result_r >= 0 ? '+' : '') + r.result_r.toFixed(2) + 'R'}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</tbody></table>` : '아직 기록이 없어.';
+    const n = it.filter(r => r.result_r != null && !oldMulti(r)), w = n.filter(r => r.result_r > 0).length, sumR = n.reduce((t, r) => t + r.result_r, 0), A = amtWon(), sumP = n.reduce((t, r) => t + (r.result_pct || 0), 0);
+    $('logBox').innerHTML = it.length ? `<div style="margin-bottom:6px">최근 ${it.length}판 · 매수 ${n.length}판 · 이긴 판 ${w} · 합계 ${(sumR >= 0 ? '+' : '') + sumR.toFixed(2)}R · 수익금 합 <b class="${sumP >= 0 ? 'up' : 'dn'}">${fmtWon(wonOf(sumP, A))}</b> (한 번에 ${fmt(A / 10000)}만 원 기준)</div><table><thead><tr><th>저장</th><th>모드</th><th>종목</th><th>기준일</th><th>결과</th><th>수익률</th><th>수익금</th><th>메모</th></tr></thead><tbody>${it.map(r => `<tr><td class="mono">${esc((r.saved_at || '').slice(5, 16).replace('T', ' '))}</td><td>${r.mode === 'b' ? 'B' : 'A'}</td><td>${esc(r.name || '?')}</td><td class="mono">${esc(r.break_date || '')}</td><td class="mono ${r.result_r == null || oldMulti(r) ? '' : r.result_r >= 0 ? 'up' : 'dn'}">${oldMulti(r) ? '계산 오류(합계에서 뺌)' : r.result_r == null ? '안 삼' : (r.result_r >= 0 ? '+' : '') + r.result_r.toFixed(2) + 'R'}</td>${r.result_pct == null || oldMulti(r) ? '<td></td><td></td>' : `<td class="mono ${r.result_pct >= 0 ? 'up' : 'dn'}">${pct(r.result_pct)}</td><td class="mono ${r.result_pct >= 0 ? 'up' : 'dn'}">${fmtWon(wonOf(r.result_pct, A))}</td>`}<td>${esc(r.note || '')}</td></tr>`).join('')}</tbody></table>` : '아직 기록이 없어.';
   }catch(e){ $('logBox').innerHTML = `<span class="bad">기록을 못 받았어: ${esc(e.message)}</span>`; }
 }
 // ── 차트 ──
@@ -295,6 +307,7 @@ document.addEventListener('keydown', ev => {
 });
 $('stop').addEventListener('input', render);
 window.addEventListener('resize', draw);
+try{ const v = parseFloat(localStorage.getItem('drill_amt')); if (v > 0) $('amt').value = v; }catch(e){}
 draw(); loadLog();
 </script>
 <script src="/static/ui.js?v=5.413" defer></script>
