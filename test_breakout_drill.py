@@ -136,3 +136,14 @@ def test_mode_b_endpoint(srv):
 
 def test_js_lineval():
     assert _node("[lineVal(100,7), lineVal({x1:10,p1:100,x2:20,p2:120},25)]") == [100, 130]
+
+
+def test_js_line_pct_rows():
+    """v5.435 — 선까지 거리(%): 위 +, 아래 −. 추세선은 오늘 값."""
+    assert _node("[pctFrom(110,100), pctFrom(95,100), pctFrom(null,100), pctFrom(90,0)]") == [pytest.approx(10), pytest.approx(-5), None, None]
+    rows = _node("lineRows([95, 110, {x1:0,p1:80,x2:10,p2:90}], 20, 100)")
+    assert [r["k"] for r in rows] == [1, 2, 0]                       # 위에서 아래로
+    assert rows[1]["trend"] is True and rows[1]["v"] == pytest.approx(100) and rows[1]["pct"] == pytest.approx(0)
+    assert rows[0]["pct"] == pytest.approx(10) and rows[2]["pct"] == pytest.approx(-5)
+    src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
+    assert src.count("pct(pctFrom(") >= 2 and 'id="lineBox"' in src and "STOP_TIGHT_PCT" in src

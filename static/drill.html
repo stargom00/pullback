@@ -64,6 +64,7 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
  <div class="side">
   <div class="box">
    <div class="kv mono" id="kv"></div>
+   <div id="lineBox" style="margin-top:8px"></div>
   </div>
   <div class="box">
    <div class="lb">손절가</div>
@@ -126,6 +127,11 @@ function roundR(trades, last){
 function roundPct(trades){ if (!trades || !trades.length) return null; let t = 0; for (const tr of trades) for (const s of tr.sells) t += (s.px / tr.entry - 1) * s.frac; return t * 100; }
 // v5.433 이하에서 한 판에 두 번 이상 산 기록: 마지막 진입가로만 계산돼 결과가 틀렸고, 앞 매수의 진입가가 안 남아 다시 계산할 수 없다.
 function oldMulti(rec){ if (!rec || rec.buys || !Array.isArray(rec.trades)) return false; let t = 0; for (const s of rec.trades) t += +s.frac || 0; return t > 1.0001; }
+// 현재가에서 선까지 거리(%) — 위는 +, 아래는 −.
+function pctFrom(px, close){ return close > 0 && px != null && isFinite(px) ? (px / close - 1) * 100 : null; }
+// 내 선 목록: 오늘 값 기준, 위에서 아래로. [{k: 선 순번, v: 오늘 값, pct, trend}]
+function lineRows(lines, cur, close){ return lines.map((l, k) => { const v = lineVal(l, cur); return {k, v, pct: pctFrom(v, close), trend: typeof l !== 'number'}; }).sort((a, b) => b.v - a.v); }
+const STOP_TIGHT_PCT = 1;   // 손절폭이 이보다 좁으면 경고(AI 어림값 — 하루 흔들림에 걸리기 쉬운 폭)
 function rrTo(entry, stop, target){ return entry > stop && target > entry ? (target - entry) / (entry - stop) : null; }
 // 선 = 숫자(수평선) 또는 {x1,p1,x2,p2}(추세선 — x는 봉 순번). i번째 봉에서의 선 값.
 function lineVal(l, i){ return typeof l === 'number' ? l : l.p1 + (l.p2 - l.p1) * (i - l.x1) / (l.x2 - l.x1); }
@@ -163,12 +169,16 @@ function render(){
     `<span>보유</span><b>${p ? Math.round(p.left * 100) + '% @ ' + fmt(p.entry) : '-'}</b><span>손절</span><b>${p ? fmt(p.stop) + ' (' + pct((p.stop / p.entry - 1) * 100) + ')' : '-'}</b>` +
     `<span>지금 R</span><b class="${r == null ? '' : r >= 0 ? 'up' : 'dn'}">${r == null ? '-' : (r >= 0 ? '+' : '') + r.toFixed(2) + 'R'}</b>`;
   const st = parseFloat($('stop').value), rr = rrTo(b[3], st, above);
-  $('rrLb').innerHTML = !p && isFinite(st) && st < b[3] ? `손절폭 ${pct((st / b[3] - 1) * 100)} · 위 첫 선까지 손익비 ${rr == null ? '-' : rr.toFixed(1)}${rr != null && rr < 2 ? ' <span class="bad">(2 미만)</span>' : ''}` : '';
+  const sp = pctFrom(st, b[3]);
+  $('rrLb').innerHTML = isFinite(st) && st < b[3] ? `손절폭 ${pct(sp)}${-sp < STOP_TIGHT_PCT ? ` <span class="bad">(${STOP_TIGHT_PCT}% 미만 — 하루 흔들림에 걸리기 쉬워)</span>` : ''}` + (!p ? ` · 위 첫 선까지 손익비 ${rr == null ? '-' : rr.toFixed(1)}${rr != null && rr < 2 ? ' <span class="bad">(2 미만)</span>' : ''}` : '') : '';
+  const rows = lineRows(S.lines, S.cur, b[3]);
+  $('lineBox').innerHTML = rows.length ? `<div class="lb">내 선 · 현재가에서 거리 (아래 선을 누르면 손절가로)</div><div class="kv mono">` + rows.map(r => `<span${r.v < b[3] ? ` style="cursor:pointer;text-decoration:underline" onclick="stopAt(${r.k})"` : ''}>${fmt(r.v)}${r.trend ? ' (추세선)' : ''}</span><b class="${r.pct >= 0 ? 'up' : 'dn'}">${pct(r.pct)}</b>`).join('') + `</div>` : '';
   $('buyBtn').disabled = S.over || !!p; $('moveBtn').disabled = S.over || !p; $('halfBtn').disabled = S.over || !p; $('allBtn').disabled = S.over || !p;
   $('nextBtn').disabled = S.over || S.cur >= S.maxCur; $('endBtn').disabled = S.over;
   draw();
 }
 function stopBelow(){ if (!S) return; const l = nearestBelow(vals(), last()[3]); if (l == null){ feed('종가 밑에 그은 선이 없어'); return; } $('stop').value = Math.floor(l * 0.99); render(); }
+function stopAt(k){ if (!S || S.over) return; const v = lineVal(S.lines[k], S.cur); if (!(v < last()[3])) return; $('stop').value = Math.floor(v * 0.99); render(); }
 function doBuy(){
   if (!S || S.pos || S.over) return;
   const b = last(), st = parseFloat($('stop').value);
@@ -225,7 +235,7 @@ function draw(){
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
   if (!S){ ctx.fillStyle = css('--n-muted'); ctx.font = '14px sans-serif'; ctx.fillText('새 문제를 눌러 시작', 20, 30); return; }
-  const showN = 150, from = Math.max(0, S.cur - showN + 1), to = S.cur, padR = 70, pH = H * 0.6, vTop = H * 0.63, vBot = H * 0.76, rTop = H * 0.79, rBot = H - 4;
+  const showN = 150, from = Math.max(0, S.cur - showN + 1), to = S.cur, padR = 104, pH = H * 0.6, vTop = H * 0.63, vBot = H * 0.76, rTop = H * 0.79, rBot = H - 4;
   const span = to - from + 1 + 8, bw = (W - padR) / span;
   let hi = -Infinity, lo = Infinity, vmax = 0;
   for (let i = from; i <= to; i++){ hi = Math.max(hi, S.bars[i][1]); lo = Math.min(lo, S.bars[i][2]); vmax = Math.max(vmax, S.bars[i][4]); }
@@ -257,9 +267,9 @@ function draw(){
   ctx.strokeStyle = css('--ma120'); ctx.lineWidth = 1.3; ctx.beginPath(); let rs = false; for (let i = from; i <= to; i++){ const v = S.rsi[i]; if (v == null) continue; rs ? ctx.lineTo(X(i), ry(v)) : ctx.moveTo(X(i), ry(v)); rs = true; } ctx.stroke();
   for (const l of S.lines){ if (typeof l === 'number') continue; const xe = to + 8; ctx.strokeStyle = css('--line'); ctx.lineWidth = 1.4; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W - padR, pH); ctx.clip(); ctx.beginPath(); ctx.moveTo(X(l.x1), y(l.p1)); ctx.lineTo(X(xe), y(lineVal(l, xe))); ctx.stroke(); ctx.restore(); }
   if (PEND){ ctx.fillStyle = css('--line'); ctx.beginPath(); ctx.arc(X(PEND.x), y(PEND.p), 4, 0, 7); ctx.fill(); }
-  for (const l of S.lines) if (typeof l === 'number') hline(l, css('--line'), fmt(l));
+  const cNow = S.bars[S.cur][3]; for (const l of S.lines) if (typeof l === 'number') hline(l, css('--line'), fmt(l) + ' ' + pct(pctFrom(l, cNow)));
   if (S.over && S.reveal && S.reveal.resistance != null) hline(S.reveal.resistance, css('--res'), fmt(S.reveal.resistance), [6, 4]);
-  if (S.pos) hline(S.pos.stop, css('--n-bad'), '손 ' + fmt(S.pos.stop), [4, 3]);
+  if (S.pos) hline(S.pos.stop, css('--n-bad'), '손 ' + fmt(S.pos.stop) + ' ' + pct(pctFrom(S.pos.stop, cNow)), [4, 3]);
   const mark = (i, px, up, txt) => { if (i < from) return; const x = X(i), yy = y(px); ctx.fillStyle = css(up ? '--c-up' : '--c-dn'); ctx.beginPath();
     if (up){ ctx.moveTo(x, yy + 4); ctx.lineTo(x - 6, yy + 14); ctx.lineTo(x + 6, yy + 14); } else { ctx.moveTo(x, yy - 4); ctx.lineTo(x - 6, yy - 14); ctx.lineTo(x + 6, yy - 14); }
     ctx.fill(); ctx.fillText(txt, x + 7, up ? yy + 16 : yy - 8); };
