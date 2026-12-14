@@ -1493,6 +1493,7 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
   .hdr-strip-meta{margin-left:0;width:100%}
   .hdr-basis{margin:8px 16px 0}
 }
+.hl-tbl{width:100%;border-collapse:collapse;font-size:13px}.hl-tbl td,.hl-tbl th{padding:6px;border-top:1px solid var(--n-line,var(--line));text-align:left;vertical-align:middle}.hl-tbl th{font-weight:500;color:var(--muted);border-top:0}
 </style>
 </head>
 <body data-ui-help>
@@ -1511,7 +1512,7 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
   <div class="hdr-row">
     <div class="hdr-brand">
       <span class="hdr-title">눌림목 스캐너</span>
-      <span class="ver mono" id="verBadge">v5.429</span>
+      <span class="ver mono" id="verBadge">v5.430</span>
       <a class="hdr-guide" href="/guide" target="_blank" title="활용 가이드 — 챕터별 탭 사용법·매매 규칙·루틴">가이드</a>
     </div>
     <div class="hdr-navs">
@@ -1519,22 +1520,15 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
         <!-- 기본 탭은 여전히 캘린더(키 calendar) — 라벨만 "홈". -->
         <button class="tab active" data-mode="calendar">홈</button>
         <!-- v5.283: 라벨만 "US눌림목" — 내부 키 pullback·저장 식별자 '눌림목'은 그대로. -->
-        <button class="tab" data-mode="pullback" title="진입 시 시장 필터가 미국으로 전환됩니다(탭을 벗어나면 원래대로).">US눌림목</button>
-        <button class="tab" data-mode="abc" title="A(하락)·B(바닥다지기)·C(돌파) 패턴 — KR 전용, 관심 신호(진입 근거 없음, 측정 전)">ABC</button>
         <!-- v5.314 신설(더보기) → v5.315(사용자 지시 "더보기 안에 있어 접근 불편 — 밖으로"): 추세전환 옆 -->
-        <button class="tab" data-mode="newlisting" title="상장 13~36개월차 KR·US 중 상장 후 최고 종가 대비 −50% 이상 하락 — 매월 1일 저점 월봉 뒤 자동 갱신">신규상장</button>
         <!-- v5.365(사용자 지시 2026-11-07): 저점·신규상장 종목의 바닥선 지킴·이탈·스프링 추적 -->
-        <button class="tab" data-mode="lowpoint_floor" title="저점종목·신규상장 종목이 저점 히트 봉 저가(바닥선)를 종가로 지키는지·깨졌다 돌아오는지 — 매일 07:00 KST 갱신">저점관리</button>
         <button class="tab hdr-more" id="moreTabsToggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="moreTabsPanel">더보기<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       </nav>
       <span class="hdr-sep" aria-hidden="true"></span>
       <nav class="tabs hdr-util" role="tablist" aria-label="기록" id="utilTabs">
-        <button class="tab" data-mode="themes" title="업종·테마별 구성종목 — 스캐너가 이미 계산한 값만 표시(새 계산 없음)">업종/테마</button>
         <button class="tab" data-mode="journal">추추일지</button>
         <!-- v5.302 저점종목 내 매매 기록(홈 저점종목 카드 = 후보와 별개). v5.303: 더보기 → 일지 옆. -->
-        <button class="tab" data-mode="lowpoint_track" title="저점종목 매매 기록 — 현재가·수익률·목표가, 일지와 별도 저장">저점일지</button>
         <!-- v5.347 바이낸스 선물 연습 기록 — 주식 일지와 별개 파일(coin_journal.json) -->
-        <button class="tab" data-mode="coin_journal" title="바이낸스 BTCUSDT 선물 연습 기록 — 1차·추가 진입·덜어내기·종료, 주식 일지와 별도 저장">코인일지</button>
       </nav>
     </div>
     <div class="hdr-right">
@@ -1580,6 +1574,16 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
       <button class="tab tab-exp" data-mode="strong_pivot">강한피벗<span class="exp-tag">실험</span></button>
       <button class="tab" data-mode="earnings">실적우수</button>
       <button class="tab tab-exp" data-mode="surge">급등 스캔<span class="exp-tag">실험</span></button>
+    </div>
+      <div class="more-sec">
+      <div class="more-h">쉬는 탭 <span style="font-weight:400">— v5.430 사용자 "전체적으로 필요없는건 접고 빼줘"(내 매매 계획에서 안 쓰는 것)</span></div>
+      <button class="tab" data-mode="pullback" title="진입 시 시장 필터가 미국으로 전환됩니다(탭을 벗어나면 원래대로).">US눌림목</button>
+      <button class="tab" data-mode="abc" title="A(하락)·B(바닥다지기)·C(돌파) 패턴 — KR 전용, 관심 신호(진입 근거 없음, 측정 전)">ABC</button>
+      <button class="tab" data-mode="newlisting" title="상장 13~36개월차 KR·US 중 상장 후 최고 종가 대비 −50% 이상 하락 — 매월 1일 저점 월봉 뒤 자동 갱신">신규상장</button>
+      <button class="tab" data-mode="lowpoint_floor" title="저점종목·신규상장 종목이 저점 히트 봉 저가(바닥선)를 종가로 지키는지·깨졌다 돌아오는지 — 매일 07:00 KST 갱신">저점관리</button>
+      <button class="tab" data-mode="themes" title="업종·테마별 구성종목 — 스캐너가 이미 계산한 값만 표시(새 계산 없음)">업종/테마</button>
+      <button class="tab" data-mode="lowpoint_track" title="저점종목 매매 기록 — 현재가·수익률·목표가, 일지와 별도 저장">저점일지</button>
+      <button class="tab" data-mode="coin_journal" title="바이낸스 BTCUSDT 선물 연습 기록 — 1차·추가 진입·덜어내기·종료, 주식 일지와 별도 저장">코인일지</button>
     </div>
   </div>
 </header>
@@ -1720,6 +1724,9 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
   <div class="home-grid">
     <div class="home-col">
       <!-- 왼쪽: 경고(있을 때만) → 저점종목 → 내 추적 (v5.316: 오늘 할 일·후보 제거) -->
+      <!-- v5.430(사용자 2026-12-14 "스캐너 첫 페이지가 옛날 그대로야 … 저점종목도 안보여도돼. 주도주를 보여주고 흐름을 간단히 표시해줘"):
+           저점종목·내 추적·섹터별 특징 종목·종가베팅 실전·섹터 가속 카드를 홈에서 뺐다(탭·API는 그대로). 대신 주도 섹터 판. -->
+      <div id="homeLeadBox"></div>
       <div id="calendarDocTop">불러오는 중…</div>
       <!-- v5.380: 섹터별 특징 종목(브리핑 ⑤) — calendarDocTop 밖(재렌더와 분리, 탭 상태 유지) -->
       <div id="homeSectorBox"></div>
@@ -6237,6 +6244,38 @@ function briefCellHtml(o) {
     ${o.foot ? `<div class="bf-foot">${o.foot}</div>` : ''}
   </div>`;
 }
+// v5.430 홈 주도 섹터 — /api/leaders 판 그대로(새 계산 없음). 흐름 = 5일·20일 수익률, 50일선 위 비율, 며칠째 상위 5.
+function homeLeadersRows(snap, k) {
+  return ((snap && snap.baskets) || []).filter(b => b.rank).sort((a, b) => a.rank - b.rank).slice(0, k).map(b => ({
+    rank: b.rank, name: b.name, ret5: b.ret5, ret20: b.ret20, above50: b.above50, lead_days: b.lead_days || 0,
+    flow: b.ret5 == null || b.ret20 == null ? '-' : b.ret5 > 0 && b.ret20 > 0 ? '오르는 중' : b.ret5 > 0 ? '되살아남' : b.ret20 > 0 ? '쉬는 중' : '약함',
+    leaders: (b.leaders || []).slice(0, 3).map(l => ({ name: l.name, code: String(l.ticker || '').split('.')[0], ret5: l.ret5 })) }));
+}
+let _homeLead = { at: 0, snap: null, err: null };
+function renderHomeLeaders() {
+  const box = document.getElementById('homeLeadBox');
+  if (!box) return;
+  const pc = v => v == null ? '-' : `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%</span>`;
+  const links = `<span class="bf-chips"><a class="chip" href="/keybar">기준봉</a><a class="chip" href="/leaders">자세히</a><a class="chip accent" href="/plan">내 매매 계획</a></span>`;
+  let body;
+  if (_homeLead.err) body = `<div class="n-sub">주도 섹터를 못 불러왔어 — ${_escapeHtml(_homeLead.err)}</div>`;
+  else if (!_homeLead.snap) body = `<div class="n-sub">${_homeLead.at ? '아직 주도 섹터 판이 없어' : '불러오는 중…'}</div>`;
+  else {
+    const rows = homeLeadersRows(_homeLead.snap, 5);
+    const kb = (_homeLead.snap.keybars || []).filter(x => x.sector_rank <= 5 && x.pos !== '저가 이탈').length;
+    body = `<table class="hl-tbl"><tr><th>섹터</th><th>5일</th><th>20일</th><th>흐름</th><th>주도주</th></tr>${rows.map(r =>
+      `<tr><td><b>${r.rank}. ${_escapeHtml(r.name)}</b>${r.lead_days > 1 ? ` <span class="n-sub">${r.lead_days}일째</span>` : ''}</td><td class="num">${pc(r.ret5)}</td><td class="num">${pc(r.ret20)}</td><td>${r.flow}</td>
+       <td>${r.leaders.map(l => `<a class="chip" href="/company?q=${encodeURIComponent(l.code)}">${_escapeHtml(l.name)}</a>`).join(' ')}</td></tr>`).join('')}</table>
+      <div class="n-sub" style="font-size:12px">${_escapeHtml(_homeLead.snap.verdict || '')}${_homeLead.snap.keybars ? ` · 상위 5섹터 기준봉 ${kb}종목` : ''} · 관심 신호(측정 전)</div>`;
+  }
+  box.innerHTML = `<section class="bf-sec" aria-label="주도 섹터">${_briefHead(5, '주도 섹터 · 주도주', _homeLead.snap ? _homeLead.snap.day + ' 종가' : '', links)}${body}</section>`;
+}
+async function loadHomeLeaders(force) {
+  if (!force && Date.now() - _homeLead.at < 300000) { renderHomeLeaders(); return; }
+  try { const j = await apiJson('/api/leaders'); _homeLead = { at: Date.now(), snap: j.snapshot || null, err: null }; }
+  catch (e) { _homeLead = { at: Date.now(), snap: null, err: e.message }; }
+  renderHomeLeaders();
+}
 function _briefHead(no, title, meta, extra) {
   return `<div class="bf-head"><span class="bf-no">${no}</span><span class="bf-title">${title}</span>${meta ? `<span class="bf-meta">${meta}</span>` : ''}${extra || ''}</div>`;
 }
@@ -6488,7 +6527,7 @@ function calUpcomingTickerEvents(user, today, limit) {
 const _cal = { ym: null, sel: null, user: [], error: null, editId: null, busy: false };
 function _calToday() { return (_calendarData && _calendarData.today) || kstStr(new Date(), 10); }
 async function loadUserEvents() {
-  try { const d = await apiJson('/api/user-events'); _cal.user = d.events || []; _cal.error = null; }
+  try { const d = await apiJson('/api/user-events'); _cal.user = (d.events || []).filter(e => !e.auto); _cal.error = null; }   // v5.430: 빗각×기준선 자동 일정(auto)은 달력에 안 띄운다(사용자 "달력에 붙은 빗각종목 뜨는것 빼줘")
   catch (e) { _cal.error = e; }
   renderHomeCal();
 }
@@ -6640,9 +6679,8 @@ function renderCalendar(data) {
   // mode==='calendar'면 renderCalendar를 다시 부르는 이유.
   const myTrackBoardHtml = renderMyTrackBoard();
 
-  docTop.innerHTML = `${warnHtml}${renderLowpointHtml(data.lowpoint)}${myTrackBoardHtml}`;
-  docSide.innerHTML = renderJonggaForwardCard(data.jongga_forward)
-    + renderSectorAccelCard(data.sector_flow);
+  docTop.innerHTML = `${warnHtml}`;   // v5.430: 저점종목·내 추적 카드는 홈에서 뺌(쉬는 것) — 경고만 남긴다
+  docSide.innerHTML = '';           // v5.430: 종가베팅 실전·섹터 가속 카드도 뺌
   renderHomeCal();   // v5.322: 달력(오른쪽 맨 위)은 #homeCalMain만 다시 그린다 — 폼(#homeCalForm)은 안 건드림
   renderHomeTiles();   // 종합 게이트 칸이 _calendarData.gate를 쓴다
 }
@@ -12958,7 +12996,7 @@ async function loadIndices() {
     _idxList = list;
     renderHomeTiles();
     loadBrief();          // v5.380: 홈 브리핑 추가 시세(서버 5분 캐시)
-    loadHomeSectors();    // v5.380: 섹터별 특징 종목(5분 안이면 재요청 안 함)
+    loadHomeLeaders();    // v5.430: 주도 섹터·주도주(섹터별 특징 종목 자리를 대신함)
     if (!list.length) { bar.style.display = 'none'; return; }
     bar.style.display = 'block';
     // v5.257: 지수 카드의 점은 아래 gateOf()와 **같은 판정**을 쓴다.

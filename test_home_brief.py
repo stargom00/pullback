@@ -154,7 +154,7 @@ console.log(JSON.stringify([ (us.match(/class="bf-sbox"/g)||[]).length, us.inclu
 def test_home_wiring():
     """브리핑·섹터가 실제로 불려야 한다 — 로더가 지수 갱신 성공·실패 두 경로 모두에서 호출."""
     li = _fn("loadIndices")
-    assert li.count("loadBrief()") >= 2 and li.count("loadHomeSectors()") >= 2
+    assert li.count("loadBrief()") >= 2 and li.count("loadHomeLeaders()") >= 1   # v5.430 홈 정리(사용자 "필요없는건 접고 빼줘")
     rt = _fn("renderHomeTiles")
     for sec in ("'미국 증시'", "'국내 증시 · 환율'", "'금리 · 원자재 · 심리'", "'오늘 · 이번 주 일정'"):
         assert rt.count(sec) == 1, sec

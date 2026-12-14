@@ -87,7 +87,7 @@ def test_tab_count_uses_same_filter_as_list():
 def test_tab_labels_renamed():
     util = SRC[SRC.index('id="utilTabs"'):SRC.index("</nav>", SRC.index('id="utilTabs"'))]
     labels = [re.sub(r"<[^>]+>", "", b).strip() for b in re.findall(r"<button\b[^>]*>(.*?)</button>", util, re.S)]
-    assert labels == ["업종/테마", "추추일지", "저점일지", "코인일지"], labels   # v5.347 코인일지 +1, v5.348 마감정리 → 더보기(이동)
+    assert labels == ["추추일지"], labels   # v5.430 홈 정리(사용자 "필요없는건 접고 빼줘") — 나머지는 더보기 쉬는 탭 ·   # v5.347 코인일지 +1, v5.348 마감정리 → 더보기(이동)
     assert 'data-mode="journal">추추일지</button>' in SRC and ">저점일지</button>" in SRC
 
 

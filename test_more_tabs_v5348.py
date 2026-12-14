@@ -81,7 +81,7 @@ def test_moved_tabs_live_in_more_panel():
     assert dict(MORE)["turnaround"] == "추세전환" and dict(MORE)["eod"] == "마감정리"
     modes = [m for m, _ in MAIN + UTIL + MORE]
     assert modes.count("turnaround") == 1 and modes.count("eod") == 1
-    assert [m for m, _ in UTIL] == ["themes", "journal", "lowpoint_track", "coin_journal"]
+    assert [m for m, _ in UTIL] == ["journal"]   # v5.430 홈 정리(사용자 "필요없는건 접고 빼줘")
 
 
 @pytest.mark.parametrize("label,mode", [("추세전환", "turnaround"), ("마감정리", "eod")])

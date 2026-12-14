@@ -48,12 +48,12 @@ def test_main_tab_row_is_exactly_six_buttons():
     body = _element("modeTabs", "</nav>")
     labels = [re.sub(r"<[^>]+>", "", b).strip()
               for b in re.findall(r"<button\b[^>]*>(.*?)</button>", body, re.S)]
-    assert labels == ["홈", "US눌림목", "ABC", "신규상장", "저점관리", "더보기"], labels   # v5.348 추세전환 → 더보기(이동) · v5.365 저점관리
+    assert labels == ["홈", "더보기"], labels   # v5.430 홈 정리(사용자 "필요없는건 접고 빼줘") ·   # v5.348 추세전환 → 더보기(이동) · v5.365 저점관리
 
 
 def test_newlisting_moved_out_of_more_panel():
     more = re.findall(r'data-mode="(\w+)"', _element("moreTabsPanel", "</header>"))
-    assert "newlisting" not in more
+    assert "newlisting" in more   # v5.430 홈 정리(사용자 "필요없는건 접고 빼줘") — 다시 더보기(쉬는 탭)로
     assert TEXT.count('data-mode="newlisting"') == 1
 
 
@@ -134,10 +134,10 @@ def test_home_column_order():
     fn = TEXT[TEXT.index("function renderCalendar(data) {"):]
     fn = fn[:fn.index("\n}\n")]
     # v5.316(사용자 지시): 오늘 할 일·후보 제거, 저점종목은 왼쪽 맨 위(경고 다음)로 이동
-    assert "docTop.innerHTML = `${warnHtml}${renderLowpointHtml(data.lowpoint)}${myTrackBoardHtml}`;" in fn
+    assert "docTop.innerHTML = `${warnHtml}`;" in fn   # v5.430 홈 정리(사용자 "필요없는건 접고 빼줘")
     side = fn[fn.index("docSide.innerHTML ="):]
-    order = [side.index(x) for x in ("renderJonggaForwardCard", "renderSectorAccelCard")]   # v5.322: 일정 카드 → 달력
-    assert order == sorted(order) and "renderLowpointHtml" not in side
+    side = side[:side.index(";")]
+    assert "render" not in side   # v5.430: 오른쪽 카드(종가베팅 실전·섹터 가속)도 뺌
 
 
 # ── 3단계: 내 일지 ─────────────────────────────────────────────────
@@ -312,6 +312,6 @@ def test_reignition_watch_block_is_gone_but_data_kept_for_home():
 
 def test_lowpoint_track_is_next_to_journal_not_in_more_panel():
     util = re.findall(r'data-mode="(\w+)"', _element("utilTabs", "</nav>"))
-    assert util == ["themes", "journal", "lowpoint_track", "coin_journal"], util   # v5.347 코인일지는 저점일지 옆, v5.348 마감정리 → 더보기(이동)
+    assert util == ["journal"], util   # v5.430 홈 정리(사용자 "필요없는건 접고 빼줘") ·   # v5.347 코인일지는 저점일지 옆, v5.348 마감정리 → 더보기(이동)
     more = re.findall(r'data-mode="(\w+)"', _element("moreTabsPanel", "</header>"))
-    assert "lowpoint_track" not in more
+    assert more.count("lowpoint_track") == 1   # v5.430: 더보기 쉬는 탭으로

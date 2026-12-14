@@ -62,8 +62,8 @@ def _modes_in(elem_id: str) -> list:
 # ── 메뉴 구조 (v5.294, 사용자 지시) ─────────────────────────────────
 # 메인: 홈 · US눌림목 · ABC · 추세전환 · 더보기▾ / 오른쪽: 업종/테마 · 마감정리 · 일지
 # v5.315(사용자 지시 "더보기 안에 있어 접근 불편 — 밖으로"): 신규상장을 추세전환 옆으로
-EXPECTED_MAIN = ["calendar", "pullback", "abc", "newlisting", "lowpoint_floor"]   # v5.348 추세전환 → 더보기(이동) · v5.365 저점관리
-EXPECTED_UTIL = ["themes", "journal", "lowpoint_track", "coin_journal"]           # v5.348 마감정리 → 더보기(이동)
+EXPECTED_MAIN = ["calendar"]   # v5.430 홈 정리(사용자 "필요없는건 접고 빼줘") ·   # v5.348 추세전환 → 더보기(이동) · v5.365 저점관리
+EXPECTED_UTIL = ["journal"]   # v5.430 홈 정리(사용자 "필요없는건 접고 빼줘") ·           # v5.348 마감정리 → 더보기(이동)
 EXPECTED_MORE_TABS = ["jongga", "imminent", "boxbreak", "breakout", "surge_observe", "positions", "turnaround", "eod"]   # v5.348 +추세전환·마감정리(이동)
 
 
@@ -73,7 +73,7 @@ def test_main_tab_order():
     i = TEXT.index('id="modeTabs"')
     body = TEXT[i:TEXT.index("</nav>", i)]
     assert body.rstrip().endswith("</button>")
-    assert body.index('id="moreTabsToggle"') > body.index('data-mode="lowpoint_floor"')   # v5.348: 추세전환이 더보기로 · v5.365: 마지막 탭은 저점관리
+    assert body.index('id="moreTabsToggle"') > body.index('data-mode="calendar"')   # v5.430: 메인 줄은 홈·더보기만 ·   # v5.348: 추세전환이 더보기로 · v5.365: 마지막 탭은 저점관리
 
 
 def test_util_menu():
@@ -99,7 +99,7 @@ def test_pullback_stays_on_top_turnaround_moved_to_more():
     """v5.283엔 눌림목·추세전환 둘 다 메인 줄이었다. v5.348(사용자 지시 2026-10-15 "상단 메뉴가 화면 폭에서 잘린다 — 마감정리·추세전환을
     더보기로")부터 추세전환은 더보기 '탭' 섹션 — 이동이지 삭제가 아니다."""
     top = _modes_in("modeTabs")
-    assert "pullback" in top and "turnaround" not in top, top
+    assert "pullback" in _modes_in("moreTabsPanel") and "turnaround" not in top, top   # v5.430 홈 정리(사용자 "필요없는건 접고 빼줘")
     assert "turnaround" in _modes_in("moreTabsPanel") and "eod" in _modes_in("moreTabsPanel")
 
 

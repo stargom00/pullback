@@ -53,3 +53,31 @@ def test_js_top_sectors_real():
     snap = json.load(gzip.open(os.path.join(HERE, "test_fixtures", "leaders_20261127.json.gz"), "rt", encoding="utf-8"))
     t = _node("topSectors(%s,3)" % json.dumps({"baskets": [{k: b.get(k) for k in ("rank", "name", "ret5", "leaders")} for b in snap["baskets"]]}))
     assert len(t) == 3 and t[0]["name"] == "로봇" and t[0]["leaders"][0] == {"name": "디케이티", "code": "290550"}
+
+
+# ── v5.430 스캐너 첫 화면 ─────────────────────────────────────
+IDX = open(os.path.join(HERE, "static", "index.html"), encoding="utf-8").read()
+
+
+def test_index_home_trimmed():
+    assert IDX.count('id="homeLeadBox"') == 1 and IDX.count("loadHomeLeaders();") == 1
+    assert IDX.count("_cal.user = (d.events || []).filter(e => !e.auto);") == 1      # 빗각×기준선 자동 일정은 달력에서 뺌
+    panel = IDX[IDX.index('id="moreTabsPanel"'):]
+    rest = panel[panel.index("쉬는 탭"):]
+    for m in ("pullback", "abc", "newlisting", "lowpoint_floor", "themes", "lowpoint_track", "coin_journal"):
+        b = f'<button class="tab" data-mode="{m}"'
+        assert IDX.count(b) == 1 and b in rest, m
+
+
+def test_index_home_leaders_rows():
+    if not shutil.which("node"):
+        pytest.skip("node 없음")
+    a = IDX.index("function homeLeadersRows(")
+    fn = IDX[a:IDX.index("\nlet _homeLead", a)]
+    snap = {"baskets": [{"rank": 2, "name": "B", "ret5": -0.01, "ret20": 0.1, "leaders": []}, {"rank": None, "name": "X"},
+                        {"rank": 1, "name": "A", "ret5": 0.05, "ret20": 0.2, "lead_days": 3, "leaders": [{"ticker": "290550.KQ", "name": "디케이티"}]},
+                        {"rank": 3, "name": "C", "ret5": 0.02, "ret20": -0.1}, {"rank": 4, "name": "D", "ret5": -0.02, "ret20": -0.1}]}
+    r = subprocess.run(["node", "-e", fn + f"\nconsole.log(JSON.stringify(homeLeadersRows({json.dumps(snap)},5).map(x=>[x.name,x.flow,x.lead_days,x.leaders.map(l=>l.code)])))"],
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == [["A", "오르는 중", 3, ["290550"]], ["B", "쉬는 중", 0, []], ["C", "되살아남", 0, []], ["D", "약함", 0, []]]

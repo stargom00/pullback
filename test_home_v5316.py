@@ -44,13 +44,13 @@ def test_lowpoint_card_is_first_card_on_home():
     m = re.search(r"docTop\.innerHTML = `([^`]*)`;", CAL)
     assert m, "docTop 조립식을 못 찾음"
     parts = re.findall(r"\$\{([^}]*)\}", m.group(1))
-    assert parts == ["warnHtml", "renderLowpointHtml(data.lowpoint)", "myTrackBoardHtml"], parts
+    assert parts == ["warnHtml"], parts   # v5.430 홈 정리(사용자 "필요없는건 접고 빼줘") — 저점종목·내 추적 카드도 홈에서 뺌
     side = CAL[CAL.index("docSide.innerHTML"):]
     side = side[:side.index(";")]
     assert "renderLowpointHtml" not in side
-    assert ["renderJonggaForwardCard", "renderSectorAccelCard"] == \
-        re.findall(r"(render\w+)\(", side)   # v5.322: 다가오는 일정 카드는 달력에 흡수(test_home_calendar.py)
-    assert CAL.count("renderLowpointHtml(") == 1
+    assert [] == \
+        re.findall(r"(render\w+)\(", side)   # v5.430: 종가베팅 실전·섹터 가속 카드도 홈에서 뺌 ·   # v5.322: 다가오는 일정 카드는 달력에 흡수(test_home_calendar.py)
+    assert CAL.count("renderLowpointHtml(") == 0   # v5.430
 
 
 def test_todo_and_candidate_cards_are_gone_from_home():
