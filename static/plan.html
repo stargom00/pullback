@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>내 매매 계획</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--a:#c8402f;--b:#2f62c8;--warn:#b8352a}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--a:#ef6f5e;--b:#6f9bf0;--warn:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.55}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left)) 90px}
+h1{font-size:20px;margin:0 0 4px}.sub{color:var(--n-muted);font-size:13px;margin:0 0 12px}
+.box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.box h2{font-size:15px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 6px;border-top:1px solid var(--n-line);text-align:left;vertical-align:top}th{color:var(--n-muted);font-weight:500;border-top:0}
+a.go{display:inline-block;border:1px solid var(--n-line2);border-radius:8px;padding:2px 9px;text-decoration:none;color:var(--n-accent);font-weight:600;white-space:nowrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:620px){.two{grid-template-columns:1fr}}
+.card{border:1px solid var(--n-line2);border-radius:10px;padding:10px 12px}.card h3{margin:0 0 6px;font-size:14px}
+.card.a h3{color:var(--a)}.card.b h3{color:var(--b)}
+.card ul{margin:0;padding-left:18px}.card li{margin:2px 0}
+.mut{color:var(--n-muted);font-size:12px}.warn{color:var(--warn)}
+.bar{height:10px;border-radius:6px;background:var(--n-line);overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--n-accent)}
+.big{font-size:18px;font-weight:700}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;margin:2px 4px 0 0;border-radius:999px;border:1px solid var(--n-line2)}
+.help{font-size:12px;color:var(--n-muted);margin-top:6px}
+</style>
+</head><body>
+<div class="wrap">
+<h1>🧭 내 매매 계획</h1>
+<p class="sub">강한 섹터의 종목만 · 매매는 두 가지만 · 계획 3줄을 쓴 뒤에만 진입 <span class="mut">(2026-12-14 정함)</span></p>
+
+<div class="box"><h2>지금 주도 섹터</h2><div id="lead" class="mut">불러오는 중…</div></div>
+
+<div class="box"><h2>① 종목 고르기 — 매일 같은 순서</h2>
+<table><tr><th>순서</th><th>질문</th><th>어디서</th></tr>
+<tr><td>1</td><td>지수가 오르는 중인가, 내리는 중인가 → 아래 ②에서 A·B 고르기</td><td><a class="go" href="/board">종목판</a></td></tr>
+<tr><td>2</td><td>돈이 어느 섹터로 가나 (점수 상위 + 수급 양호)</td><td><a class="go" href="/leaders">주도 섹터</a></td></tr>
+<tr><td>3</td><td>그 섹터 대장 3~5개 · 봇 알림에 반복해 나오는 종목</td><td><a class="go" href="/leaders">주도 섹터</a> <a class="go" href="/board">종목판</a></td></tr>
+<tr><td>4</td><td>회사 위험 없나 · <b>기관·외국인이 며칠째 사고 있나</b></td><td><a class="go" href="/company">종목 정보</a></td></tr>
+<tr><td>5</td><td>차트 자리: 넘을 선(A) 또는 추세선·채널(B)을 긋고 등록</td><td><a class="go" href="/track">내 선</a></td></tr>
+</table>
+<div class="help">4번의 수급 확인은 관점킹 매매일지 EP41에서 가져온 순서(시장 흐름 → 차트 자리 → 수급으로 확신 더하기). 수급만으로 방향을 단정하지는 않는다.</div></div>
+
+<div class="box"><h2>② 매매는 두 가지만</h2>
+<table><tr><th>지수 상태</th><th>쓰는 매매</th></tr>
+<tr><td>지수가 20일선 위 · 오르는 중</td><td><b style="color:var(--a)">A 돌파</b> 중심, B는 기회 있을 때</td></tr>
+<tr><td>지수가 약하거나 횡보 (주도주는 있음)</td><td><b style="color:var(--b)">B 추세 눌림</b> 중심, A는 주도 섹터 대장만 작게</td></tr>
+<tr><td>지수 급락 중 · 주도 섹터도 없음</td><td>쉬기 (연습만)</td></tr></table>
+<div class="two" style="margin-top:10px">
+<div class="card a"><h3>A · 돌파</h3><ul>
+<li><b>대상</b> 주도 섹터 종목이 바닥을 다진 뒤 저항선 앞</li>
+<li><b>진입</b> 저항선을 종가로 넘고, 다음 날 거래량이 받칠 때</li>
+<li><b>손절</b> 넘은 선 바로 밑 (종가 기준)</li>
+<li><b>매도</b> 위 첫 매물대에서 절반, 나머지는 손절을 올리며</li>
+<li><b>조건</b> 위 첫 선까지 손익비 2 이상</li></ul></div>
+<div class="card b"><h3>B · 추세 눌림</h3><ul>
+<li><b>대상</b> 주도 섹터 종목 중 오르는 추세선·채널이 살아 있는 것</li>
+<li><b>진입</b> 일봉 RSI 30 아래로 내려갔다가, 추세선 근처에서 양봉 종가가 나올 때</li>
+<li><b>손절</b> 추세선(채널 하단) 종가 이탈</li>
+<li><b>매도</b> 채널 상단 또는 RSI 70 근처에서 나눠서</li>
+<li><b>알림</b> 봇에 <code>RSI추가 종목이름</code></li></ul></div></div>
+<div class="help">둘 다 측정 전이다 — 이 규칙이 돈을 버는지는 아래 기록이 쌓여야 안다. RSI·종가는 장중 값이 잠정이라 종가 확정 뒤 판단한다.</div></div>
+
+<div class="box"><h2>③ 진입 전 계획 3줄 <span class="mut">— 일지에 쓰고 나서만 산다</span></h2>
+<table><tr><td>진입가</td><td>손절가 (틀렸다고 인정하는 자리)</td><td>1차 매도가</td></tr></table>
+<div style="margin-top:8px"><a class="go" href="/#tab=추추일지">매매일지 열기</a></div></div>
+
+<div class="box"><h2>④ 하루 루틴</h2>
+<table><tr><th>언제 (한국 / 뉴질랜드)</th><th>할 일</th><th>분량</th></tr>
+<tr><td>장 전 08:00 / 12:00</td><td>위 ① 순서 1~5</td><td>30분</td></tr>
+<tr><td>장중</td><td>봇 알림 올 때만 차트 확인 · 계획 3줄 쓰고 진입</td><td>알림 때만</td></tr>
+<tr><td>종가 확정 뒤 20:30 / 00:30<br><span class="mut">또는 다음 날 아침</span></td><td>종가·거래량 확인 → 일지</td><td>15분</td></tr>
+<tr><td>아무 때나</td><td><a class="go" href="/drill">돌파 연습</a> 5판 + 자가 체크</td><td>30~40분</td></tr>
+<tr><td>주말</td><td>기록표에서 가장 많이 어긴 체크 항목 하나 적기</td><td>30분</td></tr></table></div>
+
+<div class="box"><h2>⑤ 단계 — 자신감은 기록에서</h2>
+<div id="prog" class="mut">연습 기록 불러오는 중…</div>
+<table style="margin-top:8px"><tr><th>단계</th><th>넘어가는 조건</th><th>실전</th></tr>
+<tr><td>1</td><td>돌파 연습 30판</td><td>없음 (관찰만)</td></tr>
+<tr><td>2</td><td>30판 합계 R이 플러스 + 자가 체크 대부분 지킴</td><td>1회 손실이 시드의 0.5% 이내</td></tr>
+<tr><td>3</td><td>실전 20번을 계획대로 실행 (수익과 무관)</td><td>1회 손실 1%</td></tr></table></div>
+
+<div class="box"><h2>쉬는 것</h2>
+<span class="chip">저점매매</span><span class="chip">스캐너 탭(돌파·눌림목·종가베팅…)</span><span class="chip">새 기법 공부</span><span class="chip">빗각 훈련장</span>
+<div class="help">홈의 "쉬는 메뉴"에 접어 뒀다. 실전 20번을 채운 뒤 다시 꺼낼지 정한다.</div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// ── 순수 함수(test_plan.py가 node로 실행) ──
+function drillStage(items){const buys=items.filter(r=>r.result_r!=null),sumR=buys.reduce((t,r)=>t+r.result_r,0),n=items.length;
+  let ck=0,ckAll=0;for(const r of buys)for(const v of Object.values(r.checks||{})){ckAll++;if(v)ck++}
+  const kept=ckAll?ck/ckAll:null;
+  return {n,buys:buys.length,sumR,kept,stage:n<30?1:(sumR>0&&kept!=null&&kept>=0.7?2:1),need:Math.max(0,30-n)}}
+function topSectors(snap,k){return (snap&&snap.baskets||[]).filter(b=>b.rank).sort((a,b)=>a.rank-b.rank).slice(0,k)
+  .map(b=>({name:b.name,ret5:b.ret5,leaders:(b.leaders||[]).slice(0,3).map(l=>({name:l.name,code:String(l.ticker||'').split('.')[0]}))}))}
+// ── 순수 함수 끝 ──
+async function load(){
+  try{const j=await (await fetch('/api/leaders')).json();const t=topSectors(j.snapshot,3);
+    $('lead').className='';$('lead').innerHTML=t.length?`<table>${t.map((s,i)=>`<tr><td>${i+1}</td><td><b>${esc(s.name)}</b>${s.ret5!=null?` <span class="mut">5일 ${(s.ret5*100>=0?'+':'')+(s.ret5*100).toFixed(1)}%</span>`:''}</td><td>${s.leaders.map(l=>`<a class="go" href="/company?q=${esc(l.code)}">${esc(l.name)}</a>`).join(' ')}</td></tr>`).join('')}</table><div class="mut" style="margin-top:4px">${esc(j.snapshot.day||'')} 기준 · 관심 신호(측정 전)</div>`:'<span class="mut">아직 판이 없어</span>'
+  }catch(e){$('lead').textContent='주도 섹터를 못 불러왔어 — '+e.message}
+  try{const j=await (await fetch('/api/drill/log')).json();if(!j.ok)throw new Error(j.error);const s=drillStage(j.items);
+    $('prog').className='';$('prog').innerHTML=`<div class="big">지금 ${s.stage}단계</div><div class="bar"><i style="width:${Math.min(100,s.n/30*100)}%"></i></div>`+
+      `돌파 연습 ${s.n}/30판 · 매수 ${s.buys}판 · 합계 ${(s.sumR>=0?'+':'')+s.sumR.toFixed(2)}R`+(s.kept!=null?` · 자가 체크 ${Math.round(s.kept*100)}% 지킴`:'')+
+      (s.need?` · <b>${s.need}판 남음</b>`:(s.stage===1?' · <span class="warn">조건 미달 — 30판 더</span>':' · 소액 실전 가능'))+
+      (j.count>50?'<div class="mut">최근 50판 기준</div>':'')
+  }catch(e){$('prog').textContent='연습 기록을 못 불러왔어 — '+e.message}}
+load();
+</script>
+<script src="/static/ui.js?v=5.413" defer></script>
+</body></html>

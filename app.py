@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.427 [내 매매 계획 /plan + 홈 정리 — 사용자 2026-12-14 "멈춤은 메뉴에서 안보이거나 접어서 … 설계한 것들을 한번에 확인할 수 있는 새로운 페이지 … 화면에 뭐가 너무 많아
+        … 돌파매매는 하락장에서 빛을 내지 못하는것 같아. 추세안에서 움직이는 매매(rsi30미만 진입, 추세선 상단 매도)를 겸해야"]
+  - /plan: 종목 고르기 5순서(4번 = 수급 확인, 관점킹 EP41 참고) · 매매 두 가지(A 돌파 / B 추세 눌림, 지수 상태로 고름) · 계획 3줄 · 하루 루틴 · 단계(돌파 연습 기록 자동 집계).
+    규칙·단계 문턱은 대화로 정한 설계값(측정 전).
+  - 홈: 맨 위 "내 매매 계획", 매일 5개 + 연습·기록 3개만. 나머지(스캐너 탭·저점·훈련 홈 등)는 "쉬는 메뉴"로 접음.
 v5.426 [종목판 맨 위 "매일 보기" — 사용자 2026-12-14 "상단에 내가 매일 확인해야하는 종목을 고정으로 … 코스피지수, 코스닥지수, 나스닥지수, 비트코인, 또 뭘봐야할까"]
   - 기본 8개: 사용자 지정 4(KRX:KOSPI·KRX:KOSDAQ·NASDAQ:IXIC·BINANCE:BTCUSDT.P) + AI 추천 4(CRYPTOCAP:USDT.D·FX_IDC:USDKRW·NASDAQ:SOX·CME_MINI:NQ1!).
   - 화면에서 트레이딩뷰 심볼로 더하기·빼기(POST /api/alert-board/daily, alert_board.json "daily"). txt 맨 앞 ###매일 보기 섹션.
@@ -9440,7 +9445,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.426"
+VERSION = "v5.427"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23633,6 +23638,12 @@ def _drill_new_blocking(seed=None) -> dict:
                                    **{k: prob[k] for k in ("break_at", "resistance", "first_date", "break_date", "last_date")}}
         return {"ok": True, "id": pid, "bars": prob["bars"], "start": prob["start"]}
     return {"ok": False, "error": f"10종목을 봤는데 문제를 못 만들었어({', '.join(tried)}) — 다시 눌러 줘"}
+
+
+@app.get("/plan")
+async def plan_page():
+    """v5.427 내 매매 계획 · 오늘 루틴(정적 설계 + 주도 섹터·연습 진행 표시)."""
+    return FileResponse("static/plan.html", headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/drill")
