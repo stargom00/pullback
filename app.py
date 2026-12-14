@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.439 [/drill 섞어서 모드 — 사용자 2026-12-14 "문제가 돌파랑 눌림목이있는데, 그냥 다 섞어줘. 나눠져있으면 내가 예측하게됨."]
+  - 모드 x(기본): 서버가 B 추세 눌림 1/3 · A 2/3(그 안에서 못 넘는 문제 35%)을 무작위로 고르고, 화면엔 어느 쪽인지 안 준다(끝날 때 공개).
+    A만·B만 선택은 남김. 비율(MIX_B)은 AI 어림값.
+
 v5.438 [오늘의 돌파 후보 /near + 연습에 못 넘는 문제 — 사용자 2026-12-14 "문제는 네가 퀴즈를 내준 시점을 내가 알아야된다는거야 … 상승전 딱 그 시점을 어떻게 알수있어?" → "둘다"]
   - breakout_drill.near_now·near_board: 연습과 같은 저항(앞 60~5봉 최고가, 8% 이상 다진 자리)을 오늘 봉에 돌려 "저항 밑 5% 안(아직 안 넘음)"·"오늘 종가로 처음 넘음".
     주도 섹터 판에 near로 저장(LEADERS_SNAP_V 4 → 마지막 날 판 다시 만듦). /near 페이지 — 섹터 순위별, 저항까지 %, 다진 깊이, 거래량 배수, + 선 긋기. 홈·계획 ⑤에 링크.
@@ -9488,7 +9492,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.438"
+VERSION = "v5.439"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23677,6 +23681,9 @@ def _drill_new_blocking(seed=None, mode: str = "a") -> dict:
     rng = random.Random(seed)
     pool = _drill_pool()
     tried = []
+    shown = mode
+    if mode == "x":                                           # v5.439 섞어서: 진짜 모드는 서버 비밀에만, 화면엔 x로 준다
+        mode = "b" if rng.random() < bd.MIX_B else "a"
     want_fail = mode != "b" and rng.random() < bd.FAIL_MIX      # v5.438 A 문제에 "저항 밑까지 왔다가 못 넘은 구간"을 섞는다
     for _ in range(10):
         pick = rng.choice(pool)
@@ -23695,7 +23702,7 @@ def _drill_new_blocking(seed=None, mode: str = "a") -> dict:
                     _DRILL_SECRETS.pop(k, None)
             _DRILL_SECRETS[pid] = {"ticker": pick["ticker"], "name": pick["name"], "mode": mode, "kind": kind,
                                    **{k: prob[k] for k in ("break_at", "resistance", "first_date", "break_date", "last_date")}}
-        return {"ok": True, "id": pid, "bars": prob["bars"], "start": prob["start"], "mode": mode}
+        return {"ok": True, "id": pid, "bars": prob["bars"], "start": prob["start"], "mode": shown}
     return {"ok": False, "error": f"10종목을 봤는데 문제를 못 만들었어({', '.join(tried)}) — 다시 눌러 줘"}
 
 
@@ -23731,7 +23738,7 @@ async def drill_page():
 
 @app.get("/api/drill/new")
 async def drill_new(mode: str = "a"):
-    mode = "b" if mode == "b" else "a"          # a = 돌파, b = 추세 눌림(v5.428)
+    mode = mode if mode in ("b", "x") else "a"  # a = 돌파, b = 추세 눌림(v5.428), x = 섞어서(v5.439 — 어느 쪽인지 끝날 때 공개)
     try:
         res = await asyncio.get_event_loop().run_in_executor(_executor, _drill_new_blocking, None, mode)
     except Exception as e:

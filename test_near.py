@@ -114,3 +114,28 @@ def test_js_pick_and_text():
     assert [r["n"] for r in _node(f"pick({rows}, true)")] == [4, 3, 2, 1]
     assert [r["n"] for r in _node(f"pick({rows}, false)")] == [4, 3, 2, 1, 5]
     assert _node("[gapText({status:'near',gap_pct:3.2}), gapText({status:'broke',gap_pct:-1.9})]") == ["저항까지 +3.2%", "저항 위 1.9%"]
+
+
+def test_mixed_mode_hides_kind(monkeypatch, tmp_path):
+    """v5.439 섞어서(x): 화면엔 mode x만, 진짜 모드·종류는 끝날 때 공개. 세 종류가 다 나온다."""
+    import app
+    monkeypatch.setattr(app, "APP_PASSWORD", "", raising=False)
+    monkeypatch.setattr(app, "DRILL_LOG_PATH", str(tmp_path / "drill_log.json"))
+    monkeypatch.setattr(app, "_drill_pool", lambda: [{"ticker": "034020.KS", "name": "두산에너빌리티"}])
+    monkeypatch.setattr(app, "_drill_bars", lambda t: BARS)
+    kinds = []
+    for s in range(90):
+        j = app._drill_new_blocking(seed=s, mode="x")
+        assert j["mode"] == "x" and set(j) == {"ok", "id", "bars", "start", "mode"}
+        sec = app._DRILL_SECRETS[j["id"]]
+        assert (sec["mode"], sec["kind"]) in {("a", "break"), ("a", "fail"), ("b", "dip")}
+        kinds.append(sec["kind"])
+    assert 15 <= kinds.count("dip") <= 45 and kinds.count("break") >= 20 and kinds.count("fail") >= 8
+    from fastapi.testclient import TestClient
+    c = TestClient(app.app)
+    j = c.get("/api/drill/new?mode=x").json()
+    assert j["mode"] == "x" and c.get(f"/api/drill/reveal/{j['id']}").json()["mode"] in ("a", "b")
+    assert c.get("/api/drill/new?mode=zzz").json()["mode"] == "a"
+    src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
+    assert src.index('<option value="x">') < src.index('<option value="a">')            # 기본 = 섞어서
+    assert src.count("if (S.reveal && S.reveal.mode) S.mode = S.reveal.mode;") == 1

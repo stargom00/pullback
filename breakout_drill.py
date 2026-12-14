@@ -58,6 +58,7 @@ def make_problem(bars: list, t: int, rng: random.Random) -> dict:
 NEAR = 0.05          # 종가가 저항 밑 5% 안이면 "저항 바로 밑"
 FAIL_AHEAD = 15      # 다가간 날부터 이만큼 지나도록 종가로 못 넘으면 "못 넘은 자리"
 FAIL_MIX = 0.35      # A 문제 중 못 넘는 문제 비율
+MIX_B = 1 / 3        # 섞어서(x) 모드에서 B 추세 눌림 문제 비율(v5.439, AI 어림값)
 
 
 def _is_near(bars: list, t: int):

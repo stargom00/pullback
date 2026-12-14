@@ -43,7 +43,7 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
 </style>
 </head><body>
 <div class="wrap">
-<div class="top"><h1>📏 매매 연습</h1><span class="sp"></span><select id="mode" class="btn"><option value="a">A 돌파</option><option value="b">B 추세 눌림</option></select><button class="btn pri" id="newBtn" onclick="newProblem()">새 문제</button></div>
+<div class="top"><h1>📏 매매 연습</h1><span class="sp"></span><select id="mode" class="btn"><option value="x">섞어서</option><option value="a">A 돌파만</option><option value="b">B 추세 눌림만</option></select><button class="btn pri" id="newBtn" onclick="newProblem()">새 문제</button></div>
 <div class="help">과거 한국 종목 일봉에서 저항 근처 구간을 무작위로 꺼낸다. <b>저항을 넘는 문제와, 밑까지 왔다가 못 넘는 문제가 섞여 있다</b> — 안 넘으면 안 사는 게 맞다. 종목·날짜는 끝날 때 공개.
 <ol><li>지난 봉을 보고 <b>저항선을 긋는다</b>(선 긋기 → 차트 클릭)</li>
 <li><b>다음 날 ▶</b>(또는 → 키)로 하루씩 넘긴다</li>
@@ -167,7 +167,7 @@ async function newProblem(){
   try{ const j = await getJ('/api/drill/new?mode=' + $('mode').value); if (!j.ok) throw new Error(j.error);
     S = {id: j.id, mode: j.mode || 'a', rsi: rsiSeries(j.bars, 14), bars: j.bars, cur: j.start - 1, start: j.start, lines: [], pos: null, sells: [], trades: [], over: false, reveal: null, buyAt: null, maxCur: j.bars.length - 1};
     $('stop').value = ''; $('memo').value = ''; $('saveBtn').disabled = false; $('saveBtn').textContent = '저장'; $('saveMsg').textContent = '';
-    feed(S.mode === 'b' ? '새 문제(B) — 추세선부터 그어 봐' : '새 문제(A) — 저항선부터 그어 봐'); render();
+    feed(S.mode === 'x' ? '새 문제 — 돌파인지 눌림인지는 끝날 때 공개. 차트부터 읽어 봐' : S.mode === 'b' ? '새 문제(B) — 추세선부터 그어 봐' : '새 문제(A) — 저항선부터 그어 봐'); render();
   }catch(e){ alert('문제를 못 받았어: ' + e.message); }
   $('newBtn').disabled = false;
 }
@@ -217,13 +217,14 @@ async function finish(){
   if (S.pos) sellAt(S.pos.left, last()[3], '끝내기 정리');
   S.over = true; render();
   try{ const j = await getJ('/api/drill/reveal/' + S.id); S.reveal = j.ok ? j : null; }catch(e){ S.reveal = null; }
+  if (S.reveal && S.reveal.mode) S.mode = S.reveal.mode;      // 섞어서(x)로 푼 판은 여기서 진짜 모드가 정해진다
   S.cur = S.maxCur; draw();
   const R = roundR(S.trades, null), P = roundPct(S.trades), rv = S.reveal;
   $('resTitle').textContent = rv ? (S.mode === 'b' ? `${rv.name} ${rv.ticker} · RSI 30 아래 첫날 ${rv.break_date} (주황 세로 점선)` : rv.kind === 'fail' ? `${rv.name} ${rv.ticker} · 못 넘은 문제 — ${rv.break_date}에 저항 ${fmt(rv.resistance)} 밑 5% 안까지 왔다가 15일 동안 종가로 못 넘음 (주황 점선)` : `${rv.name} ${rv.ticker} · 돌파일 ${rv.break_date} · 저항 ${fmt(rv.resistance)} (주황 점선)`) : '답을 못 받았어(서버가 다시 시작됐을 수 있음)';
   $('resBody').innerHTML = R == null ? (rv && rv.kind === 'fail' ? '<div class="big up">매수 안 함 — 맞는 판단</div><div class="lb">저항을 종가로 못 넘은 문제였어. 안 넘으면 안 산다.</div>' : '<div class="big">매수 안 함</div><div class="lb">안 들어간 것도 판단이야 — 뒤 흐름을 보고 메모로 남겨 둬</div>') :
     `<div class="big ${R >= 0 ? 'up' : 'dn'}">${(R >= 0 ? '+' : '') + R.toFixed(2)}R</div><div class="big ${P >= 0 ? 'up' : 'dn'}" style="font-size:20px">${fmtWon(wonOf(P, amtWon()))}</div><div class="lb">수익률 합 ${pct(P)} · 한 번에 ${fmt(amtWon() / 10000)}만 원 매수 기준${S.trades.length > 1 ? ` · 매매 ${S.trades.length}번을 더한 값` : ''}</div>` + S.trades.map((t, k) => { const r = resultR(t.entry, t.stop0, t.sells, null); return `<div class="lb">${S.trades.length > 1 ? (k + 1) + '번째 · ' : ''}진입 ${fmt(t.entry)} · 처음 손절 ${fmt(t.stop0)} (${pct((t.stop0 / t.entry - 1) * 100)}) → ${(r >= 0 ? '+' : '') + r.toFixed(2)}R</div>`; }).join('');
   const p0 = S.buyAt != null ? {vr: volRatio(S.bars, S.buyAt, 20)} : null;
-  const qs = S.mode === 'b' ? ['오르는 추세(추세선·채널)가 살아 있는 걸 확인했다', 'RSI가 30 아래로 간 뒤에 샀다', '추세선 근처 양봉 종가를 보고 샀다', '손절을 추세선 밑에 뒀다', '채널 상단이나 RSI 70 근처에서 나눠 팔았다'] : ['저항을 종가로 넘은 뒤에 샀다', '다음 날 거래량이 받쳐 주는 걸 보고 샀다', '손절을 돌파한 선 바로 밑에 뒀다', '사기 전에 손익비 2 이상을 확인했다', '손절에 닿았을 때 그대로 받아들였다(손절을 내리지 않았다)'];
+  const qs = S.mode === 'x' ? ['사기 전에 돌파 자리인지 눌림 자리인지 먼저 정했다', '손절가를 선 기준으로 정하고 샀다', '손절에 닿았을 때 그대로 받아들였다(손절을 내리지 않았다)'] : S.mode === 'b' ? ['오르는 추세(추세선·채널)가 살아 있는 걸 확인했다', 'RSI가 30 아래로 간 뒤에 샀다', '추세선 근처 양봉 종가를 보고 샀다', '손절을 추세선 밑에 뒀다', '채널 상단이나 RSI 70 근처에서 나눠 팔았다'] : ['저항을 종가로 넘은 뒤에 샀다', '다음 날 거래량이 받쳐 주는 걸 보고 샀다', '손절을 돌파한 선 바로 밑에 뒀다', '사기 전에 손익비 2 이상을 확인했다', '손절에 닿았을 때 그대로 받아들였다(손절을 내리지 않았다)'];
   $('resChecks').innerHTML = `<div class="lb">자가 체크${p0 && p0.vr != null ? ` · 산 날 거래량 ${p0.vr.toFixed(1)}배` : ''}</div>` + qs.map((q, k) => `<label style="display:block;font-size:13px"><input type="checkbox" data-q="${k}"> ${esc(q)}</label>`).join('');
   S.checksQ = qs; $('resBox').classList.remove('hide'); $('resBox').scrollIntoView({behavior: 'smooth'});
 }
