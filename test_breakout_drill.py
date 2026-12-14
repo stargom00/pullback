@@ -91,6 +91,22 @@ def test_js_stop_and_r():
     assert _node("volRatio([[0,0,0,0,10],[0,0,0,0,10],[0,0,0,0,30]],2,2)") == 3
 
 
+def test_js_round_r_multi_trades():
+    """v5.434 — 한 판에 두 번 산 사용자 판(포바이포 2026-12-14): 5,488 매수·5,133 손절 → 5,162 다시 매수(손절 5,133) → 15,935·18,837 절반씩 매도."""
+    t = "[{entry:5488, stop0:5133, sells:[{frac:1, px:5133}]}, {entry:5162, stop0:5133, sells:[{frac:0.5, px:15935},{frac:0.5, px:18837}]}]"
+    second = (0.5 * (15935 - 5162) + 0.5 * (18837 - 5162)) / (5162 - 5133)
+    assert _node(f"roundR({t}, null)") == pytest.approx(-1 + second)
+    assert _node(f"roundPct({t})") == pytest.approx((5133 / 5488 - 1) * 100 + (0.5 * (15935 / 5162 - 1) + 0.5 * (18837 / 5162 - 1)) * 100)
+    # 옛 식(버그): 매도를 한 줄로 쌓고 마지막 진입가로 계산 → -1R. 새 식이 이 값이 아니어야 한다.
+    assert _node("resultR(5162, 5133, [{frac:1, px:5133},{frac:0.5, px:15935},{frac:0.5, px:18837}], null)") == pytest.approx(-1)
+    # 들고 있는 마지막 매매만 지금 종가로 평가, 매수 없으면 null, 한 번 매매는 resultR과 같다
+    assert _node("roundR([{entry:100, stop0:97, sells:[{frac:1, px:97}]}, {entry:100, stop0:95, sells:[]}], 110)") == pytest.approx(1)
+    assert _node("[roundR([], null), roundPct([])]") == [None, None]
+    assert _node("roundR([{entry:100, stop0:97, sells:[{frac:0.5, px:106},{frac:0.5, px:97}]}], null)") == pytest.approx(0.5)
+    # 옛 기록 판별: buys 없고 매도 비중 합 > 1
+    assert _node("[oldMulti({trades:[{frac:1},{frac:0.5},{frac:0.5}]}), oldMulti({trades:[{frac:0.5},{frac:0.5}]}), oldMulti({buys:[{}], trades:[{frac:1},{frac:1}]})]") == [True, False, False]
+
+
 # ── v5.428 B 추세 눌림 ────────────────────────────────────────
 def test_rsi_wilder_matches_js_and_dips_real():
     c = [b[4] for b in BARS]

@@ -5,6 +5,13 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.434 [/drill 결과 R 버그 — 사용자 2026-12-14 "첫 매매는 짧은 손절에서 손절됐고, 다음 지지에서 매수하고 수익을 봤는데 결과가 -1R로 나와"]
+  - 원인: 한 판에 한 번만 산다고 가정한 계산. 두 번째 매수가 진입가·처음 손절을 덮어쓰고, 매도 목록은 한 줄로 쌓여서
+    첫 매매의 손절(비중 100%)이 두 번째 진입가 기준으로 계산되고 뒤 매도는 버려졌다(포바이포 판: -1.00R).
+  - 수정: 매매마다 자기 진입가·처음 손절로 R을 내서 더한다(roundR·roundPct). 결과 화면에 매매별 줄 + 수익률 합. 기록에 buys 저장.
+  - 옛 기록 중 두 번 이상 산 판(buys 없음 + 매도 비중 합 > 1)은 앞 매수 진입가가 안 남아 다시 계산 못 함 → 목록에 "계산 오류"로 표시하고 합계에서 뺀다.
+  - 테스트: test_breakout_drill(사용자 판 숫자 재현 — 옛 식 -1R, 새 식 합계).
+
 v5.433 [버그 — 홈 달력에 빗각×기준선 자동 일정이 그대로 뜸(사용자 2026-12-14 "달력 밑에 빗각이 그대로야")]
   - 원인: v5.430 거르기가 없는 필드(e.auto)를 봤다. 서버가 붙이는 표시는 source "auto_converge". 그 값으로 거른다.
 v5.432 [테마 바구니 "소프트웨어" 추가 — 사용자 2026-12-14 "추가해"(소보로 그림의 소프트웨어 10종목: NAVER·카카오·LG씨엔에스·한컴·셀바스AI·솔트룩스·코난테크놀로지·폴라리스오피스·이스트소프트·와이즈넛)]
@@ -9463,7 +9470,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.433"
+VERSION = "v5.434"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23730,7 +23737,7 @@ async def drill_log_post(request: Request):
     pid = str(b.get("id") or "")
     with _DRILL_LOCK:
         sec = dict(_DRILL_SECRETS.get(pid) or {})
-    keep = {k: b.get(k) for k in ("trades", "lines", "result_r", "result_pct", "entry", "stop", "checks", "note", "steps")}
+    keep = {k: b.get(k) for k in ("trades", "buys", "lines", "result_r", "result_pct", "entry", "stop", "checks", "note", "steps")}
     keep["note"] = str(keep.get("note") or "")[:500]
     rec = {"id": pid, "saved_at": datetime.now(KST).isoformat(timespec="seconds"), **keep,
            **{k: sec.get(k) for k in ("ticker", "name", "break_date", "resistance", "mode")}}

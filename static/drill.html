@@ -116,6 +116,16 @@ function resultR(entry, stop0, sells, last){
   if (left > 1e-9 && last != null) pnl += (last - entry) * left;
   return pnl / risk;
 }
+// 한 판에 여러 번 사고판 결과: 매매마다 R을 따로 내서 더한다(매매마다 자기 진입가·자기 처음 손절). last는 아직 들고 있는 마지막 매매에만 쓴다.
+// trades = [{entry, stop0, sells:[{frac, px}]}]. 매수가 없으면 null.
+function roundR(trades, last){
+  if (!trades || !trades.length) return null; let t = 0;
+  for (let k = 0; k < trades.length; k++){ const r = resultR(trades[k].entry, trades[k].stop0, trades[k].sells, k === trades.length - 1 ? last : null); if (r == null) return null; t += r; }
+  return t;
+}
+function roundPct(trades){ if (!trades || !trades.length) return null; let t = 0; for (const tr of trades) for (const s of tr.sells) t += (s.px / tr.entry - 1) * s.frac; return t * 100; }
+// v5.433 이하에서 한 판에 두 번 이상 산 기록: 마지막 진입가로만 계산돼 결과가 틀렸고, 앞 매수의 진입가가 안 남아 다시 계산할 수 없다.
+function oldMulti(rec){ if (!rec || rec.buys || !Array.isArray(rec.trades)) return false; let t = 0; for (const s of rec.trades) t += +s.frac || 0; return t > 1.0001; }
 function rrTo(entry, stop, target){ return entry > stop && target > entry ? (target - entry) / (entry - stop) : null; }
 // 선 = 숫자(수평선) 또는 {x1,p1,x2,p2}(추세선 — x는 봉 순번). i번째 봉에서의 선 값.
 function lineVal(l, i){ return typeof l === 'number' ? l : l.p1 + (l.p2 - l.p1) * (i - l.x1) / (l.x2 - l.x1); }
@@ -135,7 +145,7 @@ async function getJ(u, o){ const r = await fetch(u, o); return r.json(); }
 async function newProblem(){
   $('newBtn').disabled = true; $('feed').innerHTML = ''; $('resBox').classList.add('hide');
   try{ const j = await getJ('/api/drill/new?mode=' + $('mode').value); if (!j.ok) throw new Error(j.error);
-    S = {id: j.id, mode: j.mode || 'a', rsi: rsiSeries(j.bars, 14), bars: j.bars, cur: j.start - 1, start: j.start, lines: [], pos: null, sells: [], over: false, reveal: null, buyAt: null, maxCur: j.bars.length - 1};
+    S = {id: j.id, mode: j.mode || 'a', rsi: rsiSeries(j.bars, 14), bars: j.bars, cur: j.start - 1, start: j.start, lines: [], pos: null, sells: [], trades: [], over: false, reveal: null, buyAt: null, maxCur: j.bars.length - 1};
     $('stop').value = ''; $('memo').value = ''; $('saveBtn').disabled = false; $('saveBtn').textContent = '저장'; $('saveMsg').textContent = '';
     feed(S.mode === 'b' ? '새 문제(B) — 추세선부터 그어 봐' : '새 문제(A) — 저항선부터 그어 봐'); render();
   }catch(e){ alert('문제를 못 받았어: ' + e.message); }
@@ -145,7 +155,7 @@ function last(){ return S.bars[S.cur]; }
 function render(){
   if (!S) return;
   const b = last(), vr = volRatio(S.bars, S.cur, 20), p = S.pos;
-  const r = p ? resultR(p.entry, p.stop0, S.sells, b[3]) : (S.sells.length ? resultR(S.entry0, S.stop00, S.sells, null) : null);
+  const r = roundR(S.trades, p ? b[3] : null);
   const above = nearestAbove(vals(), b[3]);
   $('dayLb').textContent = `연습 ${S.cur - S.start + 1}일째 / 최대 ${S.maxCur - S.start + 1}일`;
   $('kv').innerHTML = `<span>종가</span><b>${fmt(b[3])}</b><span>등락</span><b class="${b[3] >= S.bars[S.cur - 1][3] ? 'up' : 'dn'}">${pct((b[3] / S.bars[S.cur - 1][3] - 1) * 100)}</b>` +
@@ -164,11 +174,11 @@ function doBuy(){
   const b = last(), st = parseFloat($('stop').value);
   if (!(st > 0 && st < b[3])){ alert('손절가를 종가보다 낮게 먼저 넣어 줘'); return; }
   S.pos = {entry: b[3], stop: st, stop0: st, left: 1, at: S.cur, vr: volRatio(S.bars, S.cur, 20), rr: rrTo(b[3], st, nearestAbove(vals(), b[3]))};
-  S.entry0 = b[3]; S.stop00 = st; S.buyAt = S.cur;
+  S.trades.push({entry: b[3], stop0: st, at: S.cur, sells: []}); S.buyAt = S.cur;
   feed(`매수 ${fmt(b[3])} · 손절 ${fmt(st)} (${pct((st / b[3] - 1) * 100)})`); render();
 }
 function moveStop(){ const st = parseFloat($('stop').value), p = S && S.pos; if (!p) return; if (!(st > 0 && st < last()[3])){ alert('손절은 지금 종가보다 낮아야 해'); return; } p.stop = st; feed(`손절 옮김 → ${fmt(st)}`); render(); }
-function sellAt(frac, px, why){ const p = S.pos; const f = Math.min(p.left, frac); S.sells.push({frac: f, px, why, at: S.cur}); p.left -= f; feed(`${why} ${fmt(px)} × ${Math.round(f * 100)}% · ${pct((px / p.entry - 1) * 100)}`); if (p.left < 1e-9){ S.pos = null; } }
+function sellAt(frac, px, why){ const p = S.pos; const f = Math.min(p.left, frac); const sl = {frac: f, px, why, at: S.cur, t: S.trades.length - 1}; S.sells.push(sl); S.trades[S.trades.length - 1].sells.push(sl); p.left -= f; feed(`${why} ${fmt(px)} × ${Math.round(f * 100)}% · ${pct((px / p.entry - 1) * 100)}`); if (p.left < 1e-9){ S.pos = null; } }
 function doSell(frac){ if (!S || !S.pos || S.over) return; sellAt(S.pos.left * frac, last()[3], frac < 1 ? '절반 매도' : '전량 매도'); render(); }
 function nextDay(){
   if (!S || S.over || S.cur >= S.maxCur) return;
@@ -183,10 +193,10 @@ async function finish(){
   S.over = true; render();
   try{ const j = await getJ('/api/drill/reveal/' + S.id); S.reveal = j.ok ? j : null; }catch(e){ S.reveal = null; }
   S.cur = S.maxCur; draw();
-  const R = S.entry0 != null ? resultR(S.entry0, S.stop00, S.sells, null) : null, rv = S.reveal;
+  const R = roundR(S.trades, null), P = roundPct(S.trades), rv = S.reveal;
   $('resTitle').textContent = rv ? (S.mode === 'b' ? `${rv.name} ${rv.ticker} · RSI 30 아래 첫날 ${rv.break_date} (주황 세로 점선)` : `${rv.name} ${rv.ticker} · 돌파일 ${rv.break_date} · 저항 ${fmt(rv.resistance)} (주황 점선)`) : '답을 못 받았어(서버가 다시 시작됐을 수 있음)';
   $('resBody').innerHTML = R == null ? '<div class="big">매수 안 함</div><div class="lb">안 들어간 것도 판단이야 — 뒤 흐름을 보고 메모로 남겨 둬</div>' :
-    `<div class="big ${R >= 0 ? 'up' : 'dn'}">${(R >= 0 ? '+' : '') + R.toFixed(2)}R</div><div class="lb">진입 ${fmt(S.entry0)} · 처음 손절 ${fmt(S.stop00)} (${pct((S.stop00 / S.entry0 - 1) * 100)})</div>`;
+    `<div class="big ${R >= 0 ? 'up' : 'dn'}">${(R >= 0 ? '+' : '') + R.toFixed(2)}R</div><div class="lb">수익률 합 ${pct(P)}${S.trades.length > 1 ? ` · 매매 ${S.trades.length}번을 더한 값` : ''}</div>` + S.trades.map((t, k) => { const r = resultR(t.entry, t.stop0, t.sells, null); return `<div class="lb">${S.trades.length > 1 ? (k + 1) + '번째 · ' : ''}진입 ${fmt(t.entry)} · 처음 손절 ${fmt(t.stop0)} (${pct((t.stop0 / t.entry - 1) * 100)}) → ${(r >= 0 ? '+' : '') + r.toFixed(2)}R</div>`; }).join('');
   const p0 = S.buyAt != null ? {vr: volRatio(S.bars, S.buyAt, 20)} : null;
   const qs = S.mode === 'b' ? ['오르는 추세(추세선·채널)가 살아 있는 걸 확인했다', 'RSI가 30 아래로 간 뒤에 샀다', '추세선 근처 양봉 종가를 보고 샀다', '손절을 추세선 밑에 뒀다', '채널 상단이나 RSI 70 근처에서 나눠 팔았다'] : ['저항을 종가로 넘은 뒤에 샀다', '다음 날 거래량이 받쳐 주는 걸 보고 샀다', '손절을 돌파한 선 바로 밑에 뒀다', '사기 전에 손익비 2 이상을 확인했다', '손절에 닿았을 때 그대로 받아들였다(손절을 내리지 않았다)'];
   $('resChecks').innerHTML = `<div class="lb">자가 체크${p0 && p0.vr != null ? ` · 산 날 거래량 ${p0.vr.toFixed(1)}배` : ''}</div>` + qs.map((q, k) => `<label style="display:block;font-size:13px"><input type="checkbox" data-q="${k}"> ${esc(q)}</label>`).join('');
@@ -194,8 +204,8 @@ async function finish(){
 }
 async function saveLog(){
   if (!S || !S.over) return;
-  const R = S.entry0 != null ? resultR(S.entry0, S.stop00, S.sells, null) : null;
-  const body = {id: S.id, entry: S.entry0, stop: S.stop00, result_r: R == null ? null : +R.toFixed(2), result_pct: R == null ? null : +(S.sells.reduce((t, s) => t + (s.px / S.entry0 - 1) * s.frac, 0) * 100).toFixed(2),
+  const R = roundR(S.trades, null), P = roundPct(S.trades), T0 = S.trades[0];
+  const body = {id: S.id, entry: T0 ? T0.entry : null, stop: T0 ? T0.stop0 : null, result_r: R == null ? null : +R.toFixed(2), result_pct: P == null ? null : +P.toFixed(2), buys: S.trades.map(t => ({entry: t.entry, stop: t.stop0, at: t.at - S.start})),
     trades: S.sells.map(s => ({...s, at: s.at - S.start})), lines: S.lines, steps: S.maxCur - S.start + 1, note: $('memo').value.trim(),
     checks: Object.fromEntries(S.checksQ.map((q, k) => [q, !!document.querySelector(`#resChecks input[data-q="${k}"]`)?.checked]))};
   $('saveBtn').disabled = true;
@@ -205,8 +215,8 @@ async function saveLog(){
 }
 async function loadLog(){
   try{ const j = await getJ('/api/drill/log'); if (!j.ok) throw new Error(j.error); const it = j.items.slice().reverse();
-    const n = it.filter(r => r.result_r != null), w = n.filter(r => r.result_r > 0).length, sumR = n.reduce((t, r) => t + r.result_r, 0);
-    $('logBox').innerHTML = it.length ? `<div style="margin-bottom:6px">최근 ${it.length}판 · 매수 ${n.length}판 · 이긴 판 ${w} · 합계 ${(sumR >= 0 ? '+' : '') + sumR.toFixed(2)}R</div><table><thead><tr><th>저장</th><th>모드</th><th>종목</th><th>기준일</th><th>결과</th><th>메모</th></tr></thead><tbody>${it.map(r => `<tr><td class="mono">${esc((r.saved_at || '').slice(5, 16).replace('T', ' '))}</td><td>${r.mode === 'b' ? 'B' : 'A'}</td><td>${esc(r.name || '?')}</td><td class="mono">${esc(r.break_date || '')}</td><td class="mono ${r.result_r == null ? '' : r.result_r >= 0 ? 'up' : 'dn'}">${r.result_r == null ? '안 삼' : (r.result_r >= 0 ? '+' : '') + r.result_r.toFixed(2) + 'R'}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</tbody></table>` : '아직 기록이 없어.';
+    const n = it.filter(r => r.result_r != null && !oldMulti(r)), w = n.filter(r => r.result_r > 0).length, sumR = n.reduce((t, r) => t + r.result_r, 0);
+    $('logBox').innerHTML = it.length ? `<div style="margin-bottom:6px">최근 ${it.length}판 · 매수 ${n.length}판 · 이긴 판 ${w} · 합계 ${(sumR >= 0 ? '+' : '') + sumR.toFixed(2)}R</div><table><thead><tr><th>저장</th><th>모드</th><th>종목</th><th>기준일</th><th>결과</th><th>메모</th></tr></thead><tbody>${it.map(r => `<tr><td class="mono">${esc((r.saved_at || '').slice(5, 16).replace('T', ' '))}</td><td>${r.mode === 'b' ? 'B' : 'A'}</td><td>${esc(r.name || '?')}</td><td class="mono">${esc(r.break_date || '')}</td><td class="mono ${r.result_r == null || oldMulti(r) ? '' : r.result_r >= 0 ? 'up' : 'dn'}">${oldMulti(r) ? '계산 오류(합계에서 뺌)' : r.result_r == null ? '안 삼' : (r.result_r >= 0 ? '+' : '') + r.result_r.toFixed(2) + 'R'}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</tbody></table>` : '아직 기록이 없어.';
   }catch(e){ $('logBox').innerHTML = `<span class="bad">기록을 못 받았어: ${esc(e.message)}</span>`; }
 }
 // ── 차트 ──
@@ -253,7 +263,7 @@ function draw(){
   const mark = (i, px, up, txt) => { if (i < from) return; const x = X(i), yy = y(px); ctx.fillStyle = css(up ? '--c-up' : '--c-dn'); ctx.beginPath();
     if (up){ ctx.moveTo(x, yy + 4); ctx.lineTo(x - 6, yy + 14); ctx.lineTo(x + 6, yy + 14); } else { ctx.moveTo(x, yy - 4); ctx.lineTo(x - 6, yy - 14); ctx.lineTo(x + 6, yy - 14); }
     ctx.fill(); ctx.fillText(txt, x + 7, up ? yy + 16 : yy - 8); };
-  if (S.buyAt != null) mark(S.buyAt, S.entry0, true, '매수');
+  for (const t of S.trades) mark(t.at, t.entry, true, '매수');
   for (const s of S.sells) mark(s.at, s.px, false, s.why.replace(' 매도', ''));
 }
 cv.addEventListener('click', ev => {
