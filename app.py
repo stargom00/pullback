@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.441 [테마 단계 화면에 섹터 측정 요약(static/sector_run.json) — 재측정 docs/sector_run_hold.md]
+  - 첫 측정(sector_run_length)은 지수 정의 결함(하루 중앙값 누적)으로 무효 기록. 사용자 "응"으로 수익 식만 바꿔 새로 등록·실행.
+  - 결과: 새로 상위 5에 든 섹터 160번, 60거래일 안 최고 가운데 +10%(절반 +4~+22%) · 정점까지 35거래일 — 아무 날에 산 것(+12%)과 차이 없음. H1 기각.
+
 v5.440 [/drill 보유 일수 — 사용자 2026-12-14 "며칠 보유했는지도 보여줘. 매매가 끝나면"]
   - 산 날부터 마지막으로 판 날까지 거래일 수(holdDays). 다 팔면 기록 줄에 "매매 끝 · N거래일 보유", 결과 화면 매매별 줄, 지난 연습 표 "보유" 칸(hold_days 저장 — 옛 기록은 빈칸).
 
@@ -9495,7 +9499,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.440"
+VERSION = "v5.441"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
