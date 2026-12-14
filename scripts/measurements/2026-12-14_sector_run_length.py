@@ -20,6 +20,8 @@ MIN_BARS, MIN_PX, LEAD_TOP = 61, 3, 5          # leaders.py와 같은 값
 MIN_SECTORS, FRESH, HORIZON = 10, 20, 60
 FWD = (5, 10, 20, 40, 60)
 DAYS = 1500
+REGISTERED = {"tb2_enter", "tb2_content", "tb2_cosmetic", "tb2_travel", "tb2_robot", "tb2_semi", "tb2_semi_equip", "tb2_dementia", "tb2_optic", "tb2_security",
+              "tb2_space", "tb2_food", "tb2_power", "tb2_nuclear", "tb2_defense", "tb2_ship", "tb2_battery", "tb2_bio_obesity"}
 
 
 def sector_frames(C: pd.DataFrame, baskets: list):
@@ -137,6 +139,8 @@ def main():
     why = harness.check_run_window(["kr"])
     seed = json.load(open(os.path.join(ROOT, "theme_baskets_seed.json"), encoding="utf-8"))
     baskets = seed if isinstance(seed, list) else seed["baskets"]
+    baskets = [b for b in baskets if b["id"] in REGISTERED]      # 사전등록 당시 18개로 고정 — 등록 뒤 추가된 바구니(tb2_software, 같은 날 오후)는 뺀다
+    assert len(baskets) == 18, len(baskets)
     tks = sorted({m["ticker"] for b in baskets for m in b["members"]})
 
     def fetch(t):

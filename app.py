@@ -5,6 +5,8 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.432 [테마 바구니 "소프트웨어" 추가 — 사용자 2026-12-14 "추가해"(소보로 그림의 소프트웨어 10종목: NAVER·카카오·LG씨엔에스·한컴·셀바스AI·솔트룩스·코난테크놀로지·폴라리스오피스·이스트소프트·와이즈넛)]
+  - theme_baskets_seed.json tb2_software(씨앗 — 서버가 한 번 심는다). 주도 섹터 판은 바구니 수가 바뀌면 마지막 날 판을 다시 만든다(LEADERS_SNAP_V 3).
 v5.431 [테마 단계 /stage — 사용자 2026-12-14 "테마 오름과 내림을 내가 더 직관적으로 판단할 수 있게 보여줘. 지금 바닥에서 막출발하려는 AI다음 테마주가 뭔지"]
   - theme_stage.py: 섹터를 막 출발/상승 중/과열/꺾임/바닥·횡보/하락으로(5·20·60일 중앙 수익률 + 20일선 위 비율, 문턱 AI 어림값) + 60일 섹터 흐름선. 판에 저장(v=2).
   - /stage: 단계별 묶음 — 흐름선·5/20/60일·20일선 위 비율·주도주. 홈·계획·스캐너 홈에 연결. 표시 전용.
@@ -9459,7 +9461,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.431"
+VERSION = "v5.432"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23113,7 +23115,7 @@ def _leaders_member_df(t: str, bdata: dict, day: str):
     return df[pd.to_datetime(df.index).normalize() <= pd.Timestamp(day)]
 
 
-LEADERS_SNAP_V = 2     # 1 = 기준봉(v5.429, 값 없이 keybars 칸만) · 2 = 단계·흐름선(v5.431)
+LEADERS_SNAP_V = 3     # 3 = 소프트웨어 바구니 추가 뒤 다시 만들기(v5.432) · 1 = 기준봉(v5.429, 값 없이 keybars 칸만) · 2 = 단계·흐름선(v5.431)
 
 
 def _leaders_build_blocking(day: str) -> str:
