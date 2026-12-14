@@ -158,3 +158,12 @@ def test_js_profit_won():
     assert _node("[fmtWon(150000), fmtWon(-30000), fmtWon(2300000), fmtWon(5000), fmtWon(null)]") == ["+15.0만 원", "−3.0만 원", "+230만 원", "+5,000원", "-"]
     src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
     assert 'id="amt"' in src and "<th>수익금</th>" in src and "지금 수익금" in src
+
+
+def test_js_stop_by_close():
+    """v5.437 — 종가 손절: 장중에 손절가를 찍어도 종가가 위면 안 판다. 아래로 끝나면 종가에 판다."""
+    # [open, high, low, close, vol], 손절 97
+    assert _node("[stopFillClose([100,105,96,98,1],97), stopFillClose([100,105,94,95,1],97), stopFillClose([100,105,97,97,1],97), stopFillClose([95,99,94,98,1],97), stopFillClose([100,101,99,100,1],null)]") == [None, 95, None, None, None]
+    src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
+    assert src.count("byClose ? stopFillClose(b, S.pos.stop) : stopFill(b, S.pos.stop)") == 1
+    assert '<option value="close">' in src and src.index('<option value="close">') < src.index('<option value="touch">')   # 기본 = 종가

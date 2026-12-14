@@ -48,7 +48,7 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
 <ol><li>지난 봉을 보고 <b>저항선을 긋는다</b>(선 긋기 → 차트 클릭)</li>
 <li><b>다음 날 ▶</b>(또는 → 키)로 하루씩 넘긴다</li>
 <li>종가로 넘었고 다음 날 거래량이 받쳐 주면 <b>종가 매수</b> — 손절은 <b>선 바로 밑</b></li>
-<li>손절에 닿으면 자동으로 팔린다. 끝나면 결과(R)와 자가 체크</li></ol>
+<li><b>종가가 손절가 아래로 끝나면</b> 그날 종가에 자동으로 팔린다(장중에 찍고 올라오면 안 팔림 — 옆에서 "장중에 닿으면"으로 바꿀 수 있음). 끝나면 결과(R)와 자가 체크</li></ol>
 <b>B 추세 눌림</b>: 오르는 추세 안에서 RSI가 30 아래로 가는 구간. 추세선(T, 두 번 클릭)을 긋고, RSI 30 아래 → 추세선 근처 양봉 종가에 매수, 손절은 추세선 밑, 매도는 채널 상단·RSI 70 근처.<br>성공한 돌파만 고르지 않는다 — 실패하는 돌파도 그대로 섞여 있다. 훈련 전용.</div>
 <div class="main">
  <div class="box">
@@ -69,7 +69,7 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
   <div class="box">
    <div class="lb">한 번 매수 금액(만 원) — 수익금 계산용</div>
    <div class="row" style="margin-bottom:6px"><input class="num mono" id="amt" type="number" step="10" min="1" value="100" onchange="amtSave()"></div>
-   <div class="lb">손절가</div>
+   <div class="lb">손절가 · <select id="stopMode" onchange="stopModeSave()" style="font-size:12px"><option value="close">종가가 아래로 끝나면</option><option value="touch">장중에 닿으면</option></select></div>
    <div class="row"><input class="num mono" id="stop" type="number" step="any"><button class="btn" onclick="stopBelow()" title="종가 바로 밑의 내 선(추세선은 오늘 값) × 0.99">선 바로 밑</button></div>
    <div class="lb" id="rrLb" style="margin-top:4px"></div>
    <div class="row" style="margin-top:8px">
@@ -109,6 +109,8 @@ function maAt(bars, i, n){ if (i + 1 < n) return null; let s = 0; for (let k = i
 function volRatio(bars, i, n){ n = n || 20; if (i < n) return null; let s = 0; for (let k = i - n; k < i; k++) s += bars[k][4]; return s > 0 ? bars[i][4] / (s / n) : null; }
 // 손절 체결가: 시가가 이미 손절 아래면 시가(갭 하락), 장중에 닿으면 손절가. 안 닿으면 null.
 function stopFill(bar, stop){ if (stop == null) return null; if (bar[0] <= stop) return bar[0]; if (bar[2] <= stop) return stop; return null; }
+// 종가 손절: 종가가 손절가 아래로 끝난 날만 팔고, 체결가는 그날 종가(손절가보다 낮을 수 있다). 장중에 찍고 올라오면 안 판다.
+function stopFillClose(bar, stop){ return stop != null && bar[3] < stop ? bar[3] : null; }
 function nearestBelow(lines, px){ let b = null; for (const l of lines) if (l < px && (b == null || l > b)) b = l; return b; }
 function nearestAbove(lines, px){ let b = null; for (const l of lines) if (l > px && (b == null || l < b)) b = l; return b; }
 // 결과 R: 매도마다 (매도가-진입가)×비중을 더하고, 처음 손절폭(진입가-처음 손절)으로 나눈다. 아직 남은 비중은 last로 평가.
@@ -152,6 +154,7 @@ function rsiSeries(bars, n){ n = n || 14; const out = new Array(bars.length).fil
 // ── 순수 함수 끝 ──
 const AMT_DEFAULT = 100;   // 한 번 매수 금액(만 원) 기본값 — AI 어림값, 화면에서 바꿈
 function amtWon(){ const v = parseFloat($('amt').value); return (v > 0 ? v : AMT_DEFAULT) * 10000; }
+function stopModeSave(){ try{ localStorage.setItem('drill_stop_mode', $('stopMode').value); }catch(e){} }
 function amtSave(){ try{ localStorage.setItem('drill_amt', $('amt').value); }catch(e){} if (S) render(); loadLog(); }
 let S = null, TOOL = null, PEND = null, LOGS = [];
 const vals = () => S.lines.map(l => lineVal(l, S.cur));
@@ -205,7 +208,7 @@ function doSell(frac){ if (!S || !S.pos || S.over) return; sellAt(S.pos.left * f
 function nextDay(){
   if (!S || S.over || S.cur >= S.maxCur) return;
   S.cur++; const b = last();
-  if (S.pos){ const px = stopFill(b, S.pos.stop); if (px != null) sellAt(S.pos.left, px, px < S.pos.stop ? '손절(갭 하락)' : '손절'); }
+  if (S.pos){ const byClose = $('stopMode').value !== 'touch', px = byClose ? stopFillClose(b, S.pos.stop) : stopFill(b, S.pos.stop); if (px != null) sellAt(S.pos.left, px, byClose ? '손절(종가)' : px < S.pos.stop ? '손절(갭 하락)' : '손절'); }
   if (S.cur >= S.maxCur){ feed('마지막 날이야'); finish(); return; }
   render();
 }
@@ -228,7 +231,7 @@ async function saveLog(){
   if (!S || !S.over) return;
   const R = roundR(S.trades, null), P = roundPct(S.trades), T0 = S.trades[0];
   const body = {id: S.id, entry: T0 ? T0.entry : null, stop: T0 ? T0.stop0 : null, result_r: R == null ? null : +R.toFixed(2), result_pct: P == null ? null : +P.toFixed(2), buys: S.trades.map(t => ({entry: t.entry, stop: t.stop0, at: t.at - S.start})),
-    trades: S.sells.map(s => ({...s, at: s.at - S.start})), lines: S.lines, steps: S.maxCur - S.start + 1, note: $('memo').value.trim(),
+    trades: S.sells.map(s => ({...s, at: s.at - S.start})), stop_mode: $('stopMode').value, lines: S.lines, steps: S.maxCur - S.start + 1, note: $('memo').value.trim(),
     checks: Object.fromEntries(S.checksQ.map((q, k) => [q, !!document.querySelector(`#resChecks input[data-q="${k}"]`)?.checked]))};
   $('saveBtn').disabled = true;
   try{ const j = await getJ('/api/drill/log', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!j.ok) throw new Error(j.error);
@@ -307,6 +310,7 @@ document.addEventListener('keydown', ev => {
 });
 $('stop').addEventListener('input', render);
 window.addEventListener('resize', draw);
+try{ if (localStorage.getItem('drill_stop_mode') === 'touch') $('stopMode').value = 'touch'; }catch(e){}
 try{ const v = parseFloat(localStorage.getItem('drill_amt')); if (v > 0) $('amt').value = v; }catch(e){}
 draw(); loadLog();
 </script>

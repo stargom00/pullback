@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.437 [/drill 손절을 종가 기준으로 — 사용자 2026-12-14 "손절선에서 자꾸 털리는데 종가는 손절선 위에서 끝나도 털려. 손절을 종가로 바꿔야돼."]
+  - 기본 = 종가가 손절가 아래로 끝난 날 그날 종가에 매도(stopFillClose). 장중에 찍고 올라오면 유지. 체결가가 손절가보다 낮을 수 있어 한 번 손실이 -1R보다 커질 수 있다.
+  - 옛 방식(장중에 닿으면 손절가·갭이면 시가)은 선택으로 남김(브라우저에 기억). 기록에 stop_mode 저장.
+
 v5.436 [/drill 수익금 — 사용자 2026-12-14 "수익금이 안나오는데 수익금도 계산해줘. 손절선이 바로 밑인경우도 있어서 R도 중요하지만 수익금이 중요한것같아"]
   - 한 번 매수 금액(만 원, 기본 100 = AI 어림값, 브라우저에 기억) × 수익률 합 = 수익금. 옆 패널 "지금 수익금", 결과 화면, 지난 연습 표(수익률·수익금 칸 + 합계).
   - 옛 기록도 저장된 result_pct로 계산(두 번 산 옛 판은 빈칸). roundPct가 들고 있는 비중을 지금 종가로 평가.
@@ -9478,7 +9482,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.436"
+VERSION = "v5.437"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23745,7 +23749,7 @@ async def drill_log_post(request: Request):
     pid = str(b.get("id") or "")
     with _DRILL_LOCK:
         sec = dict(_DRILL_SECRETS.get(pid) or {})
-    keep = {k: b.get(k) for k in ("trades", "buys", "lines", "result_r", "result_pct", "entry", "stop", "checks", "note", "steps")}
+    keep = {k: b.get(k) for k in ("trades", "buys", "stop_mode", "lines", "result_r", "result_pct", "entry", "stop", "checks", "note", "steps")}
     keep["note"] = str(keep.get("note") or "")[:500]
     rec = {"id": pid, "saved_at": datetime.now(KST).isoformat(timespec="seconds"), **keep,
            **{k: sec.get(k) for k in ("ticker", "name", "break_date", "resistance", "mode")}}
