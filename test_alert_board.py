@@ -102,11 +102,14 @@ def test_log_manual_list_txt(srv):
     j = c.get("/api/alert-board").json()
     assert j["ok"] and j["layout"] == "0zrxNaq0"
     titles = [s["title"] for s in j["sections"]]
-    assert titles[:2] == ["보유", "직접 추가"] and titles[2].endswith("알림")
-    assert [i["sym"] for i in j["sections"][0]["items"]] == ["247540"]          # 종료(closed) 기록은 보유 아님
+    assert titles[:3] == ["매일 보기", "보유", "직접 추가"] and titles[3].endswith("알림")
+    assert [i["tv"] for i in j["sections"][0]["items"]] == [d["tv"] for d in ab.DAILY_DEFAULT]
+    assert [i["sym"] for i in j["sections"][1]["items"]] == ["247540"]          # 종료(closed) 기록은 보유 아님
     txt = c.get("/api/alert-board/tv.txt")
     assert txt.status_code == 200 and "attachment" in txt.headers["content-disposition"]
-    assert txt.text.startswith("###보유,KRX:247540,###직접 추가,KRX:030530,###") and txt.text.endswith("KRX:000660,NASDAQ:AAPL")
+    assert txt.text.startswith("###매일 보기,KRX:KOSPI,KRX:KOSDAQ,NASDAQ:IXIC,BINANCE:BTCUSDT.P,")
+    assert "CME_MINI:NQ1!,###보유,KRX:247540,###직접 추가,KRX:030530,###" in txt.text
+    assert txt.text.endswith("KRX:000660,NASDAQ:AAPL")
 
 
 def test_log_is_token_writable():
@@ -183,3 +186,20 @@ def test_startup_runs_repair():
     src = open(os.path.join(HERE, "app.py"), encoding="utf-8").read()
     s = src[src.index("async def _start_scheduler"):]
     assert s[:s.index("\nasync def ") if "\nasync def " in s else len(s)].count("asyncio.create_task(_ab_startup_repair())") == 1
+
+
+
+def test_daily_pinned_edit(srv):
+    app, c = srv
+    assert c.post("/api/alert-board/daily", json={"tv": "dxy", "action": "add"}).status_code == 400
+    r = c.post("/api/alert-board/daily", json={"tv": "tvc:dxy", "name": "달러인덱스", "action": "add"}).json()
+    assert r["daily"][-1] == {"tv": "TVC:DXY", "name": "달러인덱스"} and len(r["daily"]) == len(ab.DAILY_DEFAULT) + 1
+    r = c.post("/api/alert-board/daily", json={"tv": "KRX:KOSDAQ", "action": "remove"}).json()
+    assert "KRX:KOSDAQ" not in [x["tv"] for x in r["daily"]]
+    j = c.get("/api/alert-board").json()
+    assert j["sections"][0]["title"] == "매일 보기" and j["sections"][0]["items"][-1]["name"] == "달러인덱스"
+    assert c.get("/api/alert-board/tv.txt").text.startswith("###매일 보기,KRX:KOSPI,NASDAQ:IXIC,")
+
+
+def test_js_tvlink_full_symbol():
+    assert _node("tvLink('CME_MINI:NQ1!','L')") == "https://www.tradingview.com/chart/L/?symbol=CME_MINI%3ANQ1!"

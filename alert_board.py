@@ -71,10 +71,35 @@ def trim_log(log: list, today: str, days: int = LOG_DAYS) -> list:
     return [x for x in log if x["day"] >= cut]
 
 
-def sections(log: list, manual: list, watch: list, holdings: list, keep_days: list) -> list:
+# v5.426 사용자 2026-12-14 "종목판 상단에 내가 매일 확인해야하는 종목을 고정으로 넣어줘. 코스피지수, 코스닥지수, 나스닥지수, 비트코인,
+# 또 뭘봐야할까" — 앞 4개는 사용자 지정, 뒤 4개는 AI 추천(테더 도미넌스·원달러·필라델피아 반도체·나스닥 선물). 화면에서 더하고 뺄 수 있다.
+# 트레이딩뷰 심볼 그대로 저장한다(지수·코인·환율은 종목 코드 규칙이 달라 norm_sym을 거치지 않는다).
+DAILY_DEFAULT = [
+    {"tv": "KRX:KOSPI", "name": "코스피"},
+    {"tv": "KRX:KOSDAQ", "name": "코스닥"},
+    {"tv": "NASDAQ:IXIC", "name": "나스닥 종합"},
+    {"tv": "BINANCE:BTCUSDT.P", "name": "비트코인 선물"},
+    {"tv": "CRYPTOCAP:USDT.D", "name": "테더 도미넌스"},
+    {"tv": "FX_IDC:USDKRW", "name": "원달러 환율"},
+    {"tv": "NASDAQ:SOX", "name": "필라델피아 반도체"},
+    {"tv": "CME_MINI:NQ1!", "name": "나스닥 선물"},
+]
+_TV_SYM = re.compile(r"^[A-Z0-9_]{1,20}:[A-Z0-9_.!]{1,24}$")
+
+
+def norm_tv(s) -> str | None:
+    """매일 보기용 트레이딩뷰 심볼 'EXCHANGE:SYMBOL'(대문자). 이상하면 None."""
+    t = str(s or "").strip().upper()
+    return t if _TV_SYM.match(t) else None
+
+
+def sections(log: list, manual: list, watch: list, holdings: list, keep_days: list, daily: list | None = None) -> list:
     """[{title, kind, items:[{sym, name, labels, day?}]}] — keep_days = 남길 알림 날짜(최근 거래일 KEEP_DAYS개, 최신 먼저).
     한 종목은 한 섹션에만: 보유 > 관찰 > 직접 추가 > 알림(가장 최근 날)."""
     seen, out = set(), []
+    if daily:
+        out.append({"title": "매일 보기", "kind": "daily",
+                    "items": [{"sym": d["tv"], "tv": d["tv"], "name": d.get("name") or d["tv"]} for d in daily if norm_tv(d.get("tv"))]})
 
     def take(title, kind, rows):
         items = []
@@ -108,7 +133,7 @@ def tv_txt(secs: list, us_exch: dict | None = None) -> str:
     parts = []
     for s in secs:
         parts.append("###" + s["title"].replace(",", " "))
-        parts += [tv_symbol(i["sym"], us_exch) for i in s["items"]]
+        parts += [i.get("tv") or tv_symbol(i["sym"], us_exch) for i in s["items"]]
     return ",".join(parts)
 
 

@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.426 [종목판 맨 위 "매일 보기" — 사용자 2026-12-14 "상단에 내가 매일 확인해야하는 종목을 고정으로 … 코스피지수, 코스닥지수, 나스닥지수, 비트코인, 또 뭘봐야할까"]
+  - 기본 8개: 사용자 지정 4(KRX:KOSPI·KRX:KOSDAQ·NASDAQ:IXIC·BINANCE:BTCUSDT.P) + AI 추천 4(CRYPTOCAP:USDT.D·FX_IDC:USDKRW·NASDAQ:SOX·CME_MINI:NQ1!).
+  - 화면에서 트레이딩뷰 심볼로 더하기·빼기(POST /api/alert-board/daily, alert_board.json "daily"). txt 맨 앞 ###매일 보기 섹션.
 v5.425 [일봉 돌파 연습 /drill — 사용자 2026-12-13 "선을 넘을때 짧은 손절선으로 진입하기. 이걸 연습할래" → "일봉 연습 새로"]
   - 과거 KR 일봉(거래대금 상위 600 보통주)에서 "직전 고점대를 종가로 처음 넘은 날"이 든 구간을 무작위로 — 종목·날짜·저항은 숨김
     (서버 메모리 비밀, 끝날 때 공개). 성공·실패 돌파를 고르지 않음. 정의·숫자는 breakout_drill.py(AI 어림값, 측정 없음).
@@ -9437,7 +9440,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.425"
+VERSION = "v5.426"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23382,7 +23385,8 @@ def _ab_sections() -> dict:
              if (r.get("status") or "entered") == "entered"]
     with _WATCH_LIST_LOCK:
         watch = [{"sym": r.get("ticker"), "name": r.get("name"), "memo": r.get("memo")} for r in _rec_list_load(WATCH_LIST_PATH)]
-    secs = ab.sections(d["alerts"], d["manual"], watch, holds, _ab_keep_days(today, d["alerts"]))
+    secs = ab.sections(d["alerts"], d["manual"], watch, holds, _ab_keep_days(today, d["alerts"]),
+                       daily=d["daily"] if "daily" in d else ab.DAILY_DEFAULT)
     return {"sections": secs, "today": today, "keep_days": ab.KEEP_DAYS}
 
 
@@ -23500,6 +23504,24 @@ async def alert_board_manual(request: Request):
             d["manual"].append({"sym": sym, "name": name, "added": datetime.now(KST).strftime("%Y-%m-%d")})
         _ab_write(d)
     return JSONResponse({"ok": True, "sym": sym, "name": name, "count": len(d["manual"])})
+
+
+@app.post("/api/alert-board/daily")
+async def alert_board_daily(request: Request):
+    """매일 보기(맨 위 고정) 더하기·빼기. body {tv: 'TVC:DXY', name?, action: add|remove}. 처음 바꿀 때 기본 목록을 파일에 옮긴다."""
+    import alert_board as ab
+    b = await request.json()
+    action, tv = b.get("action"), ab.norm_tv(b.get("tv"))
+    if action not in ("add", "remove") or not tv:
+        return JSONResponse({"ok": False, "error": "트레이딩뷰 심볼은 거래소:심볼 꼴(예: TVC:DXY), action은 add 또는 remove"}, status_code=400)
+    with _AB_LOCK:
+        d = _ab_load()
+        daily = [x for x in (d["daily"] if "daily" in d else ab.DAILY_DEFAULT) if x["tv"] != tv]
+        if action == "add":
+            daily.append({"tv": tv, "name": (str(b.get("name") or "").strip() or tv)[:30]})
+        d["daily"] = daily
+        _ab_write(d)
+    return JSONResponse({"ok": True, "daily": daily})
 
 
 @app.get("/api/alert-board/tv.txt")
