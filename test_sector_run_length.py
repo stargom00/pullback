@@ -37,7 +37,8 @@ def test_events_and_outcomes():
     o = srl.outcome(I["s11"].values, top["s11"].values, mine[0])
     left = 230 - mine[0]                                      # 남은 상승 일수
     assert abs(o["peak60"] - (1.0045 ** left - 1)) < 0.03   # 하루 +1% − 섹터 11의 기본 −0.55% and abs(o["peak_day"] - left) <= 6
-    assert o["pre20"] > 0.02 and o["streak"] >= left and o["fwd60"] <= o["peak60"] + 1e-9
+    v = I["s11"].values
+    assert abs(o["pre20"] - (v[mine[0]] / v[mine[0] - 20] - 1)) < 1e-12 and o["streak"] >= left and o["fwd60"] <= o["peak60"] + 1e-9
     assert srl.outcome(I["s11"].values, top["s11"].values, len(C) - 10) is None   # 뒤 60봉이 없으면 뺀다
 
 
