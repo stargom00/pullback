@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.440 [/drill 보유 일수 — 사용자 2026-12-14 "며칠 보유했는지도 보여줘. 매매가 끝나면"]
+  - 산 날부터 마지막으로 판 날까지 거래일 수(holdDays). 다 팔면 기록 줄에 "매매 끝 · N거래일 보유", 결과 화면 매매별 줄, 지난 연습 표 "보유" 칸(hold_days 저장 — 옛 기록은 빈칸).
+
 v5.439 [/drill 섞어서 모드 — 사용자 2026-12-14 "문제가 돌파랑 눌림목이있는데, 그냥 다 섞어줘. 나눠져있으면 내가 예측하게됨."]
   - 모드 x(기본): 서버가 B 추세 눌림 1/3 · A 2/3(그 안에서 못 넘는 문제 35%)을 무작위로 고르고, 화면엔 어느 쪽인지 안 준다(끝날 때 공개).
     A만·B만 선택은 남김. 비율(MIX_B)은 AI 어림값.
@@ -9492,7 +9495,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.439"
+VERSION = "v5.440"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23772,7 +23775,7 @@ async def drill_log_post(request: Request):
     pid = str(b.get("id") or "")
     with _DRILL_LOCK:
         sec = dict(_DRILL_SECRETS.get(pid) or {})
-    keep = {k: b.get(k) for k in ("trades", "buys", "stop_mode", "lines", "result_r", "result_pct", "entry", "stop", "checks", "note", "steps")}
+    keep = {k: b.get(k) for k in ("trades", "buys", "stop_mode", "hold_days", "lines", "result_r", "result_pct", "entry", "stop", "checks", "note", "steps")}
     keep["note"] = str(keep.get("note") or "")[:500]
     rec = {"id": pid, "saved_at": datetime.now(KST).isoformat(timespec="seconds"), **keep,
            **{k: sec.get(k) for k in ("ticker", "name", "break_date", "resistance", "mode", "kind")}}

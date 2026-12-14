@@ -167,3 +167,12 @@ def test_js_stop_by_close():
     src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
     assert src.count("byClose ? stopFillClose(b, S.pos.stop) : stopFill(b, S.pos.stop)") == 1
     assert '<option value="close">' in src and src.index('<option value="close">') < src.index('<option value="touch">')   # 기본 = 종가
+
+
+def test_js_hold_days():
+    """v5.440 — 보유 일수 = 산 날부터 마지막으로 판 날까지 봉 수. 다 안 판 매매는 null."""
+    t = "[{at:10, sells:[{frac:1, at:11}]}, {at:12, sells:[{frac:0.5, at:15},{frac:0.5, at:20}]}, {at:30, sells:[{frac:0.5, at:31}]}, {at:40, sells:[]}]"
+    assert _node(f"holdDays({t})") == [1, 8, None, None]
+    assert _node(f"[holdSum({t}), holdSum([]), holdSum([{{at:5, sells:[{{frac:1, at:5}}]}}])]") == [9, None, 0]
+    src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
+    assert "<th>보유</th>" in src and "hold_days: holdSum(S.trades)" in src and "거래일 보유" in src
