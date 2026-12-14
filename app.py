@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.429 [주도 섹터 기준봉 /keybar — 사용자 2026-12-14 "기준봉이 매우 중요 … 메뉴에 넣으면 좋겠음. 결국은 주도주종목에서 기준봉이 뜨느냐를 먼저 보는거야"]
+  - keybar.py: 양봉·전일 대비 +10%·거래량 20일 평균 3배·거래대금 200억 이상(전부 AI 어림값). 주도 섹터 판을 만들 때 같은 일봉으로 계산해 판에 저장(keybars).
+  - /keybar: 섹터 순위별 기준봉 종목 — 날짜·크기·지금 위치(고가 위/윗절반/아랫절반/저가 이탈)·눌림 거래량 비율·고가·중간·저가. 홈·계획 페이지에 연결. 표시 전용.
 v5.428 [돌파 연습에 B 추세 눌림 모드 — 사용자 2026-12-14 "응 만들어서 같이 붙여줘"]
   - /drill 모드 선택(A 돌파 / B 추세 눌림). B 문제 = 오르는 추세(120일선 상승 + 최근 60봉 절반 이상 120일선 위) 안에서 일봉 RSI14가 30 아래로 처음 간 날(AI 어림값).
   - 차트에 RSI 칸, 추세선 긋기(T, 두 번 클릭), "선 바로 밑" 손절이 추세선의 오늘 값도 쓴다. 자가 체크는 모드별. 기록에 mode.
@@ -9448,7 +9451,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.428"
+VERSION = "v5.429"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23136,7 +23139,9 @@ def _leaders_build_blocking(day: str) -> str:
         n_ok = sum(1 for s in stats.values() if s)
         snap = {"day": day, "built_at": datetime.now(KST).isoformat(timespec="seconds"), "market": mk, "verdict": ld.market_verdict(mk),
                 "baskets": ranked, "lead_ids": lead_ids, "top20_known": bool(top20), "rs_known": bool(rs),
-                "n_tickers": len(tks), "n_ok": n_ok, "n_stale": len(stale)}
+                "n_tickers": len(tks), "n_ok": n_ok, "n_stale": len(stale),
+                # v5.429 기준봉: 같은 일봉으로 섹터 종목 중 최근 20거래일 안에 기준봉이 뜬 것(정의 keybar.py — AI 어림값, 표시 전용)
+                "keybars": __import__("keybar").board(ranked, {t: df for t, df in dfs.items() if stats.get(t)})}
         days[day] = snap
         _leaders_write(ld.trim(days))
     if n_ok == 0:
@@ -23157,7 +23162,8 @@ async def _maybe_build_leaders():
         return
     day = _last_kr_trading_day(thru)
     try:
-        if day in _leaders_load():
+        have = _leaders_load()
+        if day in have and "keybars" in have[day]:      # v5.429: 기준봉 칸이 없는 옛 판은 한 번 다시 만든다
             return
         if day == now.strftime("%Y-%m-%d") and day not in _turnover_rank_load():
             return
@@ -23647,6 +23653,12 @@ def _drill_new_blocking(seed=None, mode: str = "a") -> dict:
 async def plan_page():
     """v5.427 내 매매 계획 · 오늘 루틴(정적 설계 + 주도 섹터·연습 진행 표시)."""
     return FileResponse("static/plan.html", headers=_NO_CACHE_HEADERS)
+
+
+@app.get("/keybar")
+async def keybar_page():
+    """v5.429 주도 섹터 기준봉(자료 = /api/leaders 판의 keybars)."""
+    return FileResponse("static/keybar.html", headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/drill")
