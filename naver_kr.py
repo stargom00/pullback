@@ -295,6 +295,23 @@ def fetch_market_pages(page_size: int = 100, workers: int = 16) -> tuple[list, d
     return out, stats
 
 
+def fetch_market_snapshot(page_size: int = 100, workers: int = 16) -> tuple[dict, dict]:
+    """v5.448 동시호가용 — 전 종목(ETF·ETN 제외) {code: {name, market, px, vol, value(원), at(마지막 체결 시각 ISO)}}.
+    fetch_market_pages 원본의 Raw 값(누적 거래량·거래대금·현재가)을 그대로 쓴다. 값이 없는 줄은 버린다."""
+    pages, st = fetch_market_pages(page_size, workers)
+    out = {}
+    for market, s in pages:
+        code, name = s.get("itemCode"), s.get("stockName")
+        if not code or not name or s.get("stockEndType") != "stock" or _is_etf_like(str(name)):
+            continue
+        try:
+            out[str(code)] = {"name": str(name), "market": "KS" if market == "KOSPI" else "KQ", "px": float(s["closePriceRaw"]),
+                              "vol": int(s["accumulatedTradingVolumeRaw"]), "value": int(s["accumulatedTradingValueRaw"]), "at": s.get("localTradedAt")}
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out, {**st, "rows": len(out)}
+
+
 def fetch_market_quotes(page_size: int = 100, workers: int = 16) -> tuple[dict, dict]:
     """v5.396 KR 전 종목 현재가·화면 등락률을 한 번에 — marketValue 목록(코스피·코스닥)을 페이지로 훑는다.
     반환 ({6자리 코드: parse_quote 결과}, stats{total, fetched, failed_pages}). 종목마다 basic을 부르면 테마 바구니 500여 종목에

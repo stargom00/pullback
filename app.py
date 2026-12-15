@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.448 [장 마감 동시호가: 평소보다 터진 종목 /auction — 사용자 2026-12-15 "상위20종목 말고 평소보다 3시 31분에 거래량이 평소보다 터진 종목들을 걸러낼 수 잇어?"]
+  - close_auction.py(순수) + naver_kr.fetch_market_snapshot: 전 종목 시세 목록을 접수 중(15:20~15:30)·체결 직후(15:30~15:40)에 찍어 차이 = 동시호가 체결.
+    거래대금·거래량·방향(정규장 마지막 가격 대비)·그날 거래대금 중 비중·평소(앞선 기록일 최대 20일 중앙값) 대비 배수. 3배 이상 = "터짐"(AI 어림값).
+  - 전용 루프 _close_auction_loop(30초, 그 시간대에만 일함 — 4분 스케줄러는 창을 놓칠 수 있다). 앞 스냅샷은 파일에(재시작 대비). 상태는 /api/close-auction의 state.
+  - 평소 대비 배수는 기록이 3거래일 쌓인 뒤부터. 그 전엔 비중 순. 장 시간이 다른 날(15:20 뒤에도 정규 체결)은 건너뛴다. 표시 전용 · 측정 전.
+
 v5.447 [1분 훈련 규칙 추가: 장 마감 동시호가 결과 읽기 — 사용자 2026-12-15 책 사진 4장(4.5 동시호가 추종, p279-282). "사례를 계속 보낼테니까 규칙으로 모아두고"(12-09)에 따름]
   - static/replay_rules.json에 close_auction(자리 찾기 없음 — 모든 문제에 과제로). naver 1분봉에선 동시호가 결과가 15:30 봉으로 찍힌다(책 그림은 15:31, 꿈비 10-06 실측: 15:17 다음이 15:30).
 
@@ -9328,6 +9334,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/theme-baskets",
     # v5.403: 거래대금 상위 순위 읽기(GET·읽기 전용 — turnover_rank_api 본문에 쓰기 없음).
     "/api/turnover-rank",
+    "/api/close-auction",
     "/api/watch-list",          # v5.410 관찰 종목 한 목록(봇 07:00·관찰종목 명령이 읽음)
     # v5.406: 주도 섹터 판 읽기(GET·읽기 전용 — leaders_api 본문에 쓰기 없음).
     "/api/leaders",
@@ -9525,7 +9532,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.447"
+VERSION = "v5.448"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -13952,6 +13959,7 @@ async def _start_scheduler():
         print(f"[lowpoint-evals] ⚠️ 희석 방향 이관 실패: {type(e).__name__}: {e}", flush=True)
     asyncio.create_task(_lp_floor_catchup())   # v5.367: 저점관리 결과 파일이 아직 없으면 시작 직후 1회
     asyncio.create_task(_scheduler_loop())
+    asyncio.create_task(_close_auction_loop())   # v5.448: 장 마감 동시호가 스냅샷(15:20~15:40만 일한다)
 
 
 async def _lp_floor_catchup():
@@ -23173,6 +23181,127 @@ async def turnover_rank_api(day: str = "", hist: int = 10):
     grid = [{"day": d, "top": [{"rank": r["rank"], "code": r["code"], "name": r["name"]} for r in days[d][:tr.SHOW_TOP]]} for d in order]
     return JSONResponse(_clean_nan({"ok": True, "analysis": a, "grid": grid,
                                     "rule": {"show": tr.SHOW_TOP, "keep": tr.KEEP_TOP, "record_after_hm": KR_CLOSE_CONFIRMED_HM}}))
+
+
+# ── v5.448 장 마감 동시호가: 평소보다 터진 종목 — close_auction.py ─────────────────────────
+# 사용자 2026-12-15 "상위20종목 말고 평소보다 3시 31분에 거래량이 평소보다 터진 종목들을 걸러낼 수 잇어?"
+# 전 종목 시세 목록을 접수 중(15:20~15:30)·체결 직후(15:30~15:40)에 찍어 차이를 동시호가 체결로 본다. 스케줄러(4분 주기 + 긴 작업)는
+# 9분짜리 창을 놓칠 수 있어 전용 루프를 둔다. 유료 API 아님(naver). 표시 전용 · 측정 전.
+CLOSE_AUCTION_PATH = _resolve_persistent_path("close_auction.json")
+CLOSE_AUCTION_PRE_PATH = _resolve_persistent_path("close_auction_pre.json")   # 재시작에 대비해 앞 스냅샷을 파일로
+_CLOSE_AUCTION_LOCK = _threading.RLock()
+_close_auction_state = {"day": None, "pre_at": None, "status": "대기", "detail": ""}
+
+
+def _close_auction_load() -> dict:
+    if not os.path.exists(CLOSE_AUCTION_PATH):
+        return {"days": {}, "names": {}}
+    with open(CLOSE_AUCTION_PATH, encoding="utf-8") as f:
+        d = _json.load(f) or {}
+    return {"days": d.get("days") or {}, "names": d.get("names") or {}}
+
+
+def _close_auction_write(path: str, obj: dict):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        _json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def _close_auction_tick_blocking(now_kst) -> str:
+    """한 번 깨어날 때 할 일. 반환 = 한 일(로그용). 창 밖이면 ''."""
+    import close_auction as ca
+    import naver_kr
+    day, t = now_kst.strftime("%Y-%m-%d"), now_kst.strftime("%H:%M:%S")
+    st = _close_auction_state
+    if st["day"] != day:
+        st.update(day=day, pre_at=None, status="대기", detail="")
+    if not is_trading_day("kr", now_kst):
+        return ""
+    with _CLOSE_AUCTION_LOCK:
+        if ca.PRE_FROM <= t <= ca.PRE_TO:
+            snap, fs = naver_kr.fetch_market_snapshot()
+            if fs.get("failed_pages") or len(snap) < 1000:
+                st.update(status="앞 스냅샷 실패", detail=f"종목 {len(snap)} · 실패 페이지 {fs.get('failed_pages')}")
+                return f"앞 스냅샷 실패({st['detail']})"
+            ok, frac, n = ca.pre_ok(snap, day)
+            if not ok:
+                st.update(status="건너뜀", detail=f"15:20 이후에도 정규 체결이 이어짐(접수 중 비율 {frac}, {n}종목) — 장 시간이 다른 날로 보고 오늘은 기록하지 않음")
+                return st["detail"]
+            _close_auction_write(CLOSE_AUCTION_PRE_PATH, {"day": day, "at": t, "snap": snap})
+            st.update(pre_at=t, status="앞 스냅샷", detail=f"{t} {len(snap)}종목")
+            return f"앞 스냅샷 {t} {len(snap)}종목"
+        if ca.POST_FROM <= t <= ca.POST_TO:
+            data = _close_auction_load()
+            if day in data["days"] or st["status"] == "건너뜀":
+                return ""
+            if not os.path.exists(CLOSE_AUCTION_PRE_PATH):
+                st.update(status="앞 스냅샷 없음", detail="15:20~15:30에 서버가 못 찍음 — 오늘은 기록 없음")
+                return st["detail"]
+            with open(CLOSE_AUCTION_PRE_PATH, encoding="utf-8") as f:
+                pre = _json.load(f)
+            if pre.get("day") != day:
+                st.update(status="앞 스냅샷 없음", detail="15:20~15:30에 서버가 못 찍음 — 오늘은 기록 없음")
+                return st["detail"]
+            post, fs = naver_kr.fetch_market_snapshot()
+            if fs.get("failed_pages") or len(post) < 1000:
+                st.update(status="뒤 스냅샷 실패", detail=f"종목 {len(post)} · 실패 페이지 {fs.get('failed_pages')} — 다음 분에 다시")
+                return st["detail"]
+            ok, frac = ca.post_ready(pre["snap"], post, day)
+            if not ok:
+                st.update(status="체결 대기", detail=f"동시호가 체결 반영 비율 {frac} — 다음 분에 다시")
+                return st["detail"]
+            rows = ca.auction(pre["snap"], post, day)
+            if not rows:
+                st.update(status="체결 0건", detail="차이가 난 종목이 없음 — 다음 분에 다시")
+                return st["detail"]
+            data["days"][day] = rows
+            data["days"] = ca.trim(data["days"])
+            data["names"].update({c: {"name": r["name"], "market": r["market"]} for c, r in post.items()})
+            data["meta"] = {**(data.get("meta") or {}), day: {"pre_at": pre.get("at"), "post_at": t, "n": len(rows), "ready": frac}}
+            _close_auction_write(CLOSE_AUCTION_PATH, data)
+            st.update(status="기록", detail=f"앞 {pre.get('at')} · 뒤 {t} · {len(rows)}종목")
+            return f"기록 {day}: {st['detail']}"
+    return ""
+
+
+async def _close_auction_loop():
+    """30초마다 깨어나 15:20~15:40(KST)에만 일한다. 그 밖엔 시각만 보고 잔다."""
+    import close_auction as ca
+    await asyncio.sleep(45)
+    while True:
+        try:
+            now = datetime.now(KST)
+            t = now.strftime("%H:%M:%S")
+            if ca.PRE_FROM <= t <= ca.POST_TO:
+                msg = await asyncio.get_event_loop().run_in_executor(None, _close_auction_tick_blocking, now)
+                if msg:
+                    print(f"[close-auction] {msg}", flush=True)
+                await asyncio.sleep(50)
+                continue
+        except Exception as e:
+            _close_auction_state.update(status="오류", detail=f"{type(e).__name__}: {e}")
+            print(f"[close-auction] ⚠️ {type(e).__name__}: {e}", flush=True)
+        await asyncio.sleep(30)
+
+
+@app.get("/api/close-auction")
+async def close_auction_api(day: str = "", min_mil: float = 1000):
+    """장 마감 동시호가 목록(봇 읽기 개방 — GET·읽기 전용). day 없으면 마지막 기록일."""
+    import close_auction as ca
+    try:
+        data = _close_auction_load()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+    b = ca.board(data["days"], data["names"], day or None, max(0.0, float(min_mil)))
+    return JSONResponse(_clean_nan({"ok": True, **b, "days": sorted(data["days"]), "state": _close_auction_state,
+                                    "rule": {"burst_x": ca.BURST_X, "min_base_days": ca.MIN_BASE_DAYS, "base_days": ca.BASE_DAYS,
+                                             "pre": [ca.PRE_FROM, ca.PRE_TO], "post": [ca.POST_FROM, ca.POST_TO]}}))
+
+
+@app.get("/auction")
+async def auction_page():
+    return FileResponse("static/auction.html", headers=_NO_CACHE_HEADERS)
 
 
 # ── v5.406 주도 섹터 판 — leaders.py ────────────────────────────────────────────────

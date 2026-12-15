@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>동시호가</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--a:#c8402f;--b:#2f62c8;--warn:#b8352a}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--a:#ef6f5e;--b:#6f9bf0;--warn:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.55}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left)) 90px}
+h1{font-size:20px;margin:0 0 4px}.sub{color:var(--n-muted);font-size:13px;margin:0 0 12px}
+.box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.box h2{font-size:15px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 6px;border-top:1px solid var(--n-line);text-align:left;vertical-align:top}th{color:var(--n-muted);font-weight:500;border-top:0}
+a.go{display:inline-block;border:1px solid var(--n-line2);border-radius:8px;padding:2px 9px;text-decoration:none;color:var(--n-accent);font-weight:600;white-space:nowrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:620px){.two{grid-template-columns:1fr}}
+.card{border:1px solid var(--n-line2);border-radius:10px;padding:10px 12px}.card h3{margin:0 0 6px;font-size:14px}
+.card.a h3{color:var(--a)}.card.b h3{color:var(--b)}
+.card ul{margin:0;padding-left:18px}.card li{margin:2px 0}
+.mut{color:var(--n-muted);font-size:12px}.warn{color:var(--warn)}
+.bar{height:10px;border-radius:6px;background:var(--n-line);overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--n-accent)}
+.big{font-size:18px;font-weight:700}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;margin:2px 4px 0 0;border-radius:999px;border:1px solid var(--n-line2)}
+.help{font-size:12px;color:var(--n-muted);margin-top:6px}
+</style>
+</head><body>
+<div class="wrap">
+<h1>🔔 장 마감 동시호가</h1>
+<p class="sub" id="sub">불러오는 중…</p>
+<div class="box" style="padding:8px 12px">
+ <select id="day" onchange="load()"></select>
+ <label><input type="radio" name="mn" value="1000" checked onchange="load()"> 10억 이상</label>
+ <label><input type="radio" name="mn" value="5000" onchange="load()"> 50억 이상</label>
+ <label><input type="radio" name="dr" value="all" checked onchange="paint()"> 전체</label>
+ <label><input type="radio" name="dr" value="up" onchange="paint()"> 올려서 끝남</label>
+ <label><input type="radio" name="dr" value="dn" onchange="paint()"> 밀림</label>
+</div>
+<div class="box"><div style="overflow-x:auto"><table id="tb"></table></div></div>
+<div class="help"><b>재는 법</b>: 전 종목 시세를 동시호가 접수 중(15:20~15:30)과 체결 직후(15:30~15:40)에 한 번씩 찍어, 늘어난 거래량·거래대금을 동시호가 체결로 본다.
+<b>평소 대비</b> = 그 종목의 앞선 기록일(최대 20일) 동시호가 거래대금 가운데 값의 몇 배인가. 기록이 3거래일 쌓이기 전엔 비어 있고, 그동안은 <b>비중</b>(그날 거래대금 중 동시호가가 차지한 몫) 순으로 본다.
+<b>방향</b> = 정규장 마지막 체결가 대비 동시호가 가격. 책(4.5 동시호가 추종)의 읽는 법: 큰 금액이 찍히며 올려서 끝나면 들어온 흔적, 밀리면 나간 흔적 — 다만 차트 자리가 먼저다.
+3배·10억은 임시로 정한 값이고 측정한 적 없다. 지수에 편입·제외되는 날, 선물옵션 만기일에는 많은 종목에서 한꺼번에 크게 찍힌다. 장 시간이 바뀐 날은 기록하지 않는다. 표시 전용.</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// ── 순수 함수(test_close_auction.py가 node로 실행) ──
+function eok(mil){if(mil==null)return '-';const e=mil/100;return e>=100?Math.round(e).toLocaleString()+'억':e.toFixed(1)+'억'}
+function pickRows(rows,dr){return rows.filter(r=>dr==='all'||(dr==='up'?r.dir_pct>0:r.dir_pct<0))}
+function dirText(p){return p>0?'▲ +'+p.toFixed(2)+'%':p<0?'▼ '+p.toFixed(2)+'%':'– 0.00%'}
+function subText(j){if(!j.day)return '아직 기록이 없어 — 거래일 15:31쯤 첫 기록이 생긴다 · 서버 상태: '+j.state.status+(j.state.detail?' ('+j.state.detail+')':'');
+  return j.day+' · 동시호가 체결 '+j.n_all.toLocaleString()+'종목 중 '+j.rows.length+'종목 · '+(j.base_days<j.rule.min_base_days?'평소 대비는 기록 '+j.rule.min_base_days+'거래일부터(지금 '+j.base_days+'일) — 비중 순':'평소 = 앞선 '+j.base_days+'거래일 가운데 값')}
+// ── 순수 함수 끝 ──
+let J=null;
+function paint(){if(!J)return;const dr=document.querySelector('input[name=dr]:checked').value,rows=pickRows(J.rows,dr);
+  $('tb').innerHTML='<tr><th>종목</th><th>동시호가 거래대금</th><th>평소 대비</th><th>비중</th><th>방향</th><th>가격</th></tr>'+(rows.length?rows.slice(0,150).map(r=>
+    `<tr><td><a class="go" href="/company?q=${esc(r.code)}">${esc(r.name)}</a></td><td>${eok(r.value_mil)}</td>`+
+    `<td>${r.mult==null?'<span class="mut">-</span>':`<b style="color:${r.burst?'var(--a)':'inherit'}">${r.mult}배</b>`}</td><td class="mut">${r.share_pct==null?'-':r.share_pct+'%'}</td>`+
+    `<td><b style="color:${r.dir_pct>0?'var(--a)':r.dir_pct<0?'var(--n-accent)':'inherit'}">${dirText(r.dir_pct)}</b></td><td class="mut">${r.pre_px.toLocaleString()} → ${r.px.toLocaleString()}</td></tr>`).join(''):'<tr><td colspan="6" class="mut">조건에 맞는 종목이 없어</td></tr>')}
+async function load(){try{const mn=document.querySelector('input[name=mn]:checked').value,d=$('day').value;
+  J=await (await fetch('/api/close-auction?min_mil='+mn+(d?'&day='+d:''))).json();if(!J.ok)throw new Error(J.error);
+  if(!$('day').options.length)$('day').innerHTML=J.days.slice().reverse().map(x=>`<option>${esc(x)}</option>`).join('');
+  $('sub').textContent=subText(J);paint()}catch(e){$('sub').textContent='못 불러왔어 — '+e.message}}
+load();
+</script>
+<script src="/static/ui.js?v=5.413" defer></script>
+</body></html>
