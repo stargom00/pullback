@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.452 [새로 뜬 테마 — 몇 번째 신호인지. 사용자 2026-12-15 "첫 신호는 첫신호라고 알려줘. 첫신호 그리규 두번째 세번째를 … 각 몇번째인지알려주면 좋을듯"]
+  - theme_money.signals: 강한 날마다 nth(한 흐름 = 강한 날 사이가 10거래일 이상 비지 않는 동안, 그 안에서 몇 번째 강한 날인지 — 1 = 첫 신호) · since(첫 신호 날짜).
+    기록이 모자라 흐름의 시작까지 못 거슬러 올라가면 nth_open("n번째 이상"). 첫 신호 규칙은 v5.451 그대로(ignite = nth 1만).
+  - /api/theme-money의 ignite·now.ignite가 이어지는 신호(2번째 이상)까지 담는다. /money에 "첫 신호"·"n번째" 표시. 얼마냐봇 v3.15. 표시·알림 전용 · 측정 전.
 v5.451 [새로 뜬 테마 — 사용자 2026-12-15 "국장은 테마라 이게 정말 중요한데, 초반에 12월 3일 이때 내가 알아야돼. 방법찾아봐" → "응. 알림은 봇으로도 보내주고, 홈에 만든 테마 페이지에서도 확인할 수 잇게해줘"]
   - 내 바구니 20개만 보면 처음 보는 테마를 놓친다(지역화폐 바구니는 12-15에야 만들었다) → 네이버 테마 전체(260여 개)에 같은 쏠림 계산을 매일 돌린다.
     naver_kr.fetch_themes(목록 + 구성 종목, 7일에 한 번 갱신) · _maybe_build_theme_wide(확정 종가 뒤 하루 한 번, 종목 2,400여 개 일봉 4분쯤) → theme_wide.json(60일).
@@ -9554,7 +9558,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.451"
+VERSION = "v5.452"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23514,9 +23518,10 @@ def _theme_wide_build_blocking(day: str) -> str:
         own = _theme_money_load()
         allr = tm.join_days(own, _theme_wide_load())
     ds = [d for d in sorted(allr) if d < day]
-    hits = tm.ignite(allr.get(day) or [], [allr[d] for d in ds])
+    sig = tm.signals(allr.get(day) or [], [allr[d] for d in ds], ds)
+    hits = [x for x in sig if x["nth"] == 1]
     return (f"{day} 기록 — 테마 {len(baskets)} · 종목 {len(tks) - failed}/{len(tks)} · 계산 {len(fresh)}일 · "
-            f"새로 뜬 테마 {len(hits)}개 {[h['name'] for h in hits[:5]]}")
+            f"새로 뜬 테마 {len(hits)}개 {[h['name'] for h in hits[:5]]} · 이어지는 신호 {len(sig) - len(hits)}개")
 
 
 async def _maybe_build_theme_wide():
@@ -23590,15 +23595,17 @@ async def theme_money_api(day: str = "", live: int = 1):
                    "age_sec": None if not c["at"] else int(time.time() - c["at"])}
             if c["rows"] is not None and c["date"]:
                 # 장중 지금의 새로 뜬 테마 — 앞 날 = 시세 날짜보다 앞선 기록(오늘 기록이 이미 쌓였으면 그건 빼고 본다)
-                now["ignite"] = tm.ignite(c["rows"] + (c.get("wide") or []), [allr[x] for x in sorted(allr) if x < c["date"]])
+                pd_ = [x for x in sorted(allr) if x < c["date"]]
+                now["ignite"] = tm.signals(c["rows"] + (c.get("wide") or []), [allr[x] for x in pd_], pd_)
         except Exception as e:
             now = {"rows": None, "date": None, "error": f"{type(e).__name__}: {e}", "base_day": last, "age_sec": None}
     wrows = [r for r in (wide.get(d) or []) if r.get("mult") is not None][:tm.WIDE_TOP]
     return JSONResponse(_clean_nan({"ok": True, "day": d, "rows": days.get(d) or [], "days": sorted(days), "history": tm.history(days), "now": now,
                                     "wide": {"day": d if d in wide else None, "rows": wrows, "last": wlast, "n_days": len(wide),
                                              "error": _theme_wide_state["error"], "running": _theme_wide_running},
-                                    "ignite": {"day": tm.ignite(allr.get(d) or [], [allr[x] for x in sorted(allr) if x < d]) if d else [],
-                                               "recent": tm.ignite_history(allr, 20)},
+                                    # v5.452 신호마다 nth(그 흐름에서 몇 번째 강한 날인지 — 1 = 첫 신호) · since(첫 신호 날짜)
+                                    "ignite": {"day": tm.signals(allr.get(d) or [], [allr[x] for x in sorted(allr) if x < d], [x for x in sorted(allr) if x < d]) if d else [],
+                                               "recent": tm.signal_history(allr, 20)},
                                     "rule": {"win": tm.WIN, "big_up": tm.BIG_UP, "limit_up": tm.LIMIT_UP, "ign_mult": tm.IGN_MULT, "ign_chg": tm.IGN_CHG,
                                              "ign_quiet": tm.IGN_QUIET, "ign_min_eok": tm.IGN_MIN_EOK}}))
 

@@ -147,18 +147,13 @@ def strong(r: dict) -> bool:
             and (r.get("value_eok") or 0) >= IGN_MIN_EOK and (r.get("n") or 0) >= IGN_MIN_N)
 
 
-def ignite(today_rows: list, prev_days: list) -> list:
-    """today_rows = 그날(또는 장중 지금) 줄, prev_days = 그 앞 날들의 줄 목록(오래된 → 최근, 마지막 IGN_QUIET개만 본다).
-    그 테마의 직전 기록(쏠림이 계산된 날)이 IGN_MIN_PREV일에 못 미치면 판단하지 않는다(조용했는지 모른다)."""
-    seen, was = {}, set()
-    for rows in prev_days[-IGN_QUIET:]:
-        for r in rows:
-            if r.get("mult") is not None:
-                seen[r["id"]] = seen.get(r["id"], 0) + 1
-            if strong(r):
-                was.add(r["id"])
-    hits = [r for r in today_rows or [] if strong(r) and r["id"] not in was and seen.get(r["id"], 0) >= IGN_MIN_PREV]
-    hits.sort(key=lambda r: -r["mult"])
+def _marks(rows: list) -> tuple:
+    """(강한 날인 테마 id 집합, 쏠림이 계산된 테마 id 집합)"""
+    return {r["id"] for r in rows if strong(r)}, {r["id"] for r in rows if r.get("mult") is not None}
+
+
+def _group(hits: list) -> list:
+    hits = sorted(hits, key=lambda r: -r["mult"])
     out = []
     for r in hits:
         tk = {t["ticker"] for t in r.get("top") or []}
@@ -170,15 +165,59 @@ def ignite(today_rows: list, prev_days: list) -> list:
     return out
 
 
-def ignite_history(days: dict, last: int = 20) -> list:
-    """최근 last일의 날짜별 새로 뜬 테마 — [{day, items}] (최근 → 과거, 없는 날은 뺀다)."""
+def _signals(today_rows: list, marks: list, days: list = None) -> list:
+    """marks = 앞 날들의 _marks(오래된 → 최근), days = 그 날짜들(since 표시용).
+    v5.452 몇 번째 신호인지: 한 흐름 = 강한 날 사이가 IGN_QUIET거래일 이상 비지 않는 동안. nth = 그 흐름에서 오늘이 몇 번째 강한 날인지(1 = 첫 신호),
+    since = 그 흐름의 첫 신호 날짜. 기록이 모자라 흐름의 시작을 끝까지 못 거슬러 올라갔으면 nth_open = True("n번째 이상").
+    첫 신호(nth 1)는 그 테마의 직전 IGN_QUIET일 안 기록이 IGN_MIN_PREV일 이상일 때만 낸다(조용했는지 모르면 판단 안 함)."""
+    first, more = [], []
+    for r in today_rows or []:
+        if not strong(r):
+            continue
+        tid, nth, gap, since, opened = r["id"], 1, 0, None, True
+        for k in range(len(marks) - 1, -1, -1):
+            if tid in marks[k][0]:
+                nth, gap, since = nth + 1, 0, (days[k] if days else None)
+            else:
+                gap += 1
+                if gap >= IGN_QUIET:
+                    opened = False
+                    break
+        if nth == 1:
+            if sum(tid in m[1] for m in marks[-IGN_QUIET:]) < IGN_MIN_PREV:
+                continue
+            first.append({**r, "nth": 1, "since": None, "nth_open": False})
+        else:
+            more.append({**r, "nth": nth, "since": since, "nth_open": opened})
+    return _group(first) + _group(more)
+
+
+def signals(today_rows: list, prev_days: list, days: list = None) -> list:
+    """그날(또는 장중 지금)의 신호 전부 — 첫 신호가 앞, 이어지는 신호(2번째 이상)가 뒤. 각 묶음 안에선 쏠림 큰 순."""
+    return _signals(today_rows, [_marks(rows) for rows in prev_days], days)
+
+
+def ignite(today_rows: list, prev_days: list) -> list:
+    """첫 신호만(= 새로 뜬 테마). today_rows = 그날 줄, prev_days = 그 앞 날들의 줄 목록(오래된 → 최근)."""
+    return [s for s in signals(today_rows, prev_days) if s["nth"] == 1]
+
+
+def signal_history(days: dict, last: int = 20, first_only: bool = False) -> list:
+    """최근 last일의 날짜별 신호 — [{day, items}] (최근 → 과거, 없는 날은 뺀다)."""
     ds = sorted(days)
+    marks = [_marks(days[d]) for d in ds]
     out = []
     for k in range(len(ds) - 1, max(len(ds) - 1 - last, -1), -1):
-        items = ignite(days[ds[k]], [days[d] for d in ds[max(0, k - IGN_QUIET):k]])
+        items = _signals(days[ds[k]], marks[:k], ds[:k])
+        if first_only:
+            items = [i for i in items if i["nth"] == 1]
         if items:
             out.append({"day": ds[k], "items": items})
     return out
+
+
+def ignite_history(days: dict, last: int = 20) -> list:
+    return signal_history(days, last, first_only=True)
 
 
 def slim(rows: list, keep_top: float = 1.5) -> list:

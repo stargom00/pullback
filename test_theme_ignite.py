@@ -49,6 +49,24 @@ def test_ignite_rules_each_gate():
     assert len(tm.ignite([base], old)) == 1
 
 
+def test_nth_counts_run_real_and_rules():
+    ds = sorted(BOARD)
+    sig = {h["day"]: [(i["name"], i["nth"], i["since"]) for i in h["items"]] for h in tm.signal_history(BOARD, 60)}
+    assert sig["2026-12-03"] == [("지역화폐", 1, None), ("스테이블코인", 1, None), ("전선", 2, "2026-12-02")]      # 첫 신호가 앞, 이어지는 신호가 뒤
+    assert sig["2026-12-07"] == [("지역화폐", 2, "2026-12-03")]
+    assert [x for x in sig["2026-12-14"] if x[0] == "지역화폐"] == [("지역화폐", 3, "2026-12-03")]
+    assert sig["2026-11-10"] == [("전자결제(전자화폐)", 1, None)] and sig["2026-12-10"] == [("전자결제(전자화폐)", 1, None)]   # 22거래일 뒤 — 새 흐름의 첫 신호
+    assert {h["day"]: [i["name"] for i in h["items"]] for h in tm.ignite_history(BOARD, 60)} == {d: [n for n, k, _s in v if k == 1] for d, v in sig.items() if any(k == 1 for _n, k, _s in v)}
+    base = _row("2026-12-03", "지역화폐")
+    q = [[{**base, "mult": 1.0}]]
+    st = [[{**base}]]
+    assert [(i["nth"], i["nth_open"]) for i in tm.signals([base], q * 10 + st + q * 9)] == [(2, False)]             # 9일 쉬고 다시 — 같은 흐름
+    assert [(i["nth"], i["nth_open"]) for i in tm.signals([base], q * 10 + st + q * 10)] == [(1, False)]            # 10일 쉬면 다시 첫 신호
+    assert [(i["nth"], i["nth_open"]) for i in tm.signals([base], q * 10 + st + q * 3 + st + q * 9)] == [(3, False)]
+    assert [(i["nth"], i["nth_open"]) for i in tm.signals([base], st + q * 3)] == [(2, True)]                        # 기록이 모자라 흐름의 시작을 모른다 — 2번째 이상
+    assert tm.signals([base], q * 3) == []                                                                         # 첫 신호인지 모른다(기록 5일 미만)
+
+
 def test_overlap_grouped_and_sorted():
     a = {"id": "a", "name": "A", "mult": 5.0, "chg_med": 4.0, "value_eok": 500, "n": 5, "top": [{"ticker": "1"}, {"ticker": "2"}, {"ticker": "3"}]}
     b = {**a, "id": "b", "name": "B", "mult": 7.0, "top": [{"ticker": "2"}, {"ticker": "3"}, {"ticker": "9"}]}
@@ -131,15 +149,19 @@ def test_build_and_api(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
     j = TestClient(app.app).get("/api/theme-money").json()
     assert j["ok"] and j["wide"]["last"] == "2026-12-10" and j["wide"]["n_days"] == 31 and j["rule"]["ign_mult"] == 3.0
-    rec = {h["day"]: [i["name"] for i in h["items"]] for h in j["ignite"]["recent"]}
-    assert rec == {"2026-12-10": ["전자결제(전자화폐)"], "2026-12-03": ["지역화폐", "스테이블코인"], "2026-12-02": ["전선"]}
-    assert list(rec) == ["2026-12-10", "2026-12-03", "2026-12-02"]           # 최근 → 과거
-    # 장중 지금: 지역화폐가 12-03~12-10에 강한 날이 있었으므로 12-11에 거래대금이 몰려도 새로 뜬 게 아니다. 다른 테마는 시세가 없어 줄이 없다
-    assert j["now"]["date"] == "2026-12-11" and j["now"]["ignite"] == []
+    rec = {h["day"]: [(i["name"], i["nth"]) for i in h["items"]] for h in j["ignite"]["recent"]}
+    assert rec == {"2026-12-10": [("전자결제(전자화폐)", 1)], "2026-12-07": [("지역화폐", 2)], "2026-12-03": [("지역화폐", 1), ("스테이블코인", 1), ("전선", 2)],
+                   "2026-12-02": [("전선", 1)]}
+    d3 = next(h for h in j["ignite"]["recent"] if h["day"] == "2026-12-03")["items"]
+    assert d3[2]["since"] == "2026-12-02" and d3[2]["nth_open"] is False and d3[0]["since"] is None
+    assert list(rec) == ["2026-12-10", "2026-12-07", "2026-12-03", "2026-12-02"]           # 최근 → 과거
+    # 장중 지금: 지역화폐는 12-03(첫 신호)·12-07에 강한 날이 있었으므로 12-11에 거래대금이 몰리면 첫 신호가 아니라 3번째다. 다른 테마는 시세가 없어 줄이 없다
+    now = j["now"]["ignite"]
+    assert j["now"]["date"] == "2026-12-11" and [(i["name"], i["nth"], i["since"]) for i in now] == [("지역화폐", 3, "2026-12-03")]
     j = TestClient(app.app).get("/api/theme-money?day=2026-12-03&live=0").json()
     assert j["day"] is None                                                   # 내 바구니 기록이 없는 날짜는 day로 못 고른다(목록은 내 바구니 기준)
     src = open(os.path.join(HERE, "app.py"), encoding="utf-8").read()
-    assert src.count("await _maybe_build_theme_wide()") == 1 and app.VERSION >= "v5.451"
+    assert src.count("await _maybe_build_theme_wide()") == 1 and app.VERSION >= "v5.452"
 
 
 def _node(expr):
@@ -160,6 +182,8 @@ def test_js_ignite():
     item = {**rec[0]["items"][0], "also": ["가", "나", "다", "라", "마"]}
     assert "같이: 가, 나, 다 외 2" in _node(f"ignItem({json.dumps(item, ensure_ascii=False)})")
     assert _node("[ignNowHtml(null,'2026-12-14'), ignNowHtml({date:'2026-12-14',ignite:[]},'2026-12-14')]") == ["", ""]
-    assert "새로 뜬 테마 없음" in _node("ignNowHtml({date:'2026-12-15',ignite:[]},'2026-12-14')")
+    assert "신호 없음" in _node("ignNowHtml({date:'2026-12-15',ignite:[]},'2026-12-14')")
+    assert _node("[nthText({nth:1}), nthText({}), nthText({nth:3}), nthText({nth:2,nth_open:true})]") == ["첫 신호", "첫 신호", "3번째", "2번째 이상"]
+    assert "첫 12-03" in _node("nthChip({nth:3,since:'2026-12-03'})") and "첫 신호" in _node("nthChip({nth:1,since:null})")
     assert "잠정" in _node(f"ignNowHtml({{date:'2026-12-15',ignite:[{json.dumps(item, ensure_ascii=False)}]}},'2026-12-14')")
     assert "<td" in _node("rowHtml({rank:1,name:'x',mult:1.2,value_eok:10,avg_eok:9,chg_med:0.1,n_limit:0,n_up10:0})")      # 대표 종목이 떼어진 줄도 그린다

@@ -36,7 +36,7 @@ a.go{display:inline-block;border:1px solid var(--n-line2);border-radius:8px;padd
 <div class="wrap">
 <h1>💸 테마 돈 흐름</h1>
 <p class="sub" id="sub">불러오는 중…</p>
-<div class="box" id="ignBox"><h2>🔥 새로 뜬 테마</h2><div id="ignNow"></div><div style="overflow-x:auto"><table id="ignTb"></table></div>
+<div class="box" id="ignBox"><h2>🔥 새로 뜬 테마 · 몇 번째 신호</h2><div id="ignNow"></div><div style="overflow-x:auto"><table id="ignTb"></table></div>
 <div class="help">조용하던 테마에 돈이 처음 몰린 날. 내 바구니 + 네이버 테마 전체를 같이 본다. 장중 표시는 잠정이고 종가 확정 뒤(20:10 이후) 기록으로 굳는다.</div></div>
 <div class="box" id="nowBox" style="display:none"><h2 id="nowT">지금(장중)</h2><div style="overflow-x:auto"><table id="nowTb"></table></div></div>
 <div class="box"><h2>그날 기록 <select id="day" onchange="load()"></select></h2><div style="overflow-x:auto"><table id="tb"></table></div></div>
@@ -46,6 +46,7 @@ a.go{display:inline-block;border:1px solid var(--n-line2);border-radius:8px;padd
 <b>거래대금</b>은 종가 × 거래량으로 낸 근삿값이다. <b>등락</b>은 구성 종목의 가운데 값(통합 일봉 기준이라 증권사 화면과 몇 %p 다를 수 있다).
 <b>지금(장중)</b>은 그 시각까지 쌓인 거래대금이라 장 초반엔 배수가 작게 나온다 — 기록은 종가가 확정된 뒤(20:10 이후) 하루 한 번 쌓인다.
 <b>새로 뜬 테마</b> = 쏠림 3배 이상 · 구성 종목 가운데 등락 +3% 이상 · 테마 거래대금 300억 이상인 "강한 날"이 10거래일 만에 처음 나온 테마. 대표 종목이 겹치는 테마는 "같이"로 묶는다.
+<b>첫 신호 · n번째</b> = 첫 신호 뒤로 강한 날이 10거래일 넘게 끊기지 않는 동안을 한 흐름으로 보고, 그 안에서 몇 번째 강한 날인지. 10거래일 넘게 조용하면 다음 강한 날은 다시 첫 신호다.
 네이버에 아직 테마가 없는 새 이야기는 못 잡는다. 이 숫자들은 최근 석 달 기록을 보고 임시로 정한 값이고, 뜬 뒤 더 갔는지는 잰 적 없다.
 테마와 종목은 테마 바구니(스캐너 → 더보기 → 테마 바구니)에서 빼고 넣는다. 한 종목이 여러 테마에 들어 있을 수 있다.
 거래량은 관심의 크기만 알려 준다 — 방향은 종가와 캔들 위치로 본다. 20일·10%·29%는 임시로 정한 값이고 측정한 적 없다. 표시 전용.</div>
@@ -65,12 +66,14 @@ function rowHtml(r){return `<tr style="${heat(r.mult)}"><td>${r.rank==null?'-':r
 const HEAD='<tr><th>순위</th><th>테마</th><th>쏠림</th><th>거래대금</th><th>등락(가운데)</th><th>급등</th><th>거래대금 큰 종목</th></tr>';
 function histHtml(h){if(!h.days.length)return '';return '<tr><th>테마</th>'+h.days.map(d=>`<th>${esc(d.slice(5))}</th>`).join('')+'</tr>'+
   h.rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td>`+r.ranks.map((k,i)=>`<td style="text-align:center;${heat(r.mults[i])}" title="${multText(r.mults[i])}">${k==null?'':k}</td>`).join('')+'</tr>').join('')}
+function nthText(i){return !i.nth||i.nth===1?'첫 신호':i.nth+'번째'+(i.nth_open?' 이상':'')}
+function nthChip(i){const f=!i.nth||i.nth===1;return `<span class="chip" style="${f?'background:var(--a);color:#fff;border-color:var(--a)':''}" title="${f?'강한 날이 10거래일 만에 처음':'첫 신호 '+esc(i.since||'')}">${nthText(i)}${f||!i.since?'':' · 첫 '+esc(String(i.since).slice(5))}</span>`}
 function ignItem(i){const top=(i.top||[]).map(t=>`<a class="go" href="/company?q=${esc(String(t.ticker).split('.')[0])}">${esc(t.name)}</a> ${pct(t.chg)}`).join(' · ');
-  return `<b>${esc(i.name)}</b> ${multText(i.mult)} · ${eok(i.value_eok)} · 가운데 ${pct(i.chg_med)}${i.also&&i.also.length?` <span class="mut">(같이: ${esc(i.also.slice(0,3).join(', '))}${i.also.length>3?' 외 '+(i.also.length-3):''})</span>`:''}<br><span class="mut">${top}</span>`}
-function ignHtml(recent){if(!recent||!recent.length)return '<tr><td class="mut">최근 20일 안에 새로 뜬 테마 없음</td></tr>';
+  return `${nthChip(i)} <b>${esc(i.name)}</b> ${multText(i.mult)} · ${eok(i.value_eok)} · 가운데 ${pct(i.chg_med)}${i.also&&i.also.length?` <span class="mut">(같이: ${esc(i.also.slice(0,3).join(', '))}${i.also.length>3?' 외 '+(i.also.length-3):''})</span>`:''}<br><span class="mut">${top}</span>`}
+function ignHtml(recent){if(!recent||!recent.length)return '<tr><td class="mut">최근 20일 안에 신호 없음</td></tr>';
   return '<tr><th>날짜</th><th>테마 · 쏠림 · 거래대금 · 등락 / 거래대금 큰 종목</th></tr>'+recent.map(d=>d.items.map((i,k)=>`<tr>${k?'':`<td rowspan="${d.items.length}"><b>${esc(d.day.slice(5))}</b></td>`}<td>${ignItem(i)}</td></tr>`).join('')).join('')}
 function ignNowHtml(now,lastDay){if(!now||!now.date||now.date===lastDay||!now.ignite)return '';
-  if(!now.ignite.length)return `<div class="mut">지금(${esc(now.date)} 장중) — 새로 뜬 테마 없음</div>`;
+  if(!now.ignite.length)return `<div class="mut">지금(${esc(now.date)} 장중) — 신호 없음</div>`;
   return `<div class="card a"><h3>지금 · ${esc(now.date)} 장중(잠정)</h3>${now.ignite.map(i=>`<div style="margin:4px 0">${ignItem(i)}</div>`).join('')}</div>`}
 // ── 순수 함수 끝 ──
 async function load(){try{const d=$('day').value;const j=await (await fetch('/api/theme-money'+(d?'?day='+d:''))).json();if(!j.ok)throw new Error(j.error);
