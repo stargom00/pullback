@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<result>
+<list>
+        <corp_code>00434003</corp_code>
+        <corp_name>다코</corp_name>
+        <corp_eng_name>Daco corporation</corp_eng_name>
+        <stock_code> </stock_code>
+        <modify_date>20170630</modify_date>
+    </list>
+<list>
+        <corp_code>00430964</corp_code>
+        <corp_name>굿앤엘에스</corp_name>
+        <corp_eng_name>Good &amp; LS Co.,Ltd.</corp_eng_name>
+        <stock_code> </stock_code>
+        <modify_date>20170630</modify_date>
+    </list>
+<list>
+        <corp_code>00388953</corp_code>
+        <corp_name>크레디피아제이십오차유동화전문회사</corp_name>
+        <corp_eng_name>Credipia 25th Asset Securitization Specialty L.L.C</corp_eng_name>
+        <stock_code> </stock_code>
+        <modify_date>20170630</modify_date>
+    </list>
+<list>
+        <corp_code>00611912</corp_code>
+        <corp_name>아모그린텍</corp_name>
+        <corp_eng_name>AMOGREENTECH Co., Ltd.</corp_eng_name>
+        <stock_code>125210</stock_code>
+        <modify_date>20240228</modify_date>
+    </list>
+<list>
+        <corp_code>00126380</corp_code>
+        <corp_name>삼성전자</corp_name>
+        <corp_eng_name>SAMSUNG ELECTRONICS CO,.LTD</corp_eng_name>
+        <stock_code>005930</stock_code>
+        <modify_date>20251201</modify_date>
+    </list>
+<list>
+        <corp_code>01370322</corp_code>
+        <corp_name>삼진식품</corp_name>
+        <corp_eng_name>Samjinfood  Co., Ltd.</corp_eng_name>
+        <stock_code>0013V0</stock_code>
+        <modify_date>20251222</modify_date>
+    </list>
+</result>

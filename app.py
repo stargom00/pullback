@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.444 [종목 페이지 "뭐 하는 회사" — 사용자 2026-12-15 "홈에 종목검색하면 나오는거에 회사소개를 간단하게해줘. 뭐하는 회사인지 모르겠어." → OpenDART 안 선택("응 좋아")]
+  - dart_overview.py: OpenDART 최신 정기보고서(사업·반기·분기) 'II. 사업의 내용 > 1. 사업의 개요' 회사 소개 단락의 첫 1~2문장(원문 그대로, 요약·번역 없음) + 더 읽기 4단락.
+    업계·산업·시장 소제목 단락과 출처 각주는 건너뜀(리츠 실측). 제목 anchor = AASSOCNOTE L-0-2-1-L1(일반)/L2(금융지주) — 실문서 10건 픽스처(test_fixtures/dart/).
+  - GET /api/company/overview?code= — 페이지 본문과 따로 불러 느린 DART가 /company를 막지 않는다. 키 = Railway 변수 DART_API_KEY.
+  - 캐시(영구 볼륨): dart_corp_codes.json(회사 코드 목록 30일, 못 찾은 코드는 하루 지난 목록이면 다시 받음) · dart_overview.json(종목별 7일 재확인, 같은 보고서면 본문 재다운로드 없음). 숫자 전부 AI 어림값.
+  - 빈칸으로 숨기지 않는다: 키 없음·DART 목록에 없음(ETF 등)·정기보고서 없음·조회 실패(저장본 있으면 저장본+날짜)를 카드에 이유로 보이고 [dart] 로그. KR만.
 v5.443 [/drill 끝낸 뒤 그 뒤 흐름 — 사용자 2026-12-14 "매매연습 봉이 몇개 더 나오는거야? 30개? 어떤건 그 뒤 흐름이 궁금할때가있어"]
   - 판을 끝내면(답 공개) 문제 뒤 최대 120봉(breakout_drill.MORE_AFTER — AI 어림값)을 이어 붙여 보여 준다. "연습 끝" 세로 점선 뒤는 매매 불가(결과·기록 무관).
     문제 응답엔 들어가지 않는다(답 공개 응답에만).
@@ -72,7 +78,7 @@ v5.427 [내 매매 계획 /plan + 홈 정리 — 사용자 2026-12-14 "멈춤은
   - /plan: 종목 고르기 5순서(4번 = 수급 확인, 관점킹 EP41 참고) · 매매 두 가지(A 돌파 / B 추세 눌림, 지수 상태로 고름) · 계획 3줄 · 하루 루틴 · 단계(돌파 연습 기록 자동 집계).
     규칙·단계 문턱은 대화로 정한 설계값(측정 전).
   - 홈: 맨 위 "내 매매 계획", 매일 5개 + 연습·기록 3개만. 나머지(스캐너 탭·저점·훈련 홈 등)는 "쉬는 메뉴"로 접음.
-v5.426 [종목판 맨 위 "매일 보기" — 사용자 2026-12-14 "상단에 내가 매일 확인해야하는 종목을 고정으로 … 코스피지수, 코스닥지수, 나스닥지수, 비트코인, 또 뭘봐야할까"]
+v5.444 [종목판 맨 위 "매일 보기" — 사용자 2026-12-14 "상단에 내가 매일 확인해야하는 종목을 고정으로 … 코스피지수, 코스닥지수, 나스닥지수, 비트코인, 또 뭘봐야할까"]
   - 기본 8개: 사용자 지정 4(KRX:KOSPI·KRX:KOSDAQ·NASDAQ:IXIC·BINANCE:BTCUSDT.P) + AI 추천 4(CRYPTOCAP:USDT.D·FX_IDC:USDKRW·NASDAQ:SOX·CME_MINI:NQ1!).
   - 화면에서 트레이딩뷰 심볼로 더하기·빼기(POST /api/alert-board/daily, alert_board.json "daily"). txt 맨 앞 ###매일 보기 섹션.
 v5.425 [일봉 돌파 연습 /drill — 사용자 2026-12-13 "선을 넘을때 짧은 손절선으로 진입하기. 이걸 연습할래" → "일봉 연습 새로"]
@@ -9507,7 +9513,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.443"
+VERSION = "v5.444"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -22917,6 +22923,34 @@ async def company_api(q: str = ""):
 @app.get("/company")
 async def company_page():
     return FileResponse("static/company.html", headers=_NO_CACHE_HEADERS)
+
+
+# ── v5.444 종목 페이지 "뭐 하는 회사" — dart_overview.py (OpenDART 정기보고서 사업의 개요) ─────────────
+# 사용자 2026-12-15 "홈에 종목검색하면 나오는거에 회사소개를 간단하게해줘. 뭐하는 회사인지 모르겠어." → ① OpenDART 선택.
+# 키 = 환경변수 DART_API_KEY. 캐시 = 영구 볼륨 파일(회사 코드 목록 30일 · 종목별 7일 재확인). 페이지 본문과 따로 불러 느린 DART가 페이지를 막지 않게 한다.
+_DART_STORE = None
+
+
+def _dart_store():
+    global _DART_STORE
+    if _DART_STORE is None:
+        import dart_overview
+        _DART_STORE = dart_overview.Store(_resolve_persistent_path("dart_corp_codes.json"),
+                                          _resolve_persistent_path("dart_overview.json"),
+                                          os.environ.get("DART_API_KEY") or None)
+    return _DART_STORE
+
+
+@app.get("/api/company/overview")
+async def company_overview_api(code: str = ""):
+    """회사 소개(GET·읽기 전용 화면용 — 서버 캐시 파일만 갱신). code = KR 6자리(알파벳 혼용 포함)."""
+    import re as _re_dart
+    code = (code or "").strip().upper().split(".")[0]
+    if not _re_dart.fullmatch(r"[0-9A-Z]{6}", code):
+        return JSONResponse({"ok": False, "error": "6자리 종목 코드가 필요해"})
+    loop = asyncio.get_event_loop()
+    ov = await loop.run_in_executor(_executor, _dart_store().get, code)
+    return JSONResponse({"ok": True, "code": code, "overview": ov})
 
 
 # ── v5.410 관찰 종목 한 목록 — 사용자 2026-12-03 "서로 연결되는게 있는지 보고 연결할 수 있는 방법도 찾아봐" ─────────────
