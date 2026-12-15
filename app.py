@@ -5,6 +5,13 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.449 [동시호가 첫날 기록 실패 수정 — 2026-12-15 15:24~15:39 실측]
+  - 원인: marketValue의 localTradedAt을 "마지막 체결 시각"으로 믿고 접수 중·체결됨을 가렸는데, 실제론 조회 시각 근처 값이 온다(15:24에 찍으면 전 종목 15:24).
+    그래서 앞 스냅샷이 전부 "접수 중 아님"으로 걸러져 운영 서버가 첫날(12-15)을 건너뛰었다. 확인 없이 필드 뜻을 짐작한 것.
+  - 수정: 시각 필드를 안 쓴다. 앞 스냅샷 = 직전 앞 스냅샷과 누적 거래량이 같을 때(바뀐 종목 ≤ 1%)만 인정, 뒤 스냅샷 = 거래량이 늘어난 종목 ≥ 50% + 연이어 두 번 같을 때 기록.
+    실측: 접수 중 두 번(15:24·15:27) 바뀐 종목 0/2,770 · 체결 뒤 세 번(15:31:26·15:31:47·15:35) 0 · 거래 있던 종목의 97%가 동시호가 체결.
+  - 12-15 하루는 내가 같은 방식으로 직접 찍은 값을 close_auction_seed.json으로 넣었다(서버가 시작할 때 한 번 심음). 실측 스냅샷 300종목을 픽스처로.
+
 v5.448 [장 마감 동시호가: 평소보다 터진 종목 /auction — 사용자 2026-12-15 "상위20종목 말고 평소보다 3시 31분에 거래량이 평소보다 터진 종목들을 걸러낼 수 잇어?"]
   - close_auction.py(순수) + naver_kr.fetch_market_snapshot: 전 종목 시세 목록을 접수 중(15:20~15:30)·체결 직후(15:30~15:40)에 찍어 차이 = 동시호가 체결.
     거래대금·거래량·방향(정규장 마지막 가격 대비)·그날 거래대금 중 비중·평소(앞선 기록일 최대 20일 중앙값) 대비 배수. 3배 이상 = "터짐"(AI 어림값).
@@ -9532,7 +9539,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.448"
+VERSION = "v5.449"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23193,12 +23200,33 @@ _CLOSE_AUCTION_LOCK = _threading.RLock()
 _close_auction_state = {"day": None, "pre_at": None, "status": "대기", "detail": ""}
 
 
+CLOSE_AUCTION_SEED_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "close_auction_seed.json")
+_close_auction_post_prev = {"day": None, "snap": None}   # 뒤 스냅샷 확인용(연이어 두 번 같아야 기록)
+
+
 def _close_auction_load() -> dict:
-    if not os.path.exists(CLOSE_AUCTION_PATH):
-        return {"days": {}, "names": {}}
-    with open(CLOSE_AUCTION_PATH, encoding="utf-8") as f:
-        d = _json.load(f) or {}
-    return {"days": d.get("days") or {}, "names": d.get("names") or {}}
+    """기록 파일 + 씨앗(레포의 close_auction_seed.json — 서버가 못 찍은 날을 직접 찍어 넣은 날. 한 번만 심는다: seeded에 적는다)."""
+    d = {}
+    if os.path.exists(CLOSE_AUCTION_PATH):
+        with open(CLOSE_AUCTION_PATH, encoding="utf-8") as f:
+            d = _json.load(f) or {}
+    data = {"days": d.get("days") or {}, "names": d.get("names") or {}, "meta": d.get("meta") or {}, "seeded": d.get("seeded") or []}
+    if os.path.exists(CLOSE_AUCTION_SEED_PATH):
+        with open(CLOSE_AUCTION_SEED_PATH, encoding="utf-8") as f:
+            seed = _json.load(f) or {}
+        new_days = [k for k in (seed.get("days") or {}) if k not in data["seeded"]]
+        if new_days:
+            import close_auction as ca
+            for k in new_days:
+                data["days"].setdefault(k, seed["days"][k])
+                data["meta"].setdefault(k, (seed.get("meta") or {}).get(k) or {"seed": True})
+                data["seeded"].append(k)
+            for c, v in (seed.get("names") or {}).items():
+                data["names"].setdefault(c, v)
+            data["days"] = ca.trim(data["days"])
+            _close_auction_write(CLOSE_AUCTION_PATH, data)
+            print(f"[close-auction] 씨앗 심음: {new_days}", flush=True)
+    return data
 
 
 def _close_auction_write(path: str, obj: dict):
@@ -23209,7 +23237,9 @@ def _close_auction_write(path: str, obj: dict):
 
 
 def _close_auction_tick_blocking(now_kst) -> str:
-    """한 번 깨어날 때 할 일. 반환 = 한 일(로그용). 창 밖이면 ''."""
+    """한 번 깨어날 때 할 일. 반환 = 한 일(로그용). 창 밖이면 ''.
+    v5.449: "접수 중"·"체결 반영"을 시각 필드(localTradedAt — 조회 시각 근처 값이라 못 씀)가 아니라 거래량으로 가린다.
+    앞 스냅샷은 직전 앞 스냅샷과 거래량이 같아야(멈춰 있음) 쓰고, 뒤 스냅샷은 체결 비율 + 연이어 두 번 같을 때 기록한다."""
     import close_auction as ca
     import naver_kr
     day, t = now_kst.strftime("%Y-%m-%d"), now_kst.strftime("%H:%M:%S")
@@ -23219,47 +23249,62 @@ def _close_auction_tick_blocking(now_kst) -> str:
     if not is_trading_day("kr", now_kst):
         return ""
     with _CLOSE_AUCTION_LOCK:
+        def _pre_file():
+            if not os.path.exists(CLOSE_AUCTION_PRE_PATH):
+                return None
+            with open(CLOSE_AUCTION_PRE_PATH, encoding="utf-8") as f:
+                p = _json.load(f)
+            return p if p.get("day") == day else None
         if ca.PRE_FROM <= t <= ca.PRE_TO:
             snap, fs = naver_kr.fetch_market_snapshot()
             if fs.get("failed_pages") or len(snap) < 1000:
                 st.update(status="앞 스냅샷 실패", detail=f"종목 {len(snap)} · 실패 페이지 {fs.get('failed_pages')}")
                 return f"앞 스냅샷 실패({st['detail']})"
-            ok, frac, n = ca.pre_ok(snap, day)
-            if not ok:
-                st.update(status="건너뜀", detail=f"15:20 이후에도 정규 체결이 이어짐(접수 중 비율 {frac}, {n}종목) — 장 시간이 다른 날로 보고 오늘은 기록하지 않음")
-                return st["detail"]
-            _close_auction_write(CLOSE_AUCTION_PRE_PATH, {"day": day, "at": t, "snap": snap})
-            st.update(pre_at=t, status="앞 스냅샷", detail=f"{t} {len(snap)}종목")
-            return f"앞 스냅샷 {t} {len(snap)}종목"
+            prev = _pre_file()
+            ok, frac, n = ca.stable(prev["snap"], snap) if prev else (False, None, 0)
+            _close_auction_write(CLOSE_AUCTION_PRE_PATH, {"day": day, "at": t, "snap": snap, "stable": bool(ok), "changed": frac})
+            if prev is None:
+                st.update(pre_at=t, status="앞 스냅샷(첫 번째)", detail=f"{t} {len(snap)}종목 — 다음 스냅샷과 견줘 접수 중인지 확인")
+            elif ok:
+                st.update(pre_at=t, status="앞 스냅샷", detail=f"{t} {len(snap)}종목 · 직전과 거래량 같음(바뀐 비율 {frac})")
+            else:
+                st.update(pre_at=t, status="접수 중 아님", detail=f"{t} 직전 스냅샷 뒤로 거래량이 바뀐 종목 비율 {frac}({n}종목) — 정규 체결이 이어지는 중")
+            return f"{st['status']} {st['detail']}"
         if ca.POST_FROM <= t <= ca.POST_TO:
             data = _close_auction_load()
-            if day in data["days"] or st["status"] == "건너뜀":
+            if day in data["days"]:
                 return ""
-            if not os.path.exists(CLOSE_AUCTION_PRE_PATH):
+            pre = _pre_file()
+            if pre is None:
                 st.update(status="앞 스냅샷 없음", detail="15:20~15:30에 서버가 못 찍음 — 오늘은 기록 없음")
                 return st["detail"]
-            with open(CLOSE_AUCTION_PRE_PATH, encoding="utf-8") as f:
-                pre = _json.load(f)
-            if pre.get("day") != day:
-                st.update(status="앞 스냅샷 없음", detail="15:20~15:30에 서버가 못 찍음 — 오늘은 기록 없음")
+            if not pre.get("stable"):
+                st.update(status="건너뜀", detail=f"앞 스냅샷({pre.get('at')})이 접수 중에 찍힌 게 아님(거래량 바뀐 비율 {pre.get('changed')}) — 장 시간이 다른 날로 보고 오늘은 기록하지 않음")
                 return st["detail"]
             post, fs = naver_kr.fetch_market_snapshot()
             if fs.get("failed_pages") or len(post) < 1000:
                 st.update(status="뒤 스냅샷 실패", detail=f"종목 {len(post)} · 실패 페이지 {fs.get('failed_pages')} — 다음 분에 다시")
                 return st["detail"]
-            ok, frac = ca.post_ready(pre["snap"], post, day)
+            ok, frac = ca.post_ready(pre["snap"], post)
             if not ok:
                 st.update(status="체결 대기", detail=f"동시호가 체결 반영 비율 {frac} — 다음 분에 다시")
                 return st["detail"]
-            rows = ca.auction(pre["snap"], post, day)
+            pp = _close_auction_post_prev
+            same = pp["day"] == day and pp["snap"] is not None and ca.stable(pp["snap"], post)[0]
+            pp.update(day=day, snap=post)
+            if not same:
+                st.update(status="체결 확인 중", detail=f"체결 반영 비율 {frac} — 다음 스냅샷과 같으면 기록")
+                return st["detail"]
+            rows = ca.auction(pre["snap"], post)
             if not rows:
                 st.update(status="체결 0건", detail="차이가 난 종목이 없음 — 다음 분에 다시")
                 return st["detail"]
             data["days"][day] = rows
             data["days"] = ca.trim(data["days"])
             data["names"].update({c: {"name": r["name"], "market": r["market"]} for c, r in post.items()})
-            data["meta"] = {**(data.get("meta") or {}), day: {"pre_at": pre.get("at"), "post_at": t, "n": len(rows), "ready": frac}}
+            data["meta"][day] = {"pre_at": pre.get("at"), "post_at": t, "n": len(rows), "ready": frac}
             _close_auction_write(CLOSE_AUCTION_PATH, data)
+            pp.update(snap=None)
             st.update(status="기록", detail=f"앞 {pre.get('at')} · 뒤 {t} · {len(rows)}종목")
             return f"기록 {day}: {st['detail']}"
     return ""

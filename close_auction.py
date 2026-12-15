@@ -8,51 +8,55 @@
 - 평소 = 그 종목의 앞선 기록일(최대 BASE_DAYS일) 동시호가 거래대금 중앙값. 기록일이 MIN_BASE_DAYS일 미만이면 배수는 없다(None).
 - 숫자(BURST_X·MIN_VALUE_MIL 등)는 AI 어림값 — 측정 없음. 표시 전용.
 
-한계: 15:20~15:30에 정규 체결이 이어지는 날(수능일처럼 장 시간이 바뀐 날)은 앞 스냅샷이 "접수 중"이 아니라서 pre_ok가 거르고 그날은 건너뛴다.
+한계: 15:20~15:30에 정규 체결이 이어지는 날(수능일처럼 장 시간이 바뀐 날)은 앞 스냅샷끼리 거래량이 계속 달라져 stable이 거르고 그날은 건너뛴다.
 """
 import statistics
 
 PRE_FROM, PRE_TO = "15:20:30", "15:29:45"     # 앞 스냅샷을 찍는 시각(접수 중 — 체결 없음)
-POST_FROM, POST_TO = "15:30:30", "15:39:30"   # 뒤 스냅샷(체결 직후 ~ 시간외 종가 매매 15:40 전)
-AUCTION_FROM = "15:30:00"                     # 이 시각 이후 체결 = 동시호가 체결
-REGULAR_END = "15:20:30"                      # 접수 중이면 마지막 체결이 이 시각 전이어야 한다
+POST_FROM, POST_TO = "15:31:00", "15:39:30"   # 뒤 스냅샷(체결 반영 뒤 ~ 시간외 종가 매매 15:40 전)
+STABLE_MAX = 0.01                             # 연이은 두 스냅샷에서 누적 거래량이 바뀐 종목 비율이 이 이하면 "멈춰 있음"
+READY_MIN = 0.5                               # 앞에서 거래가 있던 종목 중 뒤에서 거래량이 늘어난 비율이 이 이상이면 체결 반영됨
 BASE_DAYS, MIN_BASE_DAYS = 20, 3
 BURST_X = 3.0                                 # 평소의 이 배수 이상이면 "터짐"
 MIN_VALUE_MIL = 1000                          # 목록에 올리는 최소 동시호가 거래대금(백만 원 = 10억)
 KEEP_DAYS = BASE_DAYS + 1
 
-
-def hms(traded_at) -> str:
-    """'2026-12-15T12:06:22+09:00' → '12:06:22'. 모르면 ''."""
-    s = str(traded_at or "")
-    return s[11:19] if len(s) >= 19 and s[10] == "T" else ""
-
-
-def pre_ok(pre: dict, day: str):
-    """앞 스냅샷이 '접수 중'에 찍힌 게 맞나 — 오늘 체결이 있는 종목 중 마지막 체결이 REGULAR_END 전인 비율. (ok, 비율, 종목 수)"""
-    today = [r for r in pre.values() if str(r.get("at") or "")[:10] == day and r.get("vol")]
-    if len(today) < 100:
-        return False, 0.0, len(today)
-    frac = sum(hms(r["at"]) < REGULAR_END for r in today) / len(today)
-    return frac >= 0.95, round(frac, 3), len(today)
+# 2026-12-15 실측(이 파일을 만든 날 15:24~15:39에 직접 찍음 — test_fixtures/close_auction_snaps_20261215.json.gz):
+# - 접수 중(15:24·15:27) 두 스냅샷: 누적 거래량·가격이 바뀐 종목 0 / 2,770. 체결 직후(15:31:26·15:31:47): 바뀐 종목 0.
+# - 앞에서 거래가 있던 2,652종목 중 97%가 동시호가에서 체결(거래량 증가).
+# - **`localTradedAt`은 마지막 체결 시각이 아니다** — 대부분 조회 시각 근처 값이 온다(15:24에 찍으면 전 종목 15:24).
+#   v5.448은 이 값으로 "접수 중"·"체결됨"을 가렸다가 첫날 전부 걸러 기록을 못 했다 → 시각 대신 **거래량이 멈췄나·늘었나**로 가린다(v5.449).
 
 
-def post_ready(pre: dict, post: dict, day: str):
-    """뒤 스냅샷에 동시호가 체결이 반영됐나 — 앞에서 거래가 있던 종목 중 마지막 체결이 AUCTION_FROM 이후인 비율. (ok, 비율)"""
+def changed_frac(a: dict, b: dict):
+    """a에서 거래가 있던 종목(둘 다에 있는 것) 중 b에서 누적 거래량이 달라진 비율. (비율, 종목 수)"""
+    codes = [c for c, r in a.items() if r.get("vol") and c in b]
+    if not codes:
+        return 1.0, 0
+    return sum(int(b[c].get("vol") or 0) != int(a[c]["vol"]) for c in codes) / len(codes), len(codes)
+
+
+def stable(a: dict, b: dict):
+    """연이은 두 스냅샷 사이에 거래가 멈춰 있었나(동시호가 접수 중이거나, 체결 반영이 끝났거나). (ok, 바뀐 비율, 종목 수)"""
+    frac, n = changed_frac(a, b)
+    return n >= 100 and frac <= STABLE_MAX, round(frac, 4), n
+
+
+def post_ready(pre: dict, post: dict):
+    """뒤 스냅샷에 동시호가 체결이 반영됐나 — 앞에서 거래가 있던 종목 중 거래량이 늘어난 비율. (ok, 비율)"""
     codes = [c for c, r in pre.items() if r.get("vol") and c in post]
     if len(codes) < 100:
         return False, 0.0
-    frac = sum(str(post[c].get("at") or "")[:10] == day and hms(post[c]["at"]) >= AUCTION_FROM for c in codes) / len(codes)
-    return frac >= 0.5, round(frac, 3)
+    frac = sum(int(post[c].get("vol") or 0) > int(pre[c]["vol"]) for c in codes) / len(codes)
+    return frac >= READY_MIN, round(frac, 3)
 
 
-def auction(pre: dict, post: dict, day: str) -> dict:
-    """종목별 동시호가 체결 — {code: [거래대금(백만), 거래량, 앞 가격, 뒤 가격, 그날 누적 거래대금(백만)]}.
-    뒤 스냅샷의 마지막 체결이 오늘 AUCTION_FROM 이후이고 거래량이 늘어난 종목만."""
+def auction(pre: dict, post: dict) -> dict:
+    """종목별 동시호가 체결 — {code: [거래대금(백만), 거래량, 앞 가격, 뒤 가격, 그날 누적 거래대금(백만)]}. 거래량·거래대금이 늘어난 종목만."""
     out = {}
     for c, b in post.items():
         a = pre.get(c)
-        if not a or str(b.get("at") or "")[:10] != day or hms(b["at"]) < AUCTION_FROM:
+        if not a:
             continue
         vol = int(b.get("vol") or 0) - int(a.get("vol") or 0)
         val = (b.get("value") or 0) - (a.get("value") or 0)
