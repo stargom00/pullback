@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>테마 돈 흐름</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--a:#c8402f;--b:#2f62c8;--warn:#b8352a}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--a:#ef6f5e;--b:#6f9bf0;--warn:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.55}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left)) 90px}
+h1{font-size:20px;margin:0 0 4px}.sub{color:var(--n-muted);font-size:13px;margin:0 0 12px}
+.box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.box h2{font-size:15px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 6px;border-top:1px solid var(--n-line);text-align:left;vertical-align:top}th{color:var(--n-muted);font-weight:500;border-top:0}
+a.go{display:inline-block;border:1px solid var(--n-line2);border-radius:8px;padding:2px 9px;text-decoration:none;color:var(--n-accent);font-weight:600;white-space:nowrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:620px){.two{grid-template-columns:1fr}}
+.card{border:1px solid var(--n-line2);border-radius:10px;padding:10px 12px}.card h3{margin:0 0 6px;font-size:14px}
+.card.a h3{color:var(--a)}.card.b h3{color:var(--b)}
+.card ul{margin:0;padding-left:18px}.card li{margin:2px 0}
+.mut{color:var(--n-muted);font-size:12px}.warn{color:var(--warn)}
+.bar{height:10px;border-radius:6px;background:var(--n-line);overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--n-accent)}
+.big{font-size:18px;font-weight:700}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;margin:2px 4px 0 0;border-radius:999px;border:1px solid var(--n-line2)}
+.help{font-size:12px;color:var(--n-muted);margin-top:6px}
+</style>
+</head><body>
+<div class="wrap">
+<h1>💸 테마 돈 흐름</h1>
+<p class="sub" id="sub">불러오는 중…</p>
+<div class="box" id="nowBox" style="display:none"><h2 id="nowT">지금(장중)</h2><div style="overflow-x:auto"><table id="nowTb"></table></div></div>
+<div class="box"><h2>그날 기록 <select id="day" onchange="load()"></select></h2><div style="overflow-x:auto"><table id="tb"></table></div></div>
+<div class="box"><h2>최근 20일 순위</h2><div style="overflow-x:auto"><table id="hist"></table></div></div>
+<div class="help"><b>쏠림</b> = 그 테마 종목들의 그날 거래대금 합 ÷ 앞선 20거래일 평균. 1배 = 평소만큼, 3배 = 평소의 세 배가 몰림. 순위는 이 배수 큰 순이다 — 금액으로 줄 세우면 반도체가 늘 1위라 돈이 새로 몰리는 곳이 안 보인다.
+<b>거래대금</b>은 종가 × 거래량으로 낸 근삿값이다. <b>등락</b>은 구성 종목의 가운데 값(통합 일봉 기준이라 증권사 화면과 몇 %p 다를 수 있다).
+<b>지금(장중)</b>은 그 시각까지 쌓인 거래대금이라 장 초반엔 배수가 작게 나온다 — 기록은 종가가 확정된 뒤(20:10 이후) 하루 한 번 쌓인다.
+테마와 종목은 테마 바구니(스캐너 → 더보기 → 테마 바구니)에서 빼고 넣는다. 한 종목이 여러 테마에 들어 있을 수 있다.
+거래량은 관심의 크기만 알려 준다 — 방향은 종가와 캔들 위치로 본다. 20일·10%·29%는 임시로 정한 값이고 측정한 적 없다. 표시 전용.</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// ── 순수 함수(test_theme_money.py가 node로 실행) ──
+function eok(v){if(v==null)return '-';return v>=10000?(v/10000).toFixed(1)+'조':Math.round(v).toLocaleString()+'억'}
+function pct(v){return v==null?'-':(v>0?'+':'')+v.toFixed(1)+'%'}
+function multText(m){return m==null?'-':m.toFixed(1)+'배'}
+function heat(m){return m==null?'':m>=3?'background:rgba(214,69,65,.30)':m>=2?'background:rgba(214,69,65,.18)':m>=1.5?'background:rgba(214,69,65,.09)':''}
+function moversText(r){const a=[];if(r.n_limit)a.push('상한가 '+r.n_limit);if(r.n_up10-r.n_limit>0)a.push('+10%↑ '+(r.n_up10-r.n_limit));return a.join(' · ')||'-'}
+function rowHtml(r){return `<tr style="${heat(r.mult)}"><td>${r.rank==null?'-':r.rank}</td><td><b>${esc(r.name)}</b></td><td><b>${multText(r.mult)}</b></td><td>${eok(r.value_eok)}<br><span class="mut">평소 ${eok(r.avg_eok)}</span></td>`+
+  `<td style="color:${r.chg_med>0?'var(--a)':r.chg_med<0?'var(--n-accent)':'inherit'}">${pct(r.chg_med)}</td><td>${esc(moversText(r))}</td>`+
+  `<td class="mut">${r.top.map(t=>`<a class="go" href="/company?q=${esc(String(t.ticker).split('.')[0])}">${esc(t.name)}</a> ${pct(t.chg)}`).join(' · ')}</td></tr>`}
+const HEAD='<tr><th>순위</th><th>테마</th><th>쏠림</th><th>거래대금</th><th>등락(가운데)</th><th>급등</th><th>거래대금 큰 종목</th></tr>';
+function histHtml(h){if(!h.days.length)return '';return '<tr><th>테마</th>'+h.days.map(d=>`<th>${esc(d.slice(5))}</th>`).join('')+'</tr>'+
+  h.rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td>`+r.ranks.map((k,i)=>`<td style="text-align:center;${heat(r.mults[i])}" title="${multText(r.mults[i])}">${k==null?'':k}</td>`).join('')+'</tr>').join('')}
+// ── 순수 함수 끝 ──
+async function load(){try{const d=$('day').value;const j=await (await fetch('/api/theme-money'+(d?'?day='+d:''))).json();if(!j.ok)throw new Error(j.error);
+  if(!$('day').options.length)$('day').innerHTML=j.days.slice().reverse().map(x=>`<option>${esc(x)}</option>`).join('');
+  $('sub').textContent=j.day?`기록 ${j.days.length}일(${j.days[0]} ~ ${j.days[j.days.length-1]}) · 쏠림 = 그날 거래대금 ÷ 앞선 ${j.rule.win}일 평균`:'아직 기록이 없어 — 서버가 주도 섹터 판을 만들 때 같이 생긴다(몇 분)';
+  $('tb').innerHTML=j.rows.length?HEAD+j.rows.map(rowHtml).join(''):'<tr><td class="mut">기록 없음</td></tr>';
+  $('hist').innerHTML=histHtml(j.history);
+  const n=j.now;if(n&&n.rows&&n.rows.length&&n.date&&n.date!==j.days[j.days.length-1]){$('nowBox').style.display='';
+    $('nowT').textContent=`지금 · ${n.date} 누적 (${n.age_sec==null?'':Math.round(n.age_sec/60)+'분 전 시세 · '}평소 = ${n.base_day} 기준)`;$('nowTb').innerHTML=HEAD+n.rows.map(rowHtml).join('')}
+  else if(n&&n.error){$('nowBox').style.display='';$('nowT').textContent='지금(장중) — 시세를 못 받았어: '+n.error;$('nowTb').innerHTML=''}
+  else $('nowBox').style.display='none'}catch(e){$('sub').textContent='못 불러왔어 — '+e.message}}
+load();
+</script>
+<script src="/static/ui.js?v=5.413" defer></script>
+</body></html>

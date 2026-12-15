@@ -90,7 +90,7 @@ def test_server_mixes_fail_problems(monkeypatch, tmp_path):
 
 def test_page_and_links():
     import app
-    assert "/near" in {getattr(r, "path", None) for r in app.app.routes} and app.LEADERS_SNAP_V == 4
+    assert "/near" in {getattr(r, "path", None) for r in app.app.routes} and app.LEADERS_SNAP_V == 5
     src = open(os.path.join(HERE, "static", "near.html"), encoding="utf-8").read()
     assert src.count('<script src="/static/ui.js?v=') == 1 and "SNAP.near" in src
     for f in ("hub", "plan"):

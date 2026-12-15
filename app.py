@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.450 [테마 돈 흐름 /money + 지역화폐·결제 바구니 — 사용자 2026-12-15 "테마란을 홈에 하나 만들어서 매일 돈이 어디로 몰리는지 상황을 볼수있게 해줘 … 지역화폐랑 관련된 결제관련 종목들 추리고, 오늘 테마별 돈이 쏠린 순서대로 매일 쌓이게 기록을 남겨줘."]
+  - theme_money.py(순수): 테마 바구니별 그날 거래대금(종가×거래량 합, 근사) ÷ 앞선 20거래일 평균 = 쏠림 배수. 배수 큰 순 순위 + 거래대금·등락 가운데·+10%↑·상한가 수·대표 3종목.
+    주도 섹터 판을 만들 때 같은 일봉으로 최근 30거래일을 계산해 theme_money.json에 쌓는다(250일, 지난날 기존 줄은 안 바꿈). LEADERS_SNAP_V 5 → 배포 뒤 한 번 다시 만듦.
+  - /api/theme-money(봇 읽기): 기록일 표 + 최근 20일 순위 표 + 장중 지금(전 종목 시세 목록, 3분 캐시 — 평소는 마지막 기록일 값). /money 페이지, 홈 💸 테마 돈.
+  - theme_baskets_seed.json tb2_localpay "지역화폐·결제" 15종목(플스포 글의 운영·결제 종목 + Claude가 더한 전자결제·핀테크, 코드·이름은 naver 목록으로 확인). 숫자 전부 AI 어림값 · 표시 전용 · 측정 전.
+
 v5.449 [동시호가 첫날 기록 실패 수정 — 2026-12-15 15:24~15:39 실측]
   - 원인: marketValue의 localTradedAt을 "마지막 체결 시각"으로 믿고 접수 중·체결됨을 가렸는데, 실제론 조회 시각 근처 값이 온다(15:24에 찍으면 전 종목 15:24).
     그래서 앞 스냅샷이 전부 "접수 중 아님"으로 걸러져 운영 서버가 첫날(12-15)을 건너뛰었다. 확인 없이 필드 뜻을 짐작한 것.
@@ -9342,6 +9348,7 @@ _BOT_READ_EXACT_PATHS = {
     # v5.403: 거래대금 상위 순위 읽기(GET·읽기 전용 — turnover_rank_api 본문에 쓰기 없음).
     "/api/turnover-rank",
     "/api/close-auction",
+    "/api/theme-money",
     "/api/watch-list",          # v5.410 관찰 종목 한 목록(봇 07:00·관찰종목 명령이 읽음)
     # v5.406: 주도 섹터 판 읽기(GET·읽기 전용 — leaders_api 본문에 쓰기 없음).
     "/api/leaders",
@@ -9539,7 +9546,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.449"
+VERSION = "v5.450"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23393,7 +23400,74 @@ def _leaders_member_df(t: str, bdata: dict, day: str):
     return df[pd.to_datetime(df.index).normalize() <= pd.Timestamp(day)]
 
 
-LEADERS_SNAP_V = 4     # 4 = 돌파 후보 near(v5.438) · 3 = 소프트웨어 바구니 추가 뒤 다시 만들기(v5.432) · 1 = 기준봉(v5.429, 값 없이 keybars 칸만) · 2 = 단계·흐름선(v5.431)
+LEADERS_SNAP_V = 5     # 5 = 테마 돈 흐름 기록 + 지역화폐·결제 바구니(v5.450) · 4 = 돌파 후보 near(v5.438) · 3 = 소프트웨어 바구니 추가 뒤 다시 만들기(v5.432) · 1 = 기준봉(v5.429, 값 없이 keybars 칸만) · 2 = 단계·흐름선(v5.431)
+
+
+# ── v5.450 테마 돈 흐름 — theme_money.py ─────────────────────────
+# 사용자 2026-12-15 "테마란을 홈에 하나 만들어서 매일 돈이 어디로 몰리는지 … 오늘 테마별 돈이 쏠린 순서대로 매일 쌓이게 기록을 남겨줘."
+# 기록은 주도 섹터 판을 만들 때(확정 종가 뒤 하루 한 번) 같은 일봉으로. 장중 "지금"은 전 종목 시세 목록(3분 캐시). 표시 전용 · 측정 전.
+THEME_MONEY_PATH = _resolve_persistent_path("theme_money.json")
+_THEME_MONEY_LOCK = _threading.RLock()
+_theme_money_live = {"at": 0.0, "rows": None, "date": None, "error": None}
+THEME_MONEY_LIVE_TTL = 180
+
+
+def _theme_money_load() -> dict:
+    if not os.path.exists(THEME_MONEY_PATH):
+        return {}
+    with open(THEME_MONEY_PATH, encoding="utf-8") as f:
+        return (_json.load(f) or {}).get("days") or {}
+
+
+def _theme_money_write(days: dict) -> None:
+    tmp = THEME_MONEY_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        _json.dump({"days": days}, f, ensure_ascii=False)
+    os.replace(tmp, THEME_MONEY_PATH)
+
+
+def _theme_money_live_blocking(last_rows: list) -> dict:
+    import theme_money as tm
+    c = _theme_money_live
+    if c["rows"] is not None and time.time() - c["at"] < THEME_MONEY_LIVE_TTL:
+        return c
+    rows, st = naver_kr.fetch_market_rows()
+    if st.get("failed_pages") or len(rows) < 1000:
+        c.update(error=f"시세 목록 {len(rows)}종목 · 실패 페이지 {st.get('failed_pages')}")
+        return c
+    with _THEME_BASKETS_LOCK:
+        baskets = [b for b in _theme_baskets_load() if b.get("status") != "종료"]
+    dates = [r["date"] for r in rows if r.get("date")]
+    c.update(at=time.time(), rows=tm.live(baskets, last_rows, {r["ticker"]: r for r in rows}), date=max(dates) if dates else None, error=None)
+    return c
+
+
+@app.get("/api/theme-money")
+async def theme_money_api(day: str = "", live: int = 1):
+    """테마 돈 흐름(봇 읽기 개방 — GET·읽기 전용). day 없으면 마지막 기록일. live=1이면 장중 지금 줄도."""
+    import theme_money as tm
+    try:
+        with _THEME_MONEY_LOCK:
+            days = _theme_money_load()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+    last = sorted(days)[-1] if days else None
+    d = day if day in days else last
+    now = None
+    if live:
+        try:
+            c = await asyncio.get_event_loop().run_in_executor(_executor, _theme_money_live_blocking, days.get(last) or [])
+            now = {"rows": c["rows"], "date": c["date"], "error": c["error"], "base_day": last,
+                   "age_sec": None if not c["at"] else int(time.time() - c["at"])}
+        except Exception as e:
+            now = {"rows": None, "date": None, "error": f"{type(e).__name__}: {e}", "base_day": last, "age_sec": None}
+    return JSONResponse(_clean_nan({"ok": True, "day": d, "rows": days.get(d) or [], "days": sorted(days), "history": tm.history(days), "now": now,
+                                    "rule": {"win": tm.WIN, "big_up": tm.BIG_UP, "limit_up": tm.LIMIT_UP}}))
+
+
+@app.get("/money")
+async def money_page():
+    return FileResponse("static/money.html", headers=_NO_CACHE_HEADERS)
 
 
 def _leaders_build_blocking(day: str) -> str:
@@ -23443,6 +23517,14 @@ def _leaders_build_blocking(day: str) -> str:
                 "near": __import__("breakout_drill").near_board(ranked, {t: df for t, df in dfs.items() if stats.get(t)})}
         days[day] = snap
         _leaders_write(ld.trim(days))
+    try:                                      # v5.450 테마 돈 흐름: 같은 일봉으로 최근 30거래일 쏠림을 계산해 기록에 더한다(실패해도 판은 저장됨)
+        import theme_money as tm
+        fresh = tm.board(baskets, {t: df for t, df in dfs.items() if stats.get(t)}, day)
+        with _THEME_MONEY_LOCK:
+            _theme_money_write(tm.merge(_theme_money_load(), fresh, day))
+        print(f"[theme-money] {day} 기록 — 계산 {len(fresh)}일 · 그날 1위 {(fresh.get(day) or [{}])[0].get('name')}", flush=True)
+    except Exception as e:
+        print(f"[theme-money] ⚠️ 기록 실패: {type(e).__name__}: {e}", flush=True)
     if n_ok == 0:
         return f"{day} — 종목 {len(tks)}개 중 일봉 받은 것 0개(저장은 함, 화면에 경고)"
     return (f"{day} 기록 — 섹터 {len(ranked)} · 1위 {ranked[0]['name']} · 종목 {n_ok}/{len(tks)} · 날짜 다른 종목 {len(stale)} · "
