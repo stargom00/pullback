@@ -26,18 +26,21 @@ DEFAULT_MODEL = "claude-haiku-4-5-20251001"   # news_summary.py와 같은 기본
 MAX_TOKENS = 400                              # AI 어림값
 SOURCE_MAX_CHARS = 6000                       # 입력 상한(AI 어림값 — 사업의 개요 앞부분이면 충분)
 FAIL_COOLDOWN_SEC = 6 * 3600                  # AI 어림값
-FIELD_MAX = 80                                # 한 줄 최대 글자(AI 어림값 — 넘으면 형식 오류)
+FIELD_MAX = 160                               # 한 줄 최대 글자 — 고장난 응답만 거르는 상한(AI 어림값).
+# v5.446: 80이었는데 첫 실제 응답(아모그린텍 what 87자)이 걸렸다 — 프롬프트의 "40자 안팎"을 Haiku가 넘기는 건 정상 범위라 상한을 넉넉히.
+SEG_MAX_LEN, SEG_MAX_N = 30, 8                # 사업 부문 이름 길이·개수 상한(같은 이유로 넉넉히, AI 어림값)
+BRIEF_V = 2                                   # 검사 규칙 버전 — 올리면 옛 규칙의 실패 대기(cooldown)를 무시하고 바로 다시 시도
 
 SYSTEM_PROMPT = """너는 상장사 정기보고서의 '사업의 개요' 원문을 짧게 정리하는 비서다.
 규칙:
 - 원문에 적힌 내용만 쓴다. 원문에 없는 지식·추측·전망·투자 의견(매수·매도·좋다·나쁘다)을 쓰지 마라.
 - 숫자를 바꾸거나 새로 만들지 마라.
-- 쉬운 한국어, 명사형으로 짧게(각 40자 안팎, 최대 80자).
+- 쉬운 한국어, 명사형으로 짧게(각 40자 안팎).
 - 아래 JSON 하나만 출력한다. 다른 말·코드블록 표시는 쓰지 마라.
 {"what": "뭐 하는 회사인지 (주력 제품·서비스)",
  "where": "그 제품이 어디에 쓰이는지 / 누가 사는지",
  "point": "원문에 신규 사업·성장 사업이 명시돼 있으면 그것, 없으면 빈 문자열",
- "segments": ["원문에 나온 사업 부문 이름 1~6개, 각 20자 이내"]}"""
+ "segments": ["원문에 나온 사업 부문 이름 1~6개, 짧게"]}"""
 
 _LOCKS: dict = {}
 _LOCKS_GUARD = threading.Lock()
@@ -83,7 +86,7 @@ def parse(text: str) -> dict:
     if not isinstance(seg, list) or not all(isinstance(s, str) for s in seg):
         raise ValueError("segments 목록 아님")
     seg = [s.strip() for s in seg if s.strip()]
-    if len(seg) > 6 or any(len(s) > 20 for s in seg):
+    if len(seg) > SEG_MAX_N or any(len(s) > SEG_MAX_LEN for s in seg):
         raise ValueError("segments 개수·길이 초과")
     out["segments"] = seg
     return out
@@ -119,7 +122,7 @@ class BriefStore:
             ent = self._load().get(code) or {}
         if ent.get("rcept_no") == rc and ent.get("brief"):
             return {"status": "cached", **ent}
-        if ent.get("fail_rcept_no") == rc and now - ent.get("fail_ts", 0) < FAIL_COOLDOWN_SEC:
+        if ent.get("fail_rcept_no") == rc and ent.get("fail_v") == BRIEF_V and now - ent.get("fail_ts", 0) < FAIL_COOLDOWN_SEC:
             return {"status": "cooldown", "reason": f"정리 실패 후 대기 중 — {ent.get('fail_reason')}"}
         with _LOCKS_GUARD:
             lk = _LOCKS.setdefault(code, threading.Lock())
@@ -135,13 +138,15 @@ class BriefStore:
             if not allowed:
                 return {"status": "limit", "reason": f"오늘 AI 정리 한도({api_call_guard.bucket_limit(CALLER)}회) 다 씀"}
             model = os.environ.get("CLAUDE_MODEL_BRIEF") or DEFAULT_MODEL
+            text = None
             try:
                 text, used, tin, tout = self.call(SYSTEM_PROMPT, build_user_prompt(name, ov["src"]), model, key)
                 brief = parse(text)
-            except Exception as e:   # 삼키지 않는다 — 이유를 저장·로그·화면에 보인다
+            except Exception as e:   # 삼키지 않는다 — 이유를 저장·로그·화면에 보인다. 응답 원문도 남겨 원인을 볼 수 있게
                 reason = f"{type(e).__name__}: {e}"[:200]
-                self.log(f"[company_brief] {code} 정리 실패: {reason}")
-                self._put(code, {**ent, "fail_rcept_no": rc, "fail_ts": now, "fail_reason": reason})
+                self.log(f"[company_brief] {code} 정리 실패: {reason} | 응답: {(text or '')[:300]!r}")
+                self._put(code, {**ent, "fail_rcept_no": rc, "fail_ts": now, "fail_v": BRIEF_V, "fail_reason": reason,
+                                 "fail_raw": (text or "")[:1000]})
                 return {"status": "error", "reason": f"AI 정리 실패: {reason}"}
             new = {"rcept_no": rc, "brief": brief, "model": used, "tokens_in": tin, "tokens_out": tout, "at": now}
             self._put(code, new)

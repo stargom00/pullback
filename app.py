@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.446 [회사 소개 AI 정리 실패 수정 — 사용자 2026-12-15 "정리실패가나왔어" (화면: ValueError: what 87자 — 80자 초과)]
+  - 원인: company_brief 형식 검사의 한 줄 상한 80자(v5.445 AI 어림값)가 실제 Haiku 응답(아모그린텍 what 87자)보다 짧았다. 프롬프트의 "40자 안팎"을 넘기는 건 정상 범위.
+  - 상한을 고장난 응답만 거르는 수준으로: 한 줄 160자, 사업 부문 30자·8개(AI 어림값). 프롬프트의 "최대 80자" 문구는 뺐다(검사와 어긋나지 않게).
+  - BRIEF_V(검사 규칙 버전)를 실패 기록에 남겨, 규칙이 바뀌면 6시간 대기 없이 바로 다시 시도. 실패 때 응답 원문(1000자)을 저장·로그 — 다음 실패는 원문을 보고 원인을 본다.
 v5.445 [회사 소개 AI 3줄 정리 + 업종·사업 부문 — 사용자 2026-12-15 "섹터를 보여주고, 이거 글을 정리해서 보여줄수없어? 그냥 불러오기만되나" → "AI 3줄 정리" · 섹터 "둘 다"]
   - company_brief.py: DART 사업의 개요 원문(표 포함, 6000자) → Claude(Haiku, CLAUDE_MODEL_BRIEF로 변경 가능)가 JSON {뭐 하는 회사·어디에 쓰여·요즘 포인트(원문에 있을 때만)·사업 부문}.
     가드는 함수 안: 같은 보고서(rcept_no)면 파일 캐시 · 실패 후 6시간 대기(파일) · 종목별 진행 중 잠금 · api_call_guard 별도 버킷 COMPANY_BRIEF_DAILY_LIMIT(기본 30). 숫자 AI 어림값.
@@ -9518,7 +9522,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.445"
+VERSION = "v5.446"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집

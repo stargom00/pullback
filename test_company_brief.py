@@ -85,13 +85,35 @@ def test_separate_bucket_registered():
 @pytest.mark.parametrize("bad,why", [
     ('{"what": "", "where": "b", "point": "", "segments": []}', "비어"),
     ('{"what": "a", "where": "b", "point": 3, "segments": []}', "문자열"),
-    ('{"what": "' + "가" * 81 + '", "where": "b", "point": "", "segments": []}', "초과"),
-    ('{"what": "a", "where": "b", "point": "", "segments": ["' + "가" * 21 + '"]}', "segments"),
+    ('{"what": "' + "가" * 161 + '", "where": "b", "point": "", "segments": []}', "초과"),
+    ('{"what": "a", "where": "b", "point": "", "segments": ["' + "가" * 31 + '"]}', "segments"),
     ('[1,2]', "객체"),
 ])
 def test_parse_rejects(bad, why):
     with pytest.raises(ValueError, match=why):
         cb.parse(bad)
+
+
+def test_parse_accepts_87_char_what():
+    # 첫 실제 응답(아모그린텍, 2026-12-15)이 what 87자로 80자 상한에 걸렸다 — 그 길이는 통과해야 한다.
+    js = json.loads(GOOD)
+    js["what"] = "가" * 87
+    assert cb.parse(json.dumps(js, ensure_ascii=False))["what"] == "가" * 87
+
+
+def test_old_rule_failure_does_not_block_retry(env):
+    st, calls, tmp = env
+    # v5.445 규칙(fail_v 없음)으로 실패한 저장본 — 새 규칙 배포 뒤엔 6시간 기다리지 않고 바로 다시 시도한다
+    json.dump({"125210": {"fail_rcept_no": OV["rcept_no"], "fail_ts": 1_800_000_000, "fail_reason": "ValueError: what 87자 — 80자 초과"}},
+              open(tmp / "brief.json", "w"), ensure_ascii=False)
+    assert st.get_brief("125210", "x", OV, 1_800_000_060)["status"] == "ok" and len(calls) == 1
+
+
+def test_failure_keeps_raw_reply_for_diagnosis(env):
+    st, calls, tmp = env
+    REPLY["v"] = "뭐 하는 회사냐면요…"
+    st.get_brief("125210", "x", OV, 1_800_000_000)
+    assert json.load(open(tmp / "brief.json"))["125210"]["fail_raw"] == "뭐 하는 회사냐면요…"
 
 
 def test_parse_accepts_code_fence():
