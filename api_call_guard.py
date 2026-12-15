@@ -28,7 +28,9 @@ DAILY_LIMIT = 20         # 사용자 지시: 일일 총 호출 상한(아래 SEP
 # v5.346(사용자 지시 2026-10-10 "상한 = 호출자별. 기존 3모듈 20회 공유 유지, 뉴스 요약 별도 NEWS_SUMMARY_DAILY_LIMIT(기본 50),
 # 같은 파일 영속"): 이 호출자들은 공유 20회를 쓰지 않고 자기 버킷만 센다 — 건당 비용이 훨씬 싼 Haiku 단건 요약이 웹서치를 쓰는
 # 세 모듈(돈의흐름·테마·캘린더)의 예산을 잡아먹지 않게. 상한은 환경변수(호출 시점에 읽음), 상태는 같은 파일의 "buckets".
-SEPARATE_BUCKETS = {"news_summary": ("NEWS_SUMMARY_DAILY_LIMIT", 50)}
+SEPARATE_BUCKETS = {"news_summary": ("NEWS_SUMMARY_DAILY_LIMIT", 50),
+                    # v5.445 회사 소개 AI 정리(company_brief.py) — 보고서당 한 번(분기마다)이라 하루 30회면 충분하다고 판단(AI 어림값).
+                    "company_brief": ("COMPANY_BRIEF_DAILY_LIMIT", 30)}
 WARN_THRESHOLD = 14      # 상한의 70% — 경고 알림 기준
 WARN_MESSAGE_TEMPLATE = "⚠️ Claude API 호출 {count}/{limit} — 평소보다 많음, 확인 필요"
 BLOCK_MESSAGE = "🛑 일일 상한 도달 — Claude API 호출 차단됨. 원인 확인 필요"

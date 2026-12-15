@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.445 [회사 소개 AI 3줄 정리 + 업종·사업 부문 — 사용자 2026-12-15 "섹터를 보여주고, 이거 글을 정리해서 보여줄수없어? 그냥 불러오기만되나" → "AI 3줄 정리" · 섹터 "둘 다"]
+  - company_brief.py: DART 사업의 개요 원문(표 포함, 6000자) → Claude(Haiku, CLAUDE_MODEL_BRIEF로 변경 가능)가 JSON {뭐 하는 회사·어디에 쓰여·요즘 포인트(원문에 있을 때만)·사업 부문}.
+    가드는 함수 안: 같은 보고서(rcept_no)면 파일 캐시 · 실패 후 6시간 대기(파일) · 종목별 진행 중 잠금 · api_call_guard 별도 버킷 COMPANY_BRIEF_DAILY_LIMIT(기본 30). 숫자 AI 어림값.
+  - 형식이 다르면(JSON 아님·빈칸·80자 초과) 실패로 보이고 첫 문장 + "AI 정리 안 됨: 이유"로 돌아간다. 원문은 항상 "원문 보기"로 남는다.
+  - 카드 맨 위 줄: 업종(naver 업종 이름) · 사업 부문(AI가 원문에서 뽑은 것). dart_overview에 src(표를 '칸 | 칸'으로 편 원문) 추가 — v5.444 저장본은 src가 없어 한 번 다시 받는다.
 v5.444 [종목 페이지 "뭐 하는 회사" — 사용자 2026-12-15 "홈에 종목검색하면 나오는거에 회사소개를 간단하게해줘. 뭐하는 회사인지 모르겠어." → OpenDART 안 선택("응 좋아")]
   - dart_overview.py: OpenDART 최신 정기보고서(사업·반기·분기) 'II. 사업의 내용 > 1. 사업의 개요' 회사 소개 단락의 첫 1~2문장(원문 그대로, 요약·번역 없음) + 더 읽기 4단락.
     업계·산업·시장 소제목 단락과 출처 각주는 건너뜀(리츠 실측). 제목 anchor = AASSOCNOTE L-0-2-1-L1(일반)/L2(금융지주) — 실문서 10건 픽스처(test_fixtures/dart/).
@@ -9513,7 +9518,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.444"
+VERSION = "v5.445"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -22929,6 +22934,15 @@ async def company_page():
 # 사용자 2026-12-15 "홈에 종목검색하면 나오는거에 회사소개를 간단하게해줘. 뭐하는 회사인지 모르겠어." → ① OpenDART 선택.
 # 키 = 환경변수 DART_API_KEY. 캐시 = 영구 볼륨 파일(회사 코드 목록 30일 · 종목별 7일 재확인). 페이지 본문과 따로 불러 느린 DART가 페이지를 막지 않게 한다.
 _DART_STORE = None
+_BRIEF_STORE = None
+
+
+def _brief_store():
+    global _BRIEF_STORE
+    if _BRIEF_STORE is None:
+        import company_brief
+        _BRIEF_STORE = company_brief.BriefStore(_resolve_persistent_path("company_brief.json"))
+    return _BRIEF_STORE
 
 
 def _dart_store():
@@ -22942,15 +22956,18 @@ def _dart_store():
 
 
 @app.get("/api/company/overview")
-async def company_overview_api(code: str = ""):
-    """회사 소개(GET·읽기 전용 화면용 — 서버 캐시 파일만 갱신). code = KR 6자리(알파벳 혼용 포함)."""
+async def company_overview_api(code: str = "", name: str = ""):
+    """회사 소개(GET·읽기 전용 화면용 — 서버 캐시 파일만 갱신). code = KR 6자리(알파벳 혼용 포함).
+    v5.445: + brief(AI 3줄 정리 · 사업 부문, company_brief.py — 보고서가 바뀔 때만 Claude 호출, 가드는 그 함수 안)."""
     import re as _re_dart
     code = (code or "").strip().upper().split(".")[0]
     if not _re_dart.fullmatch(r"[0-9A-Z]{6}", code):
         return JSONResponse({"ok": False, "error": "6자리 종목 코드가 필요해"})
     loop = asyncio.get_event_loop()
     ov = await loop.run_in_executor(_executor, _dart_store().get, code)
-    return JSONResponse({"ok": True, "code": code, "overview": ov})
+    brief = await loop.run_in_executor(_executor, _brief_store().get_brief, code, (name or code)[:40], ov)
+    ov_out = {k: v for k, v in ov.items() if k != "src"}   # 원문 전체는 화면에 안 보낸다(더 읽기로 충분)
+    return JSONResponse({"ok": True, "code": code, "overview": ov_out, "brief": brief})
 
 
 # ── v5.410 관찰 종목 한 목록 — 사용자 2026-12-03 "서로 연결되는게 있는지 보고 연결할 수 있는 방법도 찾아봐" ─────────────

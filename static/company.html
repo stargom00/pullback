@@ -66,9 +66,11 @@ td.n{text-align:right;white-space:nowrap}th.n{text-align:right}
 form#f{display:flex;gap:8px;align-items:center;padding:8px 10px}form#f .col{flex:1}form#f .act{flex:none;grid-column:auto}form#f .act .help,form#f .act .msg:empty{display:none}
 details.more>summary{cursor:pointer;list-style:none;text-align:center;font-size:13px;color:var(--n-muted);padding:10px;border:1px dashed var(--n-line2);border-radius:12px;margin-top:6px}
 details.more>summary::-webkit-details-marker{display:none}details.more[open]>summary{margin-bottom:4px}
-/* v5.444 뭐 하는 회사 — DART 사업의 개요 첫 문장 */
+/* v5.444~445 뭐 하는 회사 — DART 사업의 개요 첫 문장 */
 .biz{margin:8px 0 2px;font-size:14px;line-height:1.55}.biz details{margin-top:4px}.biz details>summary{cursor:pointer;font-size:12px;color:var(--n-muted)}
 .biz details p{margin:6px 0;font-size:13px;line-height:1.6}.biz .src{font-size:11px;color:var(--n-muted)}
+.biz .seg{font-size:13px;margin-bottom:6px}.biz ul.brief{list-style:none;margin:0;padding:0}.biz ul.brief li{display:flex;gap:10px;padding:3px 0}
+.biz ul.brief li span{flex:none;width:72px;color:var(--n-muted);font-size:12px;padding-top:2px}
 </style></head><body data-ui-help>
 <div class="wrap">
   <div class="top"><h1>종목</h1><span class="sp"></span></div>
@@ -157,7 +159,7 @@ function earnShort(j){const q=(j.earnings||{}).quarter;if(!q)return '<span class
 function summaryHTML(j,lead){const p=j.price,r=p&&p.sr,st=statusOf(j);const bad=(j.risks||[]).filter(x=>x.ok===false).length;
   const sec=lead?`${esc(lead.name)} · 주도 ${lead.rank??'—'}위/${lead.n}`:(j.industry?`${esc(j.industry.name)} <span class="mut">오늘 ${fmtNum(j.industry.chg)}%</span>`:'<span class="mut">—</span>');
   return `<div class="sum"><div class="hd"><span class="nm">${esc(j.name)}</span><span class="mut">${esc(j.code)}</span>${p?`<span class="px mono">${fmtNum(p.close)}</span>`:''}</div>
-  <div class="biz" id="biz"><span class="mut">회사 소개 불러오는 중…</span></div>
+  <div class="biz" id="biz"><span class="mut">회사 소개 불러오는 중… <span class="src">처음 보는 종목은 30초쯤 걸려</span></span></div>
   <div class="st ${st.cls}">${esc(st.text)}</div>
   <div class="r"><span>위 저항</span><span class="mono">${zoneShort(r&&r.resistance?r.resistance[0]:null)}</span></div>
   <div class="r"><span>아래 지지</span><span class="mono">${zoneShort(r&&r.support?r.support[0]:null)}</span></div>
@@ -170,15 +172,22 @@ function summaryHTML(j,lead){const p=j.price,r=p&&p.sr,st=statusOf(j);const bad=
   <a href="/compare?a=${encodeURIComponent(j.name)}">비교</a>
   <a href="https://www.tradingview.com/chart/?symbol=KRX:${esc(j.code)}" target="_blank" rel="noopener">차트</a></div></div>`}
 // ── 순수 함수: 회사 소개(v5.444) — test_dart_overview.py가 node로 실행 ──
-function bizHTML(o){const e=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  if(!o)return '<span class="mut">회사 소개 없음</span>';
-  if(o.status!=='ok'){const warn=o.status==='error'||o.status==='no_key';return `<span class="${warn?'dn':'mut'}">${warn?'⚠ ':''}회사 소개: ${e(o.reason||o.status)}</span>`}
-  const more=(o.more||[]).length>1||((o.more||[])[0]||'')!==o.summary;
-  const src=`<div class="src">DART ${e(o.report_nm)} · 사업의 개요${o.stale?' · '+e(o.reason):''}</div>`;
-  return e(o.summary)+(more?`<details><summary>더 읽기</summary>${o.more.map(p=>`<p>${e(p)}</p>`).join('')}${src}</details>`:src)}
-async function loadBiz(code){const b=document.getElementById('biz');if(!b)return;
-  try{const r=await fetch('/api/company/overview?code='+encodeURIComponent(code));const j=await r.json();if(CUR&&CUR.code!==code)return;b.innerHTML=bizHTML(j.ok?j.overview:{status:'error',reason:j.error||'실패'})}
-  catch(e){b.innerHTML=bizHTML({status:'error',reason:'불러오지 못함 '+e.message})}}
+function bizHTML(o,b,ind){const e=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const okB=b&&(b.status==='ok'||b.status==='cached')&&b.brief,br=okB?b.brief:null;
+  const segs=br&&br.segments&&br.segments.length?br.segments:null;
+  const tags=(ind?`<span class="mut">업종</span> ${e(ind)}`:'')+(segs?`${ind?' · ':''}<span class="mut">사업 부문</span> ${segs.map(e).join(' / ')}`:'');
+  const seg=tags?`<div class="seg">${tags}</div>`:'';
+  if(!o)return seg+'<span class="mut">회사 소개 없음</span>';
+  if(o.status!=='ok'){const warn=o.status==='error'||o.status==='no_key';return seg+`<span class="${warn?'dn':'mut'}">${warn?'⚠ ':''}회사 소개: ${e(o.reason||o.status)}</span>`}
+  const src=`<div class="src">DART ${e(o.report_nm)} · 사업의 개요${o.stale?' · '+e(o.reason):''}${okB?' · AI 정리는 원문 기준, 틀릴 수 있음':''}</div>`;
+  const raw=`<details><summary>원문 보기</summary>${(o.more||[]).map(p=>`<p>${e(p)}</p>`).join('')}${src}</details>`;
+  if(br){const li=[['뭐 하는 회사',br.what],['어디에 쓰여',br.where],['요즘 포인트',br.point]].filter(x=>x[1]);
+    return seg+`<ul class="brief">${li.map(x=>`<li><span>${x[0]}</span>${e(x[1])}</li>`).join('')}</ul>`+raw}
+  const why=b&&b.reason?`<div class="src">AI 정리 안 됨: ${e(b.reason)}</div>`:'';
+  return seg+e(o.summary)+why+raw}
+async function loadBiz(code,name,ind){const b=document.getElementById('biz');if(!b)return;
+  try{const r=await fetch('/api/company/overview?code='+encodeURIComponent(code)+'&name='+encodeURIComponent(name||''));const j=await r.json();if(CUR&&CUR.code!==code)return;b.innerHTML=j.ok?bizHTML(j.overview,j.brief,ind):bizHTML({status:'error',reason:j.error||'실패'},null,ind)}
+  catch(e){b.innerHTML=bizHTML({status:'error',reason:'불러오지 못함 '+e.message},null,ind)}}
 // ── 순수 함수 끝 ──
 let CUR=null,WATCH=null;
 async function loadWatch(){try{const r=await fetch('/api/watch-list');const j=await r.json();WATCH=j.ok?j.items:null}catch(e){WATCH=null}paintWatch()}
@@ -198,7 +207,7 @@ function pageHTML(j,lead){
 async function go(ev){if(ev)ev.preventDefault();const q=$('q').value.trim();if(!q){$('msg').textContent='종목을 넣어 줘';return}
   $('msg').textContent='불러오는 중…';history.replaceState(null,'','?q='+encodeURIComponent(q)+location.hash);
   try{const [r,lr]=await Promise.all([fetch('/api/company?q='+encodeURIComponent(q)),fetch('/api/leaders').catch(()=>null)]);const j=await r.json();let lead=null;try{const lj=lr&&await lr.json();lead=lj&&lj.ok?leadRank(lj.snapshot,j.code):null}catch(e){}if(!j.ok){$('msg').textContent=j.error||'실패';$('out').innerHTML='';return}
-    $('msg').textContent='';CUR=j;$('out').innerHTML=pageHTML(j,lead);loadWatch();loadBiz(j.code);if(location.hash==='#sr'){const d=document.getElementById('more'),e=document.getElementById('sr');if(d)d.open=true;if(e)e.scrollIntoView()}}catch(e){$('msg').textContent='불러오지 못했어: '+e.message}}
+    $('msg').textContent='';CUR=j;$('out').innerHTML=pageHTML(j,lead);loadWatch();loadBiz(j.code,j.name,j.industry&&j.industry.name);if(location.hash==='#sr'){const d=document.getElementById('more'),e=document.getElementById('sr');if(d)d.open=true;if(e)e.scrollIntoView()}}catch(e){$('msg').textContent='불러오지 못했어: '+e.message}}
 const q0=new URLSearchParams(location.search).get('q');if(q0){$('q').value=q0;go()}
 </script>
 <script src="/static/ui.js?v=5.413" defer></script>

@@ -165,6 +165,23 @@ def more_text(paras: list) -> list:
     return out
 
 
+SRC_MAX_CHARS = 6000   # AI 정리 입력용 원문 상한(AI 어림값)
+
+
+def source_text(section: str) -> str:
+    """AI 정리 입력용 원문 — 단락은 한 줄씩, 표는 행마다 '칸 | 칸'(사업영역 표가 사업 부문의 근거라 표도 넣는다)."""
+    def table(m):
+        rows = []
+        for tr in re.findall(r"<TR[^>]*>(.*?)</TR>", m.group(0), re.S):
+            cells = [_clean(c) for c in re.findall(r"<T[DH][^>]*>(.*?)</T[DH]>", tr, re.S)]
+            if any(cells):
+                rows.append(" | ".join(cells))
+        return "\n<P>" + "</P>\n<P>".join(rows) + "</P>\n" if rows else ""
+    body = re.sub(r"<TABLE.*?</TABLE>", table, section or "", flags=re.S)
+    lines = [_clean(p) for p in re.findall(r"<P[^>]*>(.*?)</P>", body, re.S)]
+    return "\n".join(t for t in lines if t)[:SRC_MAX_CHARS]
+
+
 def extract(xml: str) -> dict:
     """본문 XML → {"status": ok|no_section|empty, "summary", "more"}."""
     sec = overview_section(xml)
@@ -175,7 +192,7 @@ def extract(xml: str) -> dict:
     if not s:
         return {"status": "empty", "summary": "", "more": []}
     i = lead_index(ps)
-    return {"status": "ok", "summary": s, "more": more_text([split_heading(ps[i])[1]] + ps[i + 1:])}
+    return {"status": "ok", "summary": s, "more": more_text([split_heading(ps[i])[1]] + ps[i + 1:]), "src": source_text(sec)}
 
 
 REASONS = {
@@ -253,7 +270,8 @@ class Store:
         with lk:
             cache = self._load(self.cache_path, {})
             hit = cache.get(stock_code)
-            if hit and now - hit.get("checked_at", 0) < LIST_RECHECK_SEC:
+            # v5.445 전에 저장된 항목엔 AI 정리용 원문(src)이 없다 — 그런 ok 항목은 다시 받는다.
+            if hit and now - hit.get("checked_at", 0) < LIST_RECHECK_SEC and not (hit.get("status") == "ok" and not hit.get("src")):
                 return hit
             try:
                 out = self._fetch(stock_code, now, hit)
@@ -280,7 +298,7 @@ class Store:
         if not reps:
             return {"status": "no_report", "reason": REASONS["no_report"]}
         # 같은 보고서면 본문을 다시 받지 않는다.
-        if hit and hit.get("status") == "ok" and hit.get("rcept_no") == reps[0]["rcept_no"]:
+        if hit and hit.get("status") == "ok" and hit.get("src") and hit.get("rcept_no") == reps[0]["rcept_no"]:
             return {k: v for k, v in hit.items() if k not in ("stale",)}
         last = None
         for rp in reps:   # 최신 보고서에서 못 찾으면 그 전 보고서

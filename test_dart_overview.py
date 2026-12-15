@@ -152,6 +152,23 @@ def test_store_fetch_cache_and_recheck(tmp_path):
     assert json.load(open(tmp_path / "ov.json"))["125210"]["checked_at"] == t0 + d.LIST_RECHECK_SEC + 1
 
 
+def test_src_includes_business_area_table_rows():
+    src = d.extract(SECTIONS["125210"]["xml"])["src"]
+    assert "첨단소재 | 고효율 자성소재 | Powder Core, CMC, CT, 전류센서 등" in src and len(src) <= d.SRC_MAX_CHARS
+
+
+def test_old_entry_without_src_is_refetched(tmp_path):
+    net = Net()
+    st = _store(tmp_path, net)
+    t0 = 1_800_000_000
+    st.get("125210", t0)
+    cache = json.load(open(tmp_path / "ov.json"))
+    del cache["125210"]["src"]                       # v5.444에 저장된 모양
+    json.dump(cache, open(tmp_path / "ov.json", "w"))
+    o = st.get("125210", t0 + 60)                    # 7일 안이어도 다시 받는다
+    assert o["src"] and net.calls[3:] == ["list.json", "document.xml"]
+
+
 def test_store_no_report_and_not_in_dart(tmp_path):
     st = _store(tmp_path, Net())
     assert st.get("0013V0", 1_800_000_000)["status"] == "no_report"
@@ -191,9 +208,10 @@ def _extract_js(src: str, name: str) -> str:
     raise AssertionError("unbalanced")
 
 
-def _biz(o):
+def _biz(o, b=None, ind=None):
     src = open(os.path.join(os.path.dirname(__file__), "static", "company.html"), encoding="utf-8").read()
-    code = _extract_js(src, "bizHTML") + f"\nconsole.log(JSON.stringify(bizHTML({json.dumps(o, ensure_ascii=False)})))"
+    args = ",".join(json.dumps(x, ensure_ascii=False) for x in (o, b, ind))
+    code = _extract_js(src, "bizHTML") + f"\nconsole.log(JSON.stringify(bizHTML({args})))"
     try:
         r = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=20)
     except FileNotFoundError:
@@ -202,23 +220,34 @@ def _biz(o):
     return json.loads(r.stdout)
 
 
-def test_biz_ok_with_more_and_source():
-    o = {"status": "ok", "summary": "당사는 <소재> 기업입니다.", "more": ["당사는 <소재> 기업입니다. 더.", "둘째."], "report_nm": "분기보고서 (2026.09)"}
-    h = _biz(o)
-    assert h.startswith("당사는 &lt;소재&gt; 기업입니다.")
-    assert h.count("<p>") == 2 and "더 읽기" in h and "DART 분기보고서 (2026.09)" in h
+OV = {"status": "ok", "summary": "당사는 <소재> 기업입니다.", "more": ["당사는 <소재> 기업입니다. 더.", "둘째."], "report_nm": "분기보고서 (2026.09)"}
+BR = {"status": "cached", "brief": {"what": "소재부품 <자성>", "where": "전기차·ESS", "point": "", "segments": ["첨단소재", "기능성 부품"]}}
+
+
+def test_biz_brief_lines_segments_industry_and_raw_kept():
+    h = _biz(OV, BR, "전기장비")
+    assert "업종</span> 전기장비" in h and "사업 부문</span> 첨단소재 / 기능성 부품" in h
+    assert h.count("<li>") == 2 and "소재부품 &lt;자성&gt;" in h and "요즘 포인트" not in h   # 빈 point는 줄 자체를 안 그림
+    assert "원문 보기" in h and h.count("<p>") == 2 and "DART 분기보고서 (2026.09)" in h and "틀릴 수 있음" in h
+
+
+def test_biz_brief_failure_falls_back_to_first_sentence_with_reason():
+    h = _biz(OV, {"status": "limit", "reason": "오늘 AI 정리 한도(30회) 다 씀"}, "전기장비")
+    assert "<li>" not in h and "당사는 &lt;소재&gt; 기업입니다." in h
+    assert "AI 정리 안 됨: 오늘 AI 정리 한도(30회) 다 씀" in h and "업종</span> 전기장비" in h and "사업 부문" not in h
 
 
 def test_biz_reasons_visible_and_warnings_marked():
-    assert "⚠" in _biz({"status": "no_key", "reason": "DART 키 없음"}) and "DART 키 없음" in _biz({"status": "no_key", "reason": "DART 키 없음"})
+    h = _biz({"status": "no_key", "reason": "DART 키 없음"}, None, "전기장비")
+    assert "⚠" in h and "DART 키 없음" in h and "전기장비" in h
     h = _biz({"status": "no_report", "reason": "최근 정기보고서 없음"})
     assert "⚠" not in h and "최근 정기보고서 없음" in h
-    assert "저장본" in _biz({"status": "ok", "summary": "a", "more": ["a"], "report_nm": "r", "stale": True, "reason": "DART 조회 실패 — 저장본"})
+    assert "저장본" in _biz({**OV, "stale": True, "reason": "DART 조회 실패 — 저장본"}, BR)
 
 
 def test_company_page_calls_loadbiz_once_after_render():
     src = open(os.path.join(os.path.dirname(__file__), "static", "company.html"), encoding="utf-8").read()
-    assert src.count("loadBiz(j.code)") == 1 and src.count('id="biz"') == 1
+    assert src.count("loadBiz(j.code,j.name,j.industry&&j.industry.name)") == 1 and src.count('id="biz"') == 1
 
 
 # ── 라우트 — 실제 app으로(네트워크 없이 가짜 Store) ──────────────────────
@@ -232,15 +261,23 @@ def client(monkeypatch):
     class Fake:
         def get(self, code):
             seen.append(code)
-            return {"status": "ok", "summary": "당사는 x.", "more": ["당사는 x."], "report_nm": "r"}
+            return {"status": "ok", "summary": "당사는 x.", "more": ["당사는 x."], "report_nm": "r", "src": "원문"}
+
+    class FakeBrief:
+        def get_brief(self, code, name, ov):
+            seen.append((name, ov.get("src")))
+            return {"status": "cached", "brief": {"what": "a", "where": "b", "point": "", "segments": []}}
     monkeypatch.setattr(app, "_DART_STORE", Fake())
+    monkeypatch.setattr(app, "_BRIEF_STORE", FakeBrief())
     from fastapi.testclient import TestClient
     return TestClient(app.app), seen
 
 
 def test_route_normalizes_code_and_rejects_bad(client):
     c, seen = client
-    j = c.get("/api/company/overview", params={"code": "0013v0.KQ"}).json()
-    assert j["ok"] and j["code"] == "0013V0" and j["overview"]["status"] == "ok" and seen == ["0013V0"]
+    j = c.get("/api/company/overview", params={"code": "0013v0.KQ", "name": "삼진식품"}).json()
+    assert j["ok"] and j["code"] == "0013V0" and j["overview"]["status"] == "ok"
+    assert seen == ["0013V0", ("삼진식품", "원문")]          # AI 정리엔 원문이 넘어가고
+    assert "src" not in j["overview"] and j["brief"]["status"] == "cached"   # 화면엔 원문 전체를 안 보낸다
     assert c.get("/api/company/overview", params={"code": "12"}).json()["ok"] is False
-    assert seen == ["0013V0"]
+    assert len(seen) == 2
