@@ -343,6 +343,71 @@ def fetch_market_rows(page_size: int = 100, workers: int = 16) -> tuple[list, di
     return rows, {**st, "rows": len(rows)}
 
 
+_MSTOCK_THEME_URL = "https://m.stock.naver.com/api/stocks/theme"
+
+
+def parse_theme_members(data) -> list:
+    """네이버 테마 한 페이지 응답 → [{ticker, name}] (보통주만 — ETF·ETN류와 시장 코드가 KS·KQ가 아닌 줄은 뺀다)."""
+    out = []
+    for s in (data or {}).get("stocks") or []:
+        code, name = s.get("itemCode"), s.get("stockName")
+        mk = ((s.get("stockExchangeType") or {}).get("code") or "").upper()
+        if not code or not name or mk not in ("KS", "KQ") or s.get("stockEndType") != "stock" or _is_etf_like(str(name)):
+            continue
+        out.append({"ticker": f"{code}.{mk}", "name": str(name)})
+    return out
+
+
+def fetch_themes(page_size: int = 100, workers: int = 8) -> tuple[list, dict]:
+    """v5.451 네이버 테마 전체 목록과 구성 종목 — [{no, name, members: [{ticker, name}]}], stats{total, themes, failed}.
+    목록 = /api/stocks/theme(페이지), 구성 = /api/stocks/theme/{no}. 한 테마라도 못 받으면 failed에 센다(호출부가 저장 여부를 정한다)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def get(url, page):
+        try:
+            r = requests.get(url, params={"page": page, "pageSize": page_size}, headers=_HEADERS, timeout=_TIMEOUT)
+            r.raise_for_status()
+            return r.json()
+        except (requests.RequestException, ValueError):
+            return None
+
+    stats = {"total": 0, "themes": 0, "failed": 0}
+    first = get(_MSTOCK_THEME_URL, 1)
+    if not first:
+        return [], {**stats, "failed": 1}
+    total = int(first.get("totalCount") or 0)
+    stats["total"] = total
+    groups = list(first.get("groups") or [])
+    for n in range(2, (total + page_size - 1) // page_size + 1):
+        d = get(_MSTOCK_THEME_URL, n)
+        if not d:
+            stats["failed"] += 1
+            continue
+        groups += d.get("groups") or []
+
+    def one(g):
+        ms, page = [], 1
+        while True:
+            d = get(f"{_MSTOCK_THEME_URL}/{g['no']}", page)
+            if d is None:
+                return None
+            ms += parse_theme_members(d)
+            if page * page_size >= int(d.get("totalCount") or 0) or not d.get("stocks"):
+                return ms
+            page += 1
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        res = list(ex.map(one, groups))
+    out = []
+    for g, ms in zip(groups, res):
+        if ms is None:
+            stats["failed"] += 1
+            continue
+        out.append({"no": int(g["no"]), "name": str(g.get("name") or g["no"]), "members": ms})
+    stats["themes"] = len(out)
+    return out, stats
+
+
 def _market_suffix_from_autocomplete(code: str) -> str | None:
     """`sosok`이 없을 때의 2차 소스 — 자동완성 API의 typeCode(KOSPI/KOSDAQ)."""
     try:

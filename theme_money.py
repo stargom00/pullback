@@ -78,7 +78,7 @@ def board(baskets: list, dfs: dict, upto: str, back: int = BACK) -> dict:
     return out
 
 
-def merge(stored: dict, fresh: dict, build_day: str) -> dict:
+def merge(stored: dict, fresh: dict, build_day: str, keep: int = KEEP_DAYS) -> dict:
     """기록에 더하기 — 없는 날은 넣고, 만든 날(build_day)은 새 값으로 바꾸고, 지난날엔 새로 생긴 테마 줄만 더해 순위를 다시 매긴다
     (지난날의 기존 줄은 그대로 둔다 — 나중에 바구니 종목을 바꿔도 그날 기록이 바뀌지 않게)."""
     out = dict(stored)
@@ -90,7 +90,7 @@ def merge(stored: dict, fresh: dict, build_day: str) -> dict:
         add = [r for r in rows if r["id"] not in have]
         if add:
             out[d] = rank([dict(r) for r in out[d]] + add)
-    return {d: out[d] for d in sorted(out)[-KEEP_DAYS:]}
+    return {d: out[d] for d in sorted(out)[-keep:]}
 
 
 def live(baskets: list, last_rows: list, quotes: dict) -> list:
@@ -126,3 +126,75 @@ def history(days: dict, last: int = 20) -> dict:
     idx = {d: {r["id"]: r for r in days[d]} for d in ds}
     return {"days": ds, "rows": [{"id": i, "name": names[i], "ranks": [(idx[d].get(i) or {}).get("rank") for d in ds],
                                   "mults": [(idx[d].get(i) or {}).get("mult") for d in ds]} for i in order]}
+
+
+# ── v5.451 새로 불붙은 테마 ─────────────────────────────────────
+# 사용자 2026-12-15 "초반에 12월 3일 이때 내가 알아야돼. 방법찾아봐" → "응. 알림은 봇으로도 보내주고, 홈에 만든 테마 페이지에서도 확인할 수 잇게해줘"
+# 규칙(전부 AI 어림값 — 최근 63거래일 네이버 테마 263개를 돌려 보며 잡은 값, 성과 측정 전):
+#   강한 날 = 쏠림 ≥ IGN_MULT · 구성 종목 등락률 가운데 값 ≥ IGN_CHG%(한 종목만 튄 날을 거른다) ·
+#             테마 거래대금 ≥ IGN_MIN_EOK억 · 그날 봉 있는 종목 ≥ IGN_MIN_N.
+#   새로 뜸 = 오늘이 강한 날이고, 직전 IGN_QUIET거래일(기록 있는 날) 안에 강한 날이 없었다.
+#   처음엔 "직전 5일 쏠림이 모두 2배 미만"으로 잡았는데, 12-02 코나아이 혼자 튄 날(네이버 지역화폐 4.8배 · 가운데 0%)이
+#   12-03(10.4배 · 가운데 +12%)을 가려서 버렸다 — 조용했는지는 "강한 날이 없었나"로 본다.
+#   같은 종목들이 여러 테마에 걸려 한꺼번에 뜨므로, 쏠림 큰 순으로 보며 대표 3종목 중 IGN_DUP개 이상이 앞에서 고른 테마와 겹치면 "같이 뜬 테마"로 묶는다.
+IGN_MULT, IGN_CHG, IGN_QUIET, IGN_MIN_PREV = 3.0, 3.0, 10, 5
+IGN_MIN_EOK, IGN_MIN_N, IGN_DUP = 300.0, 3, 2
+
+
+def strong(r: dict) -> bool:
+    m = r.get("mult")
+    return (m is not None and m >= IGN_MULT and (r.get("chg_med") if r.get("chg_med") is not None else -1) >= IGN_CHG
+            and (r.get("value_eok") or 0) >= IGN_MIN_EOK and (r.get("n") or 0) >= IGN_MIN_N)
+
+
+def ignite(today_rows: list, prev_days: list) -> list:
+    """today_rows = 그날(또는 장중 지금) 줄, prev_days = 그 앞 날들의 줄 목록(오래된 → 최근, 마지막 IGN_QUIET개만 본다).
+    그 테마의 직전 기록(쏠림이 계산된 날)이 IGN_MIN_PREV일에 못 미치면 판단하지 않는다(조용했는지 모른다)."""
+    seen, was = {}, set()
+    for rows in prev_days[-IGN_QUIET:]:
+        for r in rows:
+            if r.get("mult") is not None:
+                seen[r["id"]] = seen.get(r["id"], 0) + 1
+            if strong(r):
+                was.add(r["id"])
+    hits = [r for r in today_rows or [] if strong(r) and r["id"] not in was and seen.get(r["id"], 0) >= IGN_MIN_PREV]
+    hits.sort(key=lambda r: -r["mult"])
+    out = []
+    for r in hits:
+        tk = {t["ticker"] for t in r.get("top") or []}
+        host = next((o for o in out if len(tk & {t["ticker"] for t in o.get("top") or []}) >= IGN_DUP), None)
+        if host:
+            host["also"].append(r["name"])
+        else:
+            out.append({**r, "also": []})
+    return out
+
+
+def ignite_history(days: dict, last: int = 20) -> list:
+    """최근 last일의 날짜별 새로 뜬 테마 — [{day, items}] (최근 → 과거, 없는 날은 뺀다)."""
+    ds = sorted(days)
+    out = []
+    for k in range(len(ds) - 1, max(len(ds) - 1 - last, -1), -1):
+        items = ignite(days[ds[k]], [days[d] for d in ds[max(0, k - IGN_QUIET):k]])
+        if items:
+            out.append({"day": ds[k], "items": items})
+    return out
+
+
+def slim(rows: list, keep_top: float = 1.5) -> list:
+    """네이버 테마 260여 개를 날마다 쌓으면 파일이 커져, 쏠림이 keep_top 미만인 줄은 대표 종목을 떼고 저장한다."""
+    return [r if (r.get("mult") or 0) >= keep_top else {k: v for k, v in r.items() if k != "top"} for r in rows]
+
+
+WIDE_KEEP = 60          # 네이버 테마 기록 보관 일수(강한 날 판정엔 직전 IGN_QUIET일만 쓴다)
+WIDE_TOP = 15
+
+
+def wide_baskets(themes: list) -> list:
+    """네이버 테마 목록 → 바구니 모양(id = nv_번호). 종목이 IGN_MIN_N개 미만인 테마는 뺀다."""
+    return [{"id": f"nv_{t['no']}", "name": t["name"], "members": t["members"]} for t in themes if len(t.get("members") or []) >= IGN_MIN_N]
+
+
+def join_days(own: dict, wide: dict) -> dict:
+    """내 바구니 기록 + 네이버 테마 기록을 날짜별로 이어 붙인다(새로 뜬 테마는 둘을 같이 본다)."""
+    return {d: (own.get(d) or []) + (wide.get(d) or []) for d in sorted(set(own) | set(wide))}

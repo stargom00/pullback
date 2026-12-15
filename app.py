@@ -5,6 +5,14 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.451 [새로 뜬 테마 — 사용자 2026-12-15 "국장은 테마라 이게 정말 중요한데, 초반에 12월 3일 이때 내가 알아야돼. 방법찾아봐" → "응. 알림은 봇으로도 보내주고, 홈에 만든 테마 페이지에서도 확인할 수 잇게해줘"]
+  - 내 바구니 20개만 보면 처음 보는 테마를 놓친다(지역화폐 바구니는 12-15에야 만들었다) → 네이버 테마 전체(260여 개)에 같은 쏠림 계산을 매일 돌린다.
+    naver_kr.fetch_themes(목록 + 구성 종목, 7일에 한 번 갱신) · _maybe_build_theme_wide(확정 종가 뒤 하루 한 번, 종목 2,400여 개 일봉 4분쯤) → theme_wide.json(60일).
+    일봉을 5% 넘게 못 받으면 저장하지 않는다. 테마 목록을 못 받으면 옛 목록을 쓴다.
+  - theme_money.ignite: 강한 날(쏠림 3배↑ · 구성 종목 가운데 등락 +3%↑ · 300억↑ · 종목 3개↑)이 10거래일 만에 처음 나온 테마. 대표 종목이 2개 이상 겹치면 "같이"로 묶는다.
+    처음 잡은 "직전 5일 쏠림 2배 미만"은 12-02 코나아이 혼자 튄 날이 12-03을 가려서 버렸다. 숫자 전부 AI 어림값(최근 63거래일 네이버 테마를 돌려 보며 잡음 — 22일·42건). 성과 측정 전.
+  - /api/theme-money에 ignite(그날 · 최근 20일) · now.ignite(장중 잠정) · wide(그날 네이버 테마 쏠림 상위 15). /money 맨 위 "🔥 새로 뜬 테마" + "네이버 테마 쏠림 상위". 얼마냐봇 v3.14.
+  - 한계: 네이버에 아직 테마가 없는 새 이야기는 못 잡는다. 장중 값은 그 시각까지 누적이라 늦게 뜬다(하루치 평균의 3배를 넘어야 함).
 v5.450 [테마 돈 흐름 /money + 지역화폐·결제 바구니 — 사용자 2026-12-15 "테마란을 홈에 하나 만들어서 매일 돈이 어디로 몰리는지 상황을 볼수있게 해줘 … 지역화폐랑 관련된 결제관련 종목들 추리고, 오늘 테마별 돈이 쏠린 순서대로 매일 쌓이게 기록을 남겨줘."]
   - theme_money.py(순수): 테마 바구니별 그날 거래대금(종가×거래량 합, 근사) ÷ 앞선 20거래일 평균 = 쏠림 배수. 배수 큰 순 순위 + 거래대금·등락 가운데·+10%↑·상한가 수·대표 3종목.
     주도 섹터 판을 만들 때 같은 일봉으로 최근 30거래일을 계산해 theme_money.json에 쌓는다(250일, 지난날 기존 줄은 안 바꿈). LEADERS_SNAP_V 5 → 배포 뒤 한 번 다시 만듦.
@@ -9546,7 +9554,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.450"
+VERSION = "v5.451"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -13887,6 +13895,7 @@ async def _scheduler_loop():
                 await _maybe_run_weekly_money_flow()
             await _maybe_record_turnover_rank()   # v5.403: 거래대금 상위 순위 하루 1회(KR 종가 확정 뒤)
             await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
+            await _maybe_build_theme_wide()   # v5.451: 네이버 테마 전체 쏠림 기록 하루 1회(새로 뜬 테마)
             await _maybe_build_sector_flow()   # v5.413: 섹터 수급(외국인·기관) 하루 1회(그날 값이 나온 뒤)
             await _maybe_collect_minute_bank()   # v5.417: 1분봉 훈련 자료(최근 6거래일 · 오늘은 종가 확정 뒤)
             _journal_daily_backup()   # v5.300: 날짜별 일지 사본(그날 없을 때만)
@@ -23408,7 +23417,7 @@ LEADERS_SNAP_V = 5     # 5 = 테마 돈 흐름 기록 + 지역화폐·결제 바
 # 기록은 주도 섹터 판을 만들 때(확정 종가 뒤 하루 한 번) 같은 일봉으로. 장중 "지금"은 전 종목 시세 목록(3분 캐시). 표시 전용 · 측정 전.
 THEME_MONEY_PATH = _resolve_persistent_path("theme_money.json")
 _THEME_MONEY_LOCK = _threading.RLock()
-_theme_money_live = {"at": 0.0, "rows": None, "date": None, "error": None}
+_theme_money_live = {"at": 0.0, "rows": None, "wide": None, "date": None, "error": None}
 THEME_MONEY_LIVE_TTL = 180
 
 
@@ -23426,7 +23435,118 @@ def _theme_money_write(days: dict) -> None:
     os.replace(tmp, THEME_MONEY_PATH)
 
 
-def _theme_money_live_blocking(last_rows: list) -> dict:
+# ── v5.451 새로 불붙은 테마 — 네이버 테마 전체(260여 개)에 같은 쏠림 계산 ──────────
+# 사용자 2026-12-15 "초반에 12월 3일 이때 내가 알아야돼. 방법찾아봐" → "응. 알림은 봇으로도 보내주고, 홈에 만든 테마 페이지에서도 확인할 수 잇게해줘"
+# 내 바구니 20개만 보면 처음 보는 테마를 놓친다(지역화폐 바구니는 12-15에야 만들었다). 규칙 = theme_money.ignite(AI 어림값 · 측정 전).
+NAVER_THEMES_PATH = _resolve_persistent_path("naver_themes.json")
+THEME_WIDE_PATH = _resolve_persistent_path("theme_wide.json")
+NAVER_THEMES_TTL_DAYS = 7
+_theme_wide_running = False
+_theme_wide_state = {"error": None, "at": None}
+
+
+def _naver_themes_load() -> dict:
+    if not os.path.exists(NAVER_THEMES_PATH):
+        return {}
+    with open(NAVER_THEMES_PATH, encoding="utf-8") as f:
+        return _json.load(f) or {}
+
+
+def _theme_wide_load() -> dict:
+    if not os.path.exists(THEME_WIDE_PATH):
+        return {}
+    with open(THEME_WIDE_PATH, encoding="utf-8") as f:
+        return (_json.load(f) or {}).get("days") or {}
+
+
+def _json_write_atomic(path: str, obj) -> None:
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        _json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def _naver_themes_blocking() -> list:
+    """네이버 테마 목록·구성 종목 — 7일에 한 번 다시 받는다. 하나라도 못 받았으면 옛 목록을 그대로 쓴다(반쪽 목록으로 덮지 않는다)."""
+    have = _naver_themes_load()
+    fresh = have.get("fetched_at") and (datetime.now(KST) - datetime.fromisoformat(have["fetched_at"])).days < NAVER_THEMES_TTL_DAYS
+    if have.get("themes") and fresh:
+        return have["themes"]
+    themes, st = naver_kr.fetch_themes()
+    if st.get("failed") or len(themes) < 100:
+        print(f"[theme-wide] ⚠️ 네이버 테마 목록 받기 실패({st}) — {'옛 목록 사용' if have.get('themes') else '목록 없음'}", flush=True)
+        return have.get("themes") or []
+    _json_write_atomic(NAVER_THEMES_PATH, {"fetched_at": datetime.now(KST).isoformat(timespec="seconds"), "themes": themes})
+    print(f"[theme-wide] 네이버 테마 목록 갱신 — {len(themes)}개", flush=True)
+    return themes
+
+
+def _theme_wide_build_blocking(day: str) -> str:
+    import pandas as pd
+    import theme_money as tm
+    from concurrent.futures import ThreadPoolExecutor
+    themes = _naver_themes_blocking()
+    if not themes:
+        raise RuntimeError("네이버 테마 목록이 없다")
+    baskets = tm.wide_baskets(themes)
+    with _THEME_MONEY_LOCK:
+        stored = _theme_wide_load()
+    gap = (datetime.fromisoformat(day) - datetime.fromisoformat(max(stored))).days if stored else 999
+    first = len(stored) < tm.IGN_QUIET or gap > 20        # 기록이 거의 없거나 3주 넘게 비었으면 처음부터 다시 채운다
+    tks = sorted({m["ticker"] for b in baskets for m in b["members"]})
+
+    def one(t):
+        df = naver_kr.fetch_history(t, days=140 if first else 70)
+        df = _downcast(df) if df is not None and not df.empty else None
+        return None if df is None or df.empty else df[pd.to_datetime(df.index).normalize() <= pd.Timestamp(day)]
+
+    with ThreadPoolExecutor(8) as ex:
+        dfs = dict(zip(tks, ex.map(one, tks)))
+    failed = sum(1 for d in dfs.values() if d is None)
+    if failed > len(tks) * 0.05:               # 일봉을 많이 못 받은 날은 쏠림이 작게 나온다 — 저장하지 않고 다음 차례에 다시
+        raise RuntimeError(f"일봉 실패 {failed}/{len(tks)}")
+    fresh = tm.board(baskets, {t: d for t, d in dfs.items() if d is not None}, day, tm.BACK if first else max(5, gap + 1))
+    if day not in fresh:
+        raise RuntimeError(f"{day} 봉이 없다(마지막 {max(fresh) if fresh else '없음'})")
+    fresh = {d: tm.slim(rows) for d, rows in fresh.items()}
+    with _THEME_MONEY_LOCK:
+        _json_write_atomic(THEME_WIDE_PATH, {"days": tm.merge(stored, fresh, day, keep=tm.WIDE_KEEP)})
+        own = _theme_money_load()
+        allr = tm.join_days(own, _theme_wide_load())
+    ds = [d for d in sorted(allr) if d < day]
+    hits = tm.ignite(allr.get(day) or [], [allr[d] for d in ds])
+    return (f"{day} 기록 — 테마 {len(baskets)} · 종목 {len(tks) - failed}/{len(tks)} · 계산 {len(fresh)}일 · "
+            f"새로 뜬 테마 {len(hits)}개 {[h['name'] for h in hits[:5]]}")
+
+
+async def _maybe_build_theme_wide():
+    """스케줄러(4분마다) — 마지막 확정 거래일의 네이버 테마 쏠림 기록이 없으면 만든다(종목 2,400여 개 일봉 · 4분쯤). 유료 API 아님(naver)."""
+    global _theme_wide_running
+    if _theme_wide_running:
+        return
+    thru = _lp_watch_mod().confirmed_through("KR", datetime.now(KST).isoformat())
+    if not thru:
+        return
+    day = _last_kr_trading_day(thru)
+    try:
+        if day in _theme_wide_load():
+            return
+    except (OSError, ValueError) as e:
+        print(f"[theme-wide] 파일 읽기 실패: {e}", flush=True)
+        return
+    _theme_wide_running = True
+    try:
+        msg = await asyncio.get_event_loop().run_in_executor(_executor, _theme_wide_build_blocking, day)
+        _theme_wide_state.update(error=None, at=datetime.now(KST).isoformat(timespec="seconds"))
+        print(f"[theme-wide] {msg}", flush=True)
+    except Exception as e:
+        _theme_wide_state.update(error=f"{type(e).__name__}: {e}", at=datetime.now(KST).isoformat(timespec="seconds"))
+        print(f"[theme-wide] ⚠️ 만들기 실패: {type(e).__name__}: {e}", flush=True)
+    finally:
+        _theme_wide_running = False
+
+
+def _theme_money_live_blocking(last_rows: list, wide_last: list = None) -> dict:
     import theme_money as tm
     c = _theme_money_live
     if c["rows"] is not None and time.time() - c["at"] < THEME_MONEY_LIVE_TTL:
@@ -23438,31 +23558,49 @@ def _theme_money_live_blocking(last_rows: list) -> dict:
     with _THEME_BASKETS_LOCK:
         baskets = [b for b in _theme_baskets_load() if b.get("status") != "종료"]
     dates = [r["date"] for r in rows if r.get("date")]
-    c.update(at=time.time(), rows=tm.live(baskets, last_rows, {r["ticker"]: r for r in rows}), date=max(dates) if dates else None, error=None)
+    quotes = {r["ticker"]: r for r in rows}
+    try:
+        wide = tm.live(tm.wide_baskets(_naver_themes_load().get("themes") or []), wide_last or [], quotes)
+    except (OSError, ValueError):
+        wide = []
+    c.update(at=time.time(), rows=tm.live(baskets, last_rows, quotes), wide=wide, date=max(dates) if dates else None, error=None)
     return c
 
 
 @app.get("/api/theme-money")
 async def theme_money_api(day: str = "", live: int = 1):
-    """테마 돈 흐름(봇 읽기 개방 — GET·읽기 전용). day 없으면 마지막 기록일. live=1이면 장중 지금 줄도."""
+    """테마 돈 흐름(봇 읽기 개방 — GET·읽기 전용). day 없으면 마지막 기록일. live=1이면 장중 지금 줄도.
+    v5.451 ignite = 새로 뜬 테마(내 바구니 + 네이버 테마 전체): day(그날) · recent(최근 20일) · now(장중 지금), wide = 그날 네이버 테마 쏠림 상위."""
     import theme_money as tm
     try:
         with _THEME_MONEY_LOCK:
             days = _theme_money_load()
+            wide = _theme_wide_load()
     except (OSError, ValueError) as e:
         return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
     last = sorted(days)[-1] if days else None
     d = day if day in days else last
+    allr = tm.join_days(days, wide)
+    wlast = sorted(wide)[-1] if wide else None
     now = None
     if live:
         try:
-            c = await asyncio.get_event_loop().run_in_executor(_executor, _theme_money_live_blocking, days.get(last) or [])
+            c = await asyncio.get_event_loop().run_in_executor(_executor, _theme_money_live_blocking, days.get(last) or [], wide.get(wlast) or [])
             now = {"rows": c["rows"], "date": c["date"], "error": c["error"], "base_day": last,
                    "age_sec": None if not c["at"] else int(time.time() - c["at"])}
+            if c["rows"] is not None and c["date"]:
+                # 장중 지금의 새로 뜬 테마 — 앞 날 = 시세 날짜보다 앞선 기록(오늘 기록이 이미 쌓였으면 그건 빼고 본다)
+                now["ignite"] = tm.ignite(c["rows"] + (c.get("wide") or []), [allr[x] for x in sorted(allr) if x < c["date"]])
         except Exception as e:
             now = {"rows": None, "date": None, "error": f"{type(e).__name__}: {e}", "base_day": last, "age_sec": None}
+    wrows = [r for r in (wide.get(d) or []) if r.get("mult") is not None][:tm.WIDE_TOP]
     return JSONResponse(_clean_nan({"ok": True, "day": d, "rows": days.get(d) or [], "days": sorted(days), "history": tm.history(days), "now": now,
-                                    "rule": {"win": tm.WIN, "big_up": tm.BIG_UP, "limit_up": tm.LIMIT_UP}}))
+                                    "wide": {"day": d if d in wide else None, "rows": wrows, "last": wlast, "n_days": len(wide),
+                                             "error": _theme_wide_state["error"], "running": _theme_wide_running},
+                                    "ignite": {"day": tm.ignite(allr.get(d) or [], [allr[x] for x in sorted(allr) if x < d]) if d else [],
+                                               "recent": tm.ignite_history(allr, 20)},
+                                    "rule": {"win": tm.WIN, "big_up": tm.BIG_UP, "limit_up": tm.LIMIT_UP, "ign_mult": tm.IGN_MULT, "ign_chg": tm.IGN_CHG,
+                                             "ign_quiet": tm.IGN_QUIET, "ign_min_eok": tm.IGN_MIN_EOK}}))
 
 
 @app.get("/money")
