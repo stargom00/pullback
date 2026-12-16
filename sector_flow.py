@@ -15,6 +15,8 @@ from investor_flow import FOREIGN_KEY, ORGAN_KEY, _num
 
 WINDOWS = (5, 20)
 EOK = 1e8
+TOP_N = 3
+SNAP_V = 2          # 판 모양이 바뀌면 올린다 — 마지막 판을 한 번 다시 만든다(v2: 섹터별 buy·sell 대표 종목)
 
 
 def _day(r) -> str:
@@ -58,6 +60,17 @@ def basket_flow(basket: dict, flows: dict) -> dict:
         out[f"fo{w}"] = round((f + o) / EOK, 1)
         out[f"both{w}"] = sum(1 for g in ok if g[f"f{w}"] > 0 and g[f"o{w}"] > 0)   # 외국인·기관 둘 다 순매수인 종목 수
     out["good"] = bool(ok) and out["fo5"] > 0 and out["fo20"] > 0
+    # v5.453 대표 종목 — 사용자 2026-12-16 "대표 종목이 없네. 이건 어떻게 연결시켜야될까": 섹터 합계를 만든 종목을 같이 보인다.
+    # buy = 외국인+기관 5일 순매수가 큰 순 TOP_N(플러스만), sell = 순매도가 큰 순 TOP_N(마이너스만). both = 외국인·기관 둘 다 5일 순매수.
+    ms = []
+    for m in basket.get("members") or []:
+        g = flows.get(m["ticker"])
+        if g:
+            ms.append({"ticker": m["ticker"], "name": m.get("name") or m["ticker"], "fo5": round((g["f5"] + g["o5"]) / EOK, 1),
+                       "f5": round(g["f5"] / EOK, 1), "o5": round(g["o5"] / EOK, 1), "both": g["f5"] > 0 and g["o5"] > 0})
+    ms.sort(key=lambda x: -x["fo5"])
+    out["buy"] = [x for x in ms if x["fo5"] > 0][:TOP_N]
+    out["sell"] = [x for x in reversed(ms) if x["fo5"] < 0][:TOP_N]
     return out
 
 

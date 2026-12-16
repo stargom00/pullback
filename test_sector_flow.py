@@ -65,6 +65,25 @@ def test_ready_threshold():
     assert sf.ready({}) is False
 
 
+def test_buy_sell_stocks():
+    """v5.453 대표 종목 — 실데이터 두 종목 + 손으로 만든 줄로 순서·부호·both를 고정."""
+    flows = {t: sf.member_flow(r, "2026-12-04") for t, r in FX.items()}
+    b = sf.basket_flow({"id": "x", "name": "테스트", "members": [{"ticker": t, "name": "이름" + t[:3]} for t in flows]}, flows)
+    allm = b["buy"] + b["sell"]
+    assert {m["ticker"] for m in allm} <= set(FX) and all(m["name"].startswith("이름") for m in allm)
+    assert round(sum(m["fo5"] for m in allm), 0) == round(b["fo5"], 0) or len(allm) < len(FX)      # 0인 종목만 빠진다
+    for m in allm:
+        g = flows[m["ticker"]]
+        assert m["fo5"] == round((g["f5"] + g["o5"]) / 1e8, 1) and m["both"] == (g["f5"] > 0 and g["o5"] > 0)
+    mk = lambda f, o: {"date": "d", "f5": f * 1e8, "o5": o * 1e8, "n5": 5, "f20": 0.0, "o20": 0.0, "n20": 20}
+    fl = {"a": mk(100, 50), "b": mk(300, -20), "c": mk(-10, 40), "d": mk(5, 5), "e": mk(-200, -100), "f": mk(-50, 20), "g": mk(0, 0), "h": None}
+    b = sf.basket_flow({"id": "y", "name": "y", "members": [{"ticker": t} for t in fl]}, fl)
+    assert [(m["ticker"], m["fo5"], m["both"]) for m in b["buy"]] == [("b", 280.0, False), ("a", 150.0, True), ("c", 30.0, False)]
+    assert [(m["ticker"], m["fo5"]) for m in b["sell"]] == [("e", -300.0), ("f", -30.0)]                # 마이너스만, 큰 순 — 0과 못 받은 종목은 어디에도 없다
+    assert b["buy"][0]["name"] == "b"                                                                    # 이름이 없으면 티커
+    assert sf.basket_flow({"id": "e", "name": "빈", "members": [{"ticker": "h"}]}, fl)["buy"] == []
+
+
 def test_app_wiring(monkeypatch, tmp_path):
     import app
     assert "/api/sector-flow" in app._BOT_READ_EXACT_PATHS
@@ -81,6 +100,10 @@ def test_app_wiring(monkeypatch, tmp_path):
     assert "기록" in msg and "2026-12-04" in app._sector_flow_load()
     j = json.loads(asyncio.run(app.sector_flow_api()).body)
     assert j["snapshot"]["day"] == "2026-12-04" and j["snapshot"]["baskets"][0]["n_ok"] == 2
+    b0 = j["snapshot"]["baskets"][0]
+    assert j["snapshot"]["v"] == sf.SNAP_V == 2 and "buy" in b0 and "sell" in b0 and len(b0["buy"]) + len(b0["sell"]) >= 1
+    # 옛 모양(v 없음) 판은 다시 만든다 — 스케줄러 가드가 v를 본다
+    assert src.count('.get("v") == _sf.SNAP_V') == 1
 
 
 def _fn(src, name):
@@ -96,13 +119,17 @@ def _fn(src, name):
 @pytest.mark.skipif(shutil.which("node") is None, reason="node 없음")
 def test_flow_cell_render():
     src = open(os.path.join(ROOT, "static", "leaders.html"), encoding="utf-8").read()
-    js = (_fn(src, "eok") + _fn(src, "flowCell")
+    js = ("const esc=s=>String(s);" + _fn(src, "eok") + _fn(src, "flowStocks") + _fn(src, "flowCell")
           + "console.log(JSON.stringify([flowCell({n_ok:3,fo5:28806,f5:38436.6,o5:-9630.6,fo20:-11613.8,good:false}),"
             "flowCell({n_ok:2,fo5:120,f5:100,o5:20,fo20:300,good:true}),flowCell({n_ok:0}),flowCell(null)]))")
     a, b, c, d = json.loads(subprocess.run(["node", "-"], input=js, capture_output=True, text=True, check=True).stdout)
     assert "+2.9조" in a and "양호" not in a and "외 <span class=\"up\">+3.8조" in a and "-9,631억" in a
     assert "+120억" in b and "양호" in b
-    assert "못 받음" in c and "—" in d
+    assert "못 받음" in c and "—" in d and "▲" not in a and "▼" not in a                              # 옛 판(대표 종목 없음)도 그린다
+    js2 = ("const esc=s=>String(s);" + _fn(src, "eok") + _fn(src, "flowStocks")
+           + "console.log(JSON.stringify(flowStocks({buy:[{name:'가',fo5:280,both:false},{name:'나',fo5:150,both:true}],sell:[{name:'다',fo5:-300,both:false}]})))")
+    h = json.loads(subprocess.run(["node", "-"], input=js2, capture_output=True, text=True, check=True).stdout)
+    assert "▲ 가 " in h and "나 " in h and h.count("🤝") == 1 and "▼ 다 " in h and "-300억" in h
 
 
 SABOTAGE = """

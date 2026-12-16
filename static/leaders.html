@@ -73,7 +73,9 @@ function marketHTML(s){
 function leaderText(l){return `<a href="${tv(l.ticker)}" target="_blank" rel="noopener">${esc(l.name)}</a><span class="mut"> RS ${l.rs??'—'} · 고점 ${fmtPct(l.off_high,0)}${l.top20_rank?` · 대금 ${l.top20_rank}위`:''}</span>`}
 // v5.413 섹터 수급 칸 — 외국인+기관 순매수 금액(억) 5일 합 · 양호 = 5일·20일 둘 다 플러스(AI 어림 정의, 측정 전)
 function eok(x){if(x==null||!isFinite(x))return '—';const a=Math.abs(x);const t=a>=1e4?(x/1e4).toFixed(1)+'조':Math.round(x).toLocaleString()+'억';return `<span class="${x>0?'up':x<0?'dn':''}">${x>0?'+':''}${t}</span>`}
-function flowCell(f){if(!f)return '<span class="mut">—</span>';if(!f.n_ok)return '<span class="mut">못 받음</span>';return `${eok(f.fo5)}${f.good?' <span class="pill hot">양호</span>':''}<br><span class="mut">외 ${eok(f.f5)} · 기 ${eok(f.o5)} · 20일 ${eok(f.fo20)}</span>`}
+function flowCell(f){if(!f)return '<span class="mut">—</span>';if(!f.n_ok)return '<span class="mut">못 받음</span>';return `${eok(f.fo5)}${f.good?' <span class="pill hot">양호</span>':''}<br><span class="mut">외 ${eok(f.f5)} · 기 ${eok(f.o5)} · 20일 ${eok(f.fo20)}</span>${flowStocks(f)}`}
+function flowStocks(f){const one=x=>`${esc(x.name)} ${eok(x.fo5)}${x.both?'🤝':''}`;const b=(f.buy||[]).map(one).join(' · '),s=(f.sell||[]).map(one).join(' · ');
+  return (b?`<br><span class="mut">▲ ${b}</span>`:'')+(s?`<br><span class="mut">▼ ${s}</span>`:'')}
 let FLOW={};
 function basketRows(s){
   const lead=new Set(s.lead_ids||[]);

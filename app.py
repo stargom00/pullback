@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.453 [섹터 수급에 대표 종목 — 사용자 2026-12-16 "대표 종목이 없네. 이건 어떻게 연결시켜야될까"]
+  - sector_flow.basket_flow: 섹터마다 buy(외국인+기관 5일 순매수 큰 순 3, 플러스만) · sell(순매도 큰 순 3, 마이너스만) · 종목별 both(둘 다 순매수).
+    판에 v(SNAP_V 2) — 마지막 판을 배포 뒤 한 번 다시 만든다. /leaders 수급 칸에 사는 종목 줄. 얼마냐봇 v3.16. 표시 전용 · 측정 전.
 v5.452 [새로 뜬 테마 — 몇 번째 신호인지. 사용자 2026-12-15 "첫 신호는 첫신호라고 알려줘. 첫신호 그리규 두번째 세번째를 … 각 몇번째인지알려주면 좋을듯"]
   - theme_money.signals: 강한 날마다 nth(한 흐름 = 강한 날 사이가 10거래일 이상 비지 않는 동안, 그 안에서 몇 번째 강한 날인지 — 1 = 첫 신호) · since(첫 신호 날짜).
     기록이 모자라 흐름의 시작까지 못 거슬러 올라가면 nth_open("n번째 이상"). 첫 신호 규칙은 v5.451 그대로(ignite = nth 1만).
@@ -9558,7 +9561,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.452"
+VERSION = "v5.453"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23757,7 +23760,7 @@ def _sector_flow_build_blocking(day: str) -> str:
     ranked = sf.rank([sf.basket_flow(b, flows) for b in baskets])
     with _SECTOR_FLOW_LOCK:
         days = _sector_flow_load()
-        days[day] = {"day": day, "built_at": datetime.now(KST).isoformat(timespec="seconds"), "baskets": ranked,
+        days[day] = {"day": day, "v": sf.SNAP_V, "built_at": datetime.now(KST).isoformat(timespec="seconds"), "baskets": ranked,
                      "n_tickers": len(tks), "n_ok": n_ok, "n_failed": len(failed)}
         days = ld.trim(days)
         tmp = SECTOR_FLOW_PATH + ".tmp"
@@ -23779,7 +23782,8 @@ async def _maybe_build_sector_flow():
         return
     day = _last_kr_trading_day(thru)
     try:
-        if day in _sector_flow_load():
+        import sector_flow as _sf
+        if (_sector_flow_load().get(day) or {}).get("v") == _sf.SNAP_V:
             return
     except (OSError, ValueError) as e:
         print(f"[sector-flow] 파일 읽기 실패: {e}", flush=True)
