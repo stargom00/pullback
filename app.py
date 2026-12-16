@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.462 [직접 넣는 보유 종목 — 사용자 2026-12-16 "아니 내가 보유하고잇는 종목 추가어디서해" → (봇에서 한 줄로 넣고 ⭐에도 보유를 넣는 안에) "응"
+        보유 목록(_held_items) = 토스 동기화 + 저점 매매 기록 + held_manual.json(새로). GET /api/held-list(봇 읽기) · POST /api/held-list/upsert ·
+        /remove(봇 토큰 쓰기, 한 종목 단위). 직접 넣은 종목도 보유 바닥선·저점관리 추적 대상에 같이 들어간다. _qb_mine(⭐ 내 종목)에 보유 전체 추가.
+        얼마냐봇 v3.27 `보유 종목 매수가`.]
 v5.461 [눌림 추적에 파동끼리 거래대금 비교 — 사용자 2026-12-16 (플스포 15강 차트 주석 "2파동 > 1파동 거래대금"을 붙일지 물었더니) "붙여줘."
         fib_pullback.wave_money: 한 파동 = 측정이 정의한 상승 하나(시작 다음 날~꼭지), 그 안에서 하루 거래대금(종가×거래량, 근사)이 가장 컸던 날끼리
         비교 → 행에 wave_top_eok · wave_prev_pct(이번 ÷ 바로 앞 × 100, 첫 파동은 None). '가장 큰 날'로 잡은 것은 AI 판단(강의 그림이 봉 꼭대기를
@@ -9414,6 +9418,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/close-auction",
     "/api/theme-money",
     "/api/fib-pullback",       # v5.460 눌림 추적(GET·읽기 전용)
+    "/api/held-list",           # v5.462 보유 목록(토스 + 저점 기록 + 직접, GET)
     "/api/watch-list",          # v5.410 관찰 종목 한 목록(봇 07:00·관찰종목 명령이 읽음)
     # v5.406: 주도 섹터 판 읽기(GET·읽기 전용 — leaders_api 본문에 쓰기 없음).
     "/api/leaders",
@@ -9479,6 +9484,7 @@ def _is_bot_read_path(method: str, path: str) -> bool:
 # 확인)이므로 GET도 함께 허용.
 # v5.410: 관찰 종목 한 목록 — 봇이 "관찰종목 …" 명령을 여기 저장(레코드 단위 POST 2개, 관찰 목록 외 데이터 안 건드림).
 _TOKEN_WRITABLE_EXACT_PATHS = {"/api/calendar/macro/run", "/api/watch-list/upsert", "/api/watch-list/remove",
+                               "/api/held-list/upsert", "/api/held-list/remove",   # v5.462 봇 `보유` 명령
                                "/api/alert-board/log"}   # v5.422 얼마냐봇 알림 종목 기록
 _TOKEN_READABLE_EXACT_PATHS = {"/api/theme_map", "/api/calendar/macro/status"}
 _TOKEN_READABLE_PATH_PREFIXES = ("/api/theme_map/",)
@@ -9615,7 +9621,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.461"
+VERSION = "v5.462"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -21985,7 +21991,25 @@ def _held_items() -> list:
                       "avg_price": _lp_num(r.get("buyPrice")), "sources": ["저점 기록"]}
     except Exception as e:
         print(f"[held-floors] 저점 기록 읽기 실패: {type(e).__name__}: {e}", flush=True)
+    try:                                              # v5.462 직접 넣은 보유(봇 `보유 종목 매수가` · held_manual.json)
+        for r in _held_manual_load():
+            b = _base_code(r.get("ticker"))
+            if not b:
+                continue
+            if b in out:
+                if "직접" not in out[b]["sources"]:
+                    out[b]["sources"].append("직접")
+                continue
+            out[b] = {"code": r["ticker"], "name": r.get("name") or r["ticker"], "mkt": "KR" if b[:1].isdigit() else "US",
+                      "avg_price": r.get("avg_price"), "sources": ["직접"]}
+    except Exception as e:
+        print(f"[held-floors] 직접 넣은 보유 읽기 실패: {type(e).__name__}: {e}", flush=True)
     return list(out.values())
+
+
+def _held_manual_load() -> list:
+    with _HELD_MANUAL_LOCK:
+        return _rec_list_load(HELD_MANUAL_PATH)
 
 
 def _lp_floor_add_held(targets: dict) -> None:
@@ -23109,6 +23133,8 @@ async def company_overview_api(code: str = "", name: str = ""):
 # 저장은 여기(watch_list.json) 하나 — 봇은 GET(봇 읽기)·upsert/remove(POST, 토큰 쓰기 허용)로 읽고 쓴다. 레코드 단위 쓰기만(배열 전체 저장 경로 없음).
 WATCH_LIST_PATH = _resolve_persistent_path("watch_list.json")
 _WATCH_LIST_LOCK = _threading.RLock()
+HELD_MANUAL_PATH = _resolve_persistent_path("held_manual.json")      # v5.462 직접 넣은 보유
+_HELD_MANUAL_LOCK = _threading.RLock()
 import re as _re_wl
 _WATCH_TICKER_RE = _re_wl.compile(r"^([0-9][0-9A-Z]{5}|[A-Z][A-Z0-9.\-]{0,9})$")
 
@@ -23216,6 +23242,79 @@ async def watch_list_remove(request: Request):
         items.remove(hit)
         _rec_list_write(WATCH_LIST_PATH, items)
     print(f"[watch-list] 뺌 {tk} · 남은 {len(items)}개", flush=True)
+    return JSONResponse({"ok": True, "removed": hit, "count": len(items)})
+
+
+# ── v5.462 직접 넣는 보유 종목 — 사용자 2026-12-16 "아니 내가 보유하고잇는 종목 추가어디서해" → (봇 한 줄로 넣고 ⭐에도 넣는 안에) "응" ──
+# 보유 목록(_held_items) = 토스 동기화 + 저점 매매 기록 + 여기(held_manual.json). 토스에 없는 계좌(키움 등) 종목을 넣는 곳.
+# 쓰기는 봇 토큰(POST 두 경로) · 읽기 GET /api/held-list(봇 읽기). 한 종목 단위로만 쓴다(배열 통째 저장 경로 없음).
+@app.get("/api/held-list")
+async def held_list_get():
+    try:
+        manual = {_base_code(x.get("ticker")) for x in _held_manual_load()}
+        items = _held_items()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"보유 목록 읽기 실패: {e}"}, status_code=500)
+    for it in items:
+        it["manual"] = _base_code(it["code"]) in manual
+    return JSONResponse(_clean_nan({"ok": True, "items": items, "n_manual": len(manual)}))
+
+
+@app.post("/api/held-list/upsert")
+async def held_list_upsert(request: Request):
+    """한 종목 넣기 또는 매수가 바꾸기. body {ticker, name?, avg_price?}."""
+    b = await request.json()
+    tk = _watch_norm(b.get("ticker"))
+    if not tk:
+        return JSONResponse({"ok": False, "error": "종목 코드가 이상해"}, status_code=400)
+    px = None
+    if b.get("avg_price") not in (None, ""):
+        try:
+            px = float(b["avg_price"])
+        except (TypeError, ValueError):
+            return JSONResponse({"ok": False, "error": "매수가가 숫자가 아니야"}, status_code=400)
+        if not (px > 0):
+            return JSONResponse({"ok": False, "error": "매수가는 0보다 커야 해"}, status_code=400)
+    found_name = None
+    if not b.get("name"):
+        found_name = await asyncio.get_event_loop().run_in_executor(_executor, _watch_kr_name, tk)
+    today = datetime.now(KST).strftime("%Y-%m-%d")
+    with _HELD_MANUAL_LOCK:
+        try:
+            items = _rec_list_load(HELD_MANUAL_PATH)
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"보유 목록 읽기 실패: {e}"}, status_code=500)
+        old = next((x for x in items if x.get("ticker") == tk), None)
+        if old:
+            if "avg_price" in b:
+                old["avg_price"] = px
+            if b.get("name"):
+                old["name"] = str(b["name"])[:40]
+            it, created = old, False
+        else:
+            it = {"ticker": tk, "name": str(b.get("name") or found_name or tk)[:40], "avg_price": px, "added": today}
+            items.append(it)
+            created = True
+        _rec_list_write(HELD_MANUAL_PATH, items)
+    print(f"[held-list] {'추가' if created else '수정'} {tk} · 직접 넣은 보유 {len(items)}개", flush=True)
+    return JSONResponse({"ok": True, "item": it, "created": created, "count": len(items)})
+
+
+@app.post("/api/held-list/remove")
+async def held_list_remove(request: Request):
+    b = await request.json()
+    tk = _watch_norm(b.get("ticker"))
+    with _HELD_MANUAL_LOCK:
+        try:
+            items = _rec_list_load(HELD_MANUAL_PATH)
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"보유 목록 읽기 실패: {e}"}, status_code=500)
+        hit = next((x for x in items if x.get("ticker") == tk), None)
+        if not hit:
+            return JSONResponse({"ok": False, "error": "직접 넣은 보유에 없음(토스·저점 기록에서 온 종목은 거기서 지워야 해)", "code": "not_found"}, status_code=404)
+        items.remove(hit)
+        _rec_list_write(HELD_MANUAL_PATH, items)
+    print(f"[held-list] 뺌 {tk} · 남은 {len(items)}개", flush=True)
     return JSONResponse({"ok": True, "removed": hit, "count": len(items)})
 
 
@@ -24093,12 +24192,13 @@ def _qb_info(r, day):
 
 
 def _qb_mine() -> set:
-    """내 바구니·관찰 종목 코드(초반 알림에서 먼저 보낸다). 읽기 실패는 빈 집합 + 로그."""
+    """내 바구니·관찰·보유 종목 코드(초반·눌림 알림에서 ⭐로 먼저 보낸다). 읽기 실패는 빈 집합 + 로그."""
     try:
         with _THEME_BASKETS_LOCK:
             out = {m["ticker"].split(".")[0] for b in _theme_baskets_load() if b.get("status") != "종료" for m in b.get("members") or []}
         with _WATCH_LIST_LOCK:
             out |= {str(x.get("ticker") or "").split(".")[0] for x in _rec_list_load(WATCH_LIST_PATH)}
+        out |= {_base_code(h["code"]) for h in _held_items()}      # v5.462 보유 종목도 ⭐(토스 · 저점 기록 · 직접)
         return out
     except Exception as e:
         print(f"[quiet-burst] ⚠️ 내 종목 읽기 실패: {type(e).__name__}: {e}", flush=True)
