@@ -98,3 +98,17 @@ def test_app_wiring(monkeypatch, tmp_path, capsys):
     src = open(os.path.join(HERE, "app.py"), encoding="utf-8").read()
     assert src.count("_fib_pullback_save(day, dfs, themes)") == 2 and src.count("_fib_pullback_only_blocking, day)") == 1
     assert src.count("fetch_history(t, days=FIB_FETCH_DAYS)") == 2 and app.FIB_FETCH_DAYS >= 400 and app.VERSION >= "v5.460"
+
+
+def test_wave_money_v5461():
+    """파동끼리 거래대금 — KH바텍 2번째 상승에서 가장 큰 날(12-09 1,088억) ÷ 1번째 상승의 가장 큰 날(11-30 1,484억) = 73%."""
+    d = df_of("060720.KQ")
+    s = fp.state(d)
+    val = (d.Close * d.Volume) / 1e8
+    assert (s["leg"], s["wave_top_eok"], s["wave_prev_pct"]) == (2, 1088, 73)
+    assert round(val.loc["2026-12-09"]) == 1088 and round(val.loc["2026-11-30"]) == 1484 and round(1088 / 1484 * 100) == 73
+    one = fp.state(df_of("443670.KQ"))
+    assert one["leg"] == 1 and one["wave_prev_pct"] is None and one["wave_top_eok"] == 3743      # 첫 파동은 비교할 앞 파동이 없다
+    v = (d.Close * d.Volume).to_numpy(dtype=float)
+    legs = [{"start": 0, "peak": 0}, {"start": 3, "peak": 5}]
+    assert fp.wave_money(v, legs, 2)["wave_prev_pct"] is None                                    # 앞 파동에 봉이 없으면 비율을 만들지 않는다

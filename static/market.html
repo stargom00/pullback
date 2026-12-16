@@ -63,12 +63,14 @@ function tabOf(hash){const h=String(hash||'').replace(/^#/,'');return TABS.inclu
 function evText(t,again){if(t==='start')return'눌림 시작';if(t==='again')return'전고점 돌파';if(t==='broke')return'무효(시작점 이탈)';
   const a=again&&again[String(t)];return`${t} 닿음`+(a!=null?` · 과거 ${a}%`:'')}
 function won(x){return x==null?'—':Math.round(x).toLocaleString('ko-KR')}
+function waveText(r){if(r.wave_prev_pct==null)return '';const p=r.wave_prev_pct;
+  return ` · <b${p<100?' style="color:var(--n-bad,#b3261e)"':''}>앞 파동 거래대금의 ${p}%</b>`+(r.wave_top_eok!=null?`(가장 큰 날 ${Number(r.wave_top_eok).toLocaleString('ko-KR')}억)`:'')}
 function rowHtml(r,again){const pos=Math.max(0,Math.min(100,r.depth*100)),bad=r.stage==='무효';
   const tags=(r.today||[]).map(t=>`<span class="tag ${t==='broke'?'bad':'ev'}">${esc(evText(t,again))}</span>`).join('');
   const lv=r.levels||{};
   return `<div class="it"><a href="/company?q=${esc(String(r.ticker).split('.')[0])}">${esc(r.name)}</a>${r.mine?'<span class="tag">내 종목</span>':''}<span class="tag">${r.leg}번째 눌림</span>${tags}
     <div class="mut">시작 ${won(r.start)}(${esc(String(r.start_date).slice(5))}) → 꼭지 ${won(r.peak)}(${esc(String(r.peak_date).slice(5))}, +${r.gain_pct}%) → 지금 ${won(r.close)} · 꼭지 뒤 ${r.days}일`
-    +(r.vol_keep_pct!=null?` · 거래대금 상승 때의 ${r.vol_keep_pct}%`:'')+`</div>`
+    +(r.vol_keep_pct!=null?` · 거래대금 상승 때의 ${r.vol_keep_pct}%`:'')+waveText(r)+`</div>`
     +(bad?'':`<div class="meter"><i style="left:38.2%"></i><i style="left:50%"></i><i style="left:61.8%"></i><b style="left:${pos.toFixed(1)}%"></b></div>
     <div class="lv"><span>꼭지</span><span>0.382 ${won(lv['0.382'])}</span><span>0.5 ${won(lv['0.5'])}</span><span>0.618 ${won(lv['0.618'])}</span><span>시작</span></div>
     <div class="mut">지금 깊이 <b>${r.depth.toFixed(2)}</b> · 가장 깊었던 곳 ${r.deepest.toFixed(2)}</div>`)+`</div>`}

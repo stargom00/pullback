@@ -108,10 +108,12 @@ def test_market_page_v5460():
            "levels": {"0.382": 18473, "0.5": 16855, "0.618": 15237}}
     js = ("const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);const TABS=['money','pullback','leaders','auction'];\n" + blk
           + f"\nconsole.log(JSON.stringify([tabOf('#pullback'),tabOf('#없는것'),tabOf(''),evText('start'),evText(0.5,{{'0.5':52.8}}),evText('broke'),"
-          f"rowHtml({json.dumps(row, ensure_ascii=False)},{{'0.5':52.8}}),rowHtml({json.dumps({**row, 'stage': '무효', 'today': ['broke']}, ensure_ascii=False)},{{}}),listHtml([],{{}},'없어')]));")
+          f"rowHtml({json.dumps(row, ensure_ascii=False)},{{'0.5':52.8}}),rowHtml({json.dumps({**row, 'stage': '무효', 'today': ['broke']}, ensure_ascii=False)},{{}}),listHtml([],{{}},'없어'),waveText({{wave_prev_pct:73,wave_top_eok:1088}}),waveText({{wave_prev_pct:140,wave_top_eok:null}}),waveText({{}})]));")
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     o = json.loads(r.stdout)
     assert o[:6] == ["pullback", "money", "money", "눌림 시작", "0.5 닿음 · 과거 52.8%", "무효(시작점 이탈)"]
     assert "가&lt;b&gt;" in o[6] and "내 종목" in o[6] and "1번째 눌림" in o[6] and 'left:48.9%' in o[6] and "0.5 16,855" in o[6] and "거래대금 상승 때의 85%" in o[6]
     assert "meter" not in o[7] and 'class="tag bad"' in o[7] and "없어" in o[8]
+    assert "앞 파동 거래대금의 73%" in o[9] and "1,088억" in o[9] and "color:" in o[9]            # v5.461 앞 파동보다 줄면 빨강
+    assert "앞 파동 거래대금의 140%" in o[10] and "color:" not in o[10] and "억" not in o[10] and o[11] == "" and "앞 파동" not in o[6]

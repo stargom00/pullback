@@ -59,13 +59,28 @@ def state(df) -> "dict | None":
     rise = float(val[s + 1:p + 1].mean()) if p > s else None
     since = float(val[p + 1:].mean()) if n - 1 > p else None
     date = lambda i: d.index[i].strftime("%Y-%m-%d")
+    wave = wave_money(val, legs, no)
     return {"stage": {"open": "눌림", "broke": "무효", "again": "다시 감"}[pb["out"]], "leg": no, "today": today,
             "start": S, "start_date": date(s), "peak": P, "peak_date": date(p), "gain_pct": round((P / S - 1) * 100, 1),
             "close": float(c[-1]), "depth": round((P - float(c[-1])) / span, 3), "deepest": round(pb["depth"], 3),
             "days": n - 1 - p, "levels": {str(L): round(P - L * span) for L in LEVELS},
             "touched": [L for L in LEVELS if str(L) in pb["touches"] and not pb["touches"][str(L)].get("skip")],
             "vol_keep_pct": round(since / rise * 100) if rise and since is not None else None,
-            "value_eok": round(rise / EOK) if rise else None}
+            "value_eok": round(rise / EOK) if rise else None, **wave}
+
+
+def wave_money(val, legs, no) -> dict:
+    """v5.461 파동끼리 거래대금 비교(플스포 15강 차트 주석 "2파동 > 1파동 거래대금" · "거래대금은 앞전 파동보다 증가").
+    사용자 2026-12-16 "붙여줘." 한 파동 = 측정이 정의한 상승 하나(시작 다음 날~꼭지), 그 안에서 하루 거래대금(종가×거래량, 근사)이
+    가장 컸던 날끼리 비교한다 — 강의 그림이 봉 꼭대기끼리 선을 이은 모양이라 '가장 큰 날'로 잡았다(AI 판단).
+    wave_prev_pct = 이번 파동 최대 ÷ 바로 앞 파동 최대 × 100 (첫 파동은 None). 100 미만 = 앞 파동보다 돈이 줄었다. 표시 전용 · 측정 전."""
+    def top(leg):
+        a, b = leg["start"] + 1, leg["peak"] + 1
+        return float(val[a:b].max()) if b > a else None
+    cur = top(legs[no - 1])
+    prev = top(legs[no - 2]) if no >= 2 else None
+    return {"wave_top_eok": round(cur / EOK) if cur else None,
+            "wave_prev_pct": round(cur / prev * 100) if cur and prev else None}
 
 
 def board(dfs: dict, names: dict) -> list:
