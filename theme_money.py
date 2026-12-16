@@ -198,6 +198,9 @@ def signals(today_rows: list, prev_days: list, days: list = None) -> list:
     return [{**s, **money(s, prev_days, days)} for s in out]
 
 
+LEADER_FADE = 50     # v5.459 대장 거래대금이 이 흐름에서 가장 컸던 날의 이 % 아래인데 오르는 중이면 표시(AI 어림값)
+
+
 def _excess(r) -> float:
     return max(0.0, (r.get("value_eok") or 0.0) - (r.get("avg_eok") or 0.0))
 
@@ -210,7 +213,8 @@ def money(sig: dict, prev_days: list, days: list = None) -> dict:
     top = sig.get("top") or []
     v = sig.get("value_eok") or 0.0
     out = {"excess_eok": round(_excess(sig), 1), "top1_pct": round(top[0]["value_eok"] / v * 100) if top and v and top[0].get("value_eok") else None,
-           "first_eok": None, "keep_pct": None, "cum_excess_eok": None, "first_leader": None, "leader_changed": None}
+           "first_eok": None, "keep_pct": None, "cum_excess_eok": None, "first_leader": None, "leader_changed": None,
+           "leader_keep_pct": None, "leader_fade": None}
     since = sig.get("since")
     if not since or not days or since not in days:
         return out
@@ -220,6 +224,13 @@ def money(sig: dict, prev_days: list, days: list = None) -> dict:
     if not first or not first.get("value_eok"):
         return out
     ft = (first.get("top") or [{}])[0]
+    # v5.459 대장 거래대금 유지 — 플스포 15강 "대장주는 주가가 상승하는 과정에서 거래대금이 증가하는 것이 정상 … 상승하는데 거래대금이 감소하면 의심"
+    # (사용자 2026-12-16 내 아이디어 6번에 "쉬운건 지금하고"). 오늘 대장(거래대금 1위)이 이 흐름의 앞 날들 대표 종목 줄에 있었을 때만 잰다.
+    if top and top[0].get("ticker"):
+        seen = [x["value_eok"] for r in mine if r for x in (r.get("top") or []) if x.get("ticker") == top[0]["ticker"] and x.get("value_eok")]
+        if seen and top[0].get("value_eok") is not None:
+            lk = round(top[0]["value_eok"] / max(seen) * 100)
+            out.update(leader_keep_pct=lk, leader_fade=bool((top[0].get("chg") or 0) > 0 and lk < LEADER_FADE))
     out.update(first_eok=first["value_eok"], keep_pct=round(v / first["value_eok"] * 100),
                cum_excess_eok=round(sum(_excess(r) for r in mine if r) + _excess(sig), 1), first_leader=ft.get("name"),
                leader_changed=(bool(top) and ft.get("ticker") is not None and top[0].get("ticker") != ft.get("ticker")) if ft else None)

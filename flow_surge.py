@@ -59,3 +59,44 @@ def board(flows: dict, names: dict, day: str) -> list:
         out.append({"ticker": t, "name": names.get(t) or t, "close": rows[-1]["close"], **top, "both": len(hits) > 1,
                     "other": {"who_ko": hits[1]["who_ko"], "eok": hits[1]["eok"], "mult": hits[1]["mult"]} if len(hits) > 1 else None})
     return sorted(out, key=lambda x: (x["nth"] != 1, -x["mult"]))
+
+
+# ── v5.459 꾸준히 사는 종목 — 연속 순매수 일수 ─────────────────────────────────────────────────────
+# 사용자 2026-12-16 (플스포 18강 "2~3일 들어 온다고 좋은게 아니라 최근 영업일 기준으로 6~7일 정도 꾸준히 들어와야 함"을 보고
+# 내가 낸 아이디어 2번에) "1번2번 6번 쉬운건 지금하고". 6일 = 강의의 숫자, 상위 20개 저장 = AI 판단. 표시·알림 전용 · 측정 전.
+# 프로그램 매매는 naver trend에 없어서 외국인·기관만 본다.
+STEADY_DAYS = 6
+STEADY_KEEP = 20
+
+
+def streak(rows: list, k: str) -> dict:
+    """마지막 날부터 거슬러 같은 방향(순매수 + / 순매도 −)이 이어진 날 수와 그 기간 금액(억).
+    0주인 날에서 끊는다. capped = 받은 줄 전부가 같은 방향(실제로는 더 길 수 있다 — naver trend는 20거래일만 준다)."""
+    n, eok = 0, 0.0
+    for r in reversed(rows or []):
+        v = r[k]
+        if v == 0 or (n and (v > 0) != (n > 0)):
+            break
+        n += 1 if v > 0 else -1
+        eok += _amt(r, k)
+    return {"n": n, "eok": round(eok, 1), "capped": bool(rows) and abs(n) == len(rows)}
+
+
+def steady(flows: dict, names: dict, day: str) -> "tuple[list, dict]":
+    """그날까지 외국인이나 기관이 STEADY_DAYS일 이상 이어서 순매수한 종목. 반환 (줄 목록, 수 세기).
+    줄 = 둘 다 이어서 산 종목이 앞, 그 안에선 이어 산 금액(둘 다면 합) 큰 순, STEADY_KEEP개까지. 그날 줄이 없는 종목은 뺀다(전날 값을 오늘로 쓰지 않는다)."""
+    out, cnt = [], {"foreign": 0, "organ": 0, "both": 0}
+    for t, rows in flows.items():
+        if not rows or rows[-1]["date"] != day:
+            continue
+        f, o = streak(rows, "foreign"), streak(rows, "organ")
+        fo, oo = f["n"] >= STEADY_DAYS, o["n"] >= STEADY_DAYS
+        if not (fo or oo):
+            continue
+        cnt["foreign"] += fo
+        cnt["organ"] += oo
+        cnt["both"] += fo and oo
+        out.append({"ticker": t, "name": names.get(t) or t, "close": rows[-1]["close"], "foreign": f, "organ": o, "both": fo and oo,
+                    "eok": round((f["eok"] if fo else 0.0) + (o["eok"] if oo else 0.0), 1)})
+    out.sort(key=lambda x: (not x["both"], -x["eok"]))
+    return out[:STEADY_KEEP], cnt

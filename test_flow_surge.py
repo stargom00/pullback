@@ -87,7 +87,7 @@ def test_build_wiring_and_api(monkeypatch, tmp_path):
     assert "수급 터진 종목 5개(첫날 3)" in msg and "범위 mcap1000 8/8" in msg
     assert sorted(calls) == sorted(NAMES) and "069500.KS" not in calls and "999999.KS" not in calls        # ETF·시세 목록에 없는 종목은 안 받는다
     snap = app._sector_flow_load()["2026-12-15"]
-    assert snap["v"] == sf.SNAP_V == 4 and [x["name"] for x in snap["surge"]][:3] == ["쿠콘", "HD한국조선해양", "알멕"]
+    assert snap["v"] == sf.SNAP_V == 5 and len(snap["steady"]) <= 20 and snap["steady_meta"]["days"] == 6 and [x["name"] for x in snap["surge"]][:3] == ["쿠콘", "HD한국조선해양", "알멕"]
     assert snap["surge_meta"]["universe"] == "mcap1000" and snap["surge_meta"]["rule"]["mult"] == 7.0 and snap["n_tickers"] == 2   # 섹터 합계는 바구니 종목만
     # 시총 목록을 못 받으면 바구니 종목만 — 판에 남는다
     monkeypatch.setattr(app, "_get_mcap_allowed", lambda: set())

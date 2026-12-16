@@ -141,3 +141,18 @@ def test_theme_money_fields():
     h = tm.signal_history({**dict(zip(days, quiet + [d1, d2])), "d12": today}, 3)
     assert h[0]["items"][0]["keep_pct"] == 60 and h[-1]["items"][0]["excess_eok"] == 900.0
     assert tm.money({"id": "t", "value_eok": 10, "avg_eok": 20, "top": [], "since": "없는날"}, [], [])["excess_eok"] == 0.0
+
+
+def test_leader_keep_and_fade():
+    """v5.459 대장 거래대금 유지 — 오르는데 이 흐름에서 가장 컸던 날의 50% 아래면 표시."""
+    quiet = [[_r("t", 100, 100, 0.0)] for _ in range(10)]
+    days = [f"d{i:02d}" for i in range(11)]
+    d1 = [_r("t", 1000, 100, top=[{"ticker": "A", "name": "가", "value_eok": 600, "chg": 20.0}])]
+    mk = lambda v, chg, tk="A": tm.signals([_r("t", 600, 200, top=[{"ticker": tk, "name": "x", "value_eok": v, "chg": chg}])], quiet + [d1], days)[0]
+    s = mk(299, 5.0)
+    assert (s["leader_keep_pct"], s["leader_fade"]) == (50, False)                       # 299/600 = 49.8% → 표시값 50으로 판정(화면 숫자와 판정이 어긋나지 않게)
+    assert mk(300, 5.0)["leader_fade"] is False and mk(294, 5.0)["leader_fade"] is True
+    assert mk(100, -3.0)["leader_fade"] is False and mk(100, -3.0)["leader_keep_pct"] == 17   # 내리는 날은 표시 안 함
+    s = mk(100, 5.0, "B")
+    assert s["leader_keep_pct"] is None and s["leader_fade"] is None                      # 처음 대장이 된 종목은 견줄 값이 없다
+    assert tm.signals(d1, quiet, days[:10])[0]["leader_fade"] is None                     # 첫 신호

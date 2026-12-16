@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.459 [꾸준히 사는 종목(연속 순매수) + 대장 거래대금 유지 — 사용자 2026-12-16 플스포 강의 자료를 보고 내가 낸 아이디어 중 "1번2번 6번 쉬운건 지금하고"(1번 코스닥 RSI 30 알림은 얼마냐봇 v3.04·v3.05에 이미 있다)]
+  - flow_surge.streak: 마지막 날부터 거슬러 외국인·기관이 같은 방향으로 이어서 사거나 판 날 수와 금액(억). /api/stock-flow에 streak.
+  - flow_surge.steady: 외국인이나 기관이 6일 이상(18강 "6~7일 정도 꾸준히") 이어서 순매수한 종목 — 둘 다가 앞, 금액 큰 순 20개. 섹터 수급 판에 steady·steady_meta(SNAP_V 5 → 마지막 판 다시 만듦).
+    2026-12-15 실측(1,281종목): 외국인 6일↑ 45 · 기관 6일↑ 93 · 둘 다 2. naver trend는 20거래일만 줘서 20일 내내면 capped. 프로그램 매매는 소스가 없다.
+  - theme_money.money: leader_keep_pct(오늘 대장의 거래대금 ÷ 이 흐름에서 그 종목의 가장 컸던 날) · leader_fade(오르는데 50% 아래 — 15강 "상승하는데 거래대금이 감소하면 의심"). 50% = AI 어림값.
+  - 표시·알림 전용 · 측정 전. 얼마냐봇 v3.24.
 v5.458 [초반(평소의 몇 배가 들어온 날) + 예열 테마 + 테마 신호의 들어온 돈 — 사용자 2026-12-16 "테마주는 초반 거래량 거래대금(들어온돈) 이 중요해. 이 테마주가 얼마만큼 지속될것인지를 알수있어." · (한국정보인증 11-30 80억 7.4배 줄) "이때 평소보다 돈이 몇배 들어온날, 이날 알림을 받아야돼" · "지금 받는 알림을 활용하면 좋겠다.예열까지해서. 좋아."]
   - quiet_burst.early: 평소(20일 평균) 100억 이하 · 그날 누적 거래대금이 평소의 7배 이상 · 80억 이상 · 1000억 미만 · 오르는 중. nth = 앞 10거래일에 같은 기준(또는 폭발)에 걸린 날 수 + 1.
     실측(naver 통합 일봉): 한국정보인증 11-30 80억 7.4배(첫날) · 12-01 133억 9.2배(2번째) · 12-03은 평소가 22억으로 올라 5.0배라 기준 밖 · 12-04 1,031억 = 폭발.
@@ -9596,7 +9602,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.458"
+VERSION = "v5.459"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23019,6 +23025,8 @@ def _stock_flow_blocking(ticker: str) -> dict:
     return {"rows": rows[-10:], "days": len(rows), "from": rows[0]["date"], "to": rows[-1]["date"], "sums": sc.flow_sums(rows),
             # v5.455 평소보다 크게 들어온 날 — 마지막 날(surge)과 최근 10거래일 안의 터진 날들(surge_days)
             "surge": fsg.surge(rows, rows[-1]["date"]),
+            # v5.459 이어서 산(판) 날 수 — n > 0 순매수, n < 0 순매도, capped = 받은 20거래일 내내
+            "streak": {"foreign": fsg.streak(rows, "foreign"), "organ": fsg.streak(rows, "organ")},
             "surge_days": [{"date": rows[i]["date"], "who_ko": ko, **h} for i in range(max(fsg.MIN_BASE, len(rows) - fsg.LOOK), len(rows))
                            for k, ko in fsg.WHO for h in [fsg.day_surge(rows, i, k)] if h],
             "foreign_hold": {"first": hr[0], "last": hr[-1]} if hr else None}
@@ -23905,6 +23913,7 @@ def _sector_flow_build_blocking(day: str) -> str:
     import stock_compare as sc
     parsed = {t: sc.parse_flow_rows(r) for t, r in rows_all.items() if r}
     surge = fsg.board(parsed, names, day)
+    steady, steady_cnt = fsg.steady(parsed, names, day)      # v5.459 외국인·기관이 6일 이상 이어서 산 종목
     surge_meta = {"universe": universe, "n": len(all_tks), "n_ok": sum(1 for p_ in parsed.values() if p_ and p_[-1]["date"] == day),
                   "n_failed": sum(1 for r in rows_all.values() if r is None),
                   "rule": {"mult": fsg.MULT, "min_eok": fsg.MIN_EOK, "min_base": fsg.MIN_BASE, "look": fsg.LOOK}}
@@ -23924,7 +23933,8 @@ def _sector_flow_build_blocking(day: str) -> str:
     with _SECTOR_FLOW_LOCK:
         days = _sector_flow_load()
         days[day] = {"day": day, "v": sf.SNAP_V, "surge_track": track_summary, "built_at": datetime.now(KST).isoformat(timespec="seconds"), "baskets": ranked,
-                     "n_tickers": len(tks), "n_ok": n_ok, "n_failed": len(failed), "surge": surge, "surge_meta": surge_meta}
+                     "n_tickers": len(tks), "n_ok": n_ok, "n_failed": len(failed), "surge": surge, "surge_meta": surge_meta,
+                     "steady": steady, "steady_meta": {**steady_cnt, "days": fsg.STEADY_DAYS, "shown": len(steady)}}
         days = ld.trim(days)
         tmp = SECTOR_FLOW_PATH + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
