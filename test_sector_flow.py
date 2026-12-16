@@ -103,7 +103,7 @@ def test_app_wiring(monkeypatch, tmp_path):
     j = json.loads(asyncio.run(app.sector_flow_api()).body)
     assert j["snapshot"]["day"] == "2026-12-04" and j["snapshot"]["baskets"][0]["n_ok"] == 2
     b0 = j["snapshot"]["baskets"][0]
-    assert j["snapshot"]["v"] == sf.SNAP_V == 3 and "buy" in b0 and "sell" in b0 and len(b0["buy"]) + len(b0["sell"]) >= 1
+    assert j["snapshot"]["v"] == sf.SNAP_V == 4 and "buy" in b0 and "sell" in b0 and len(b0["buy"]) + len(b0["sell"]) >= 1
     # 옛 모양(v 없음) 판은 다시 만든다 — 스케줄러 가드가 v를 본다
     assert src.count('.get("v") == _sf.SNAP_V') == 1
 

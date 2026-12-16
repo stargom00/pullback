@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.456 [수급 터진 종목 — 만기일 표시 + 터진 뒤 추적. 사용자 2026-12-16 "이건 따로 알림을 붙여줘. 선물옵션 만기일이라는걸알려줘." · ("터진 뒤 실제로 올랐는지는 잰 적 없어"에) "이걸 추적해"]
+  - flow_surge_track.expiry_kind: 매월 두 번째 목요일(휴장이면 직전 거래일) = 옵션 만기일, 3·6·9·12월 = 선물옵션 동시만기일. 판의 surge_meta.expiry + /api/sector-flow의 expiry_today.
+  - 추적 flow_surge_track.json: 터진 종목마다 사건일 종가 기준 5·10거래일 뒤 수익(dN) · 같은 날짜 범위 종목 가운데 값(bN) · 초과(xN). 판을 만들 때 채운다.
+    판정 묶음 first_fwd = 등록(12-15) 뒤의 첫날 사건(만기일 제외) — 100건 전엔 결론 없음. 정의는 docs/flow_surge_forward_track.md에 고정(등록부 12-16).
+    등록할 때 이미 본 값: 12-02~12-08 첫날 35건의 5일 뒤 초과 수익 가운데 −4.7%p · 플러스 29%(한 주 · 표본 작음 — 참고만).
+  - GET /api/flow-surge/track(봇 읽기). /leaders 칸에 만기일 경고 + 추적 한 줄 + 사건 표. 얼마냐봇 v3.20. 종가는 수정주가가 아니다(증자·분할이 끼면 틀어짐).
 v5.455 [수급 터진 종목 — 사용자 2026-12-16 "수급현황을 보여주되, 많이 들어오면 특별하게 알려주는거야 … 평소보다 많을때." · "전종목은 불가능?" → 시총 1,000억↑로 "응"]
   - flow_surge.py(순수): 외국인·기관 순매수 금액(수량×그날 종가)이 그 종목 평소(앞 거래일 |금액| 평균, 최소 10일)의 7배 이상 · 30억 이상인 날.
     nth = 최근 10거래일 안에서 몇 번째 터진 날인지(1 = 첫날). 숫자 AI 어림값(5배면 하루 5~20건, 7배면 2~15건 — 선물옵션 만기일은 60건대). 측정 전.
@@ -9379,6 +9385,8 @@ _BOT_READ_EXACT_PATHS = {
     "/api/sector-flow",
     # v5.454: 한 종목 수급(GET·읽기 전용 — stock_flow_api 본문에 쓰기 없음, naver 조회만).
     "/api/stock-flow",
+    # v5.456: 수급 터진 종목 추적(GET·읽기 전용 — flow_surge_track_api 본문에 쓰기 없음).
+    "/api/flow-surge/track",
     "/api/quiet-burst",
     "/api/ma120-break",
     # v5.141: Claude API 일일 상한 경고/차단 텔레그램 발송도 마찬가지로
@@ -9572,7 +9580,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.455"
+VERSION = "v5.456"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23787,6 +23795,16 @@ def _sector_flow_load() -> dict:
         return (_json.load(f) or {}).get("days") or {}
 
 
+FLOW_TRACK_PATH = _resolve_persistent_path("flow_surge_track.json")
+
+
+def _flow_track_load() -> list:
+    if not os.path.exists(FLOW_TRACK_PATH):
+        return []
+    with open(FLOW_TRACK_PATH, encoding="utf-8") as f:
+        return (_json.load(f) or {}).get("events") or []
+
+
 def _sector_flow_build_blocking(day: str) -> str:
     import leaders as ld
     import sector_flow as sf
@@ -23825,9 +23843,22 @@ def _sector_flow_build_blocking(day: str) -> str:
     surge_meta = {"universe": universe, "n": len(all_tks), "n_ok": sum(1 for p_ in parsed.values() if p_ and p_[-1]["date"] == day),
                   "n_failed": sum(1 for r in rows_all.values() if r is None),
                   "rule": {"mult": fsg.MULT, "min_eok": fsg.MIN_EOK, "min_base": fsg.MIN_BASE, "look": fsg.LOOK}}
+    # v5.456 만기일 표시 + 터진 뒤 추적(flow_surge_track.json) — 판을 만들 때마다 사건을 더하고 5·10거래일 뒤 결과를 채운다
+    import flow_surge_track as fst
+    _itd = lambda d: is_trading_day("kr", d)
+    surge_meta["expiry"] = fst.expiry_kind(day, _itd)
+    track_summary = None
+    try:
+        with _SECTOR_FLOW_LOCK:
+            ev, n_new, n_fill = fst.sync(_flow_track_load(), parsed, names, day, _itd)
+            _json_write_atomic(FLOW_TRACK_PATH, {"events": ev})
+        track_summary = fst.summary(ev)
+        print(f"[flow-track] {day} 사건 {len(ev)}건(새로 {n_new}) · 결과 채움 {n_fill}칸 · 판정 묶음 {track_summary['first_fwd']['events']}건", flush=True)
+    except Exception as e:
+        print(f"[flow-track] ⚠️ 추적 기록 실패: {type(e).__name__}: {e}", flush=True)
     with _SECTOR_FLOW_LOCK:
         days = _sector_flow_load()
-        days[day] = {"day": day, "v": sf.SNAP_V, "built_at": datetime.now(KST).isoformat(timespec="seconds"), "baskets": ranked,
+        days[day] = {"day": day, "v": sf.SNAP_V, "surge_track": track_summary, "built_at": datetime.now(KST).isoformat(timespec="seconds"), "baskets": ranked,
                      "n_tickers": len(tks), "n_ok": n_ok, "n_failed": len(failed), "surge": surge, "surge_meta": surge_meta}
         days = ld.trim(days)
         tmp = SECTOR_FLOW_PATH + ".tmp"
@@ -24817,7 +24848,23 @@ async def sector_flow_api(day: str = ""):
     if not days:
         return JSONResponse({"ok": True, "snapshot": None, "days": []})
     d = day if day in days else sorted(days)[-1]
-    return JSONResponse(_clean_nan({"ok": True, "snapshot": days[d], "days": sorted(days)}))
+    import flow_surge_track as fst
+    today = datetime.now(KST).strftime("%Y-%m-%d")
+    return JSONResponse(_clean_nan({"ok": True, "snapshot": days[d], "days": sorted(days),
+                                    # v5.456 오늘이 옵션 만기일인가(봇 아침 알림 맨 위 줄)
+                                    "today": today, "expiry_today": fst.expiry_kind(today, lambda x: is_trading_day("kr", x))}))
+
+
+@app.get("/api/flow-surge/track")
+async def flow_surge_track_api(limit: int = 300):
+    """v5.456 수급 터진 종목 추적(봇 읽기 개방 — GET·읽기 전용). 묶음별 5·10거래일 뒤 결과 + 최근 사건."""
+    import flow_surge_track as fst
+    try:
+        with _SECTOR_FLOW_LOCK:
+            ev = _flow_track_load()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+    return JSONResponse(_clean_nan({"ok": True, "summary": fst.summary(ev), "n": len(ev), "events": ev[-max(1, min(int(limit), 2000)):][::-1]}))
 
 
 @app.get("/leaders")
