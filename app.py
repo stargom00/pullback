@@ -5,6 +5,15 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.458 [초반(평소의 몇 배가 들어온 날) + 예열 테마 + 테마 신호의 들어온 돈 — 사용자 2026-12-16 "테마주는 초반 거래량 거래대금(들어온돈) 이 중요해. 이 테마주가 얼마만큼 지속될것인지를 알수있어." · (한국정보인증 11-30 80억 7.4배 줄) "이때 평소보다 돈이 몇배 들어온날, 이날 알림을 받아야돼" · "지금 받는 알림을 활용하면 좋겠다.예열까지해서. 좋아."]
+  - quiet_burst.early: 평소(20일 평균) 100억 이하 · 그날 누적 거래대금이 평소의 7배 이상 · 80억 이상 · 1000억 미만 · 오르는 중. nth = 앞 10거래일에 같은 기준(또는 폭발)에 걸린 날 수 + 1.
+    실측(naver 통합 일봉): 한국정보인증 11-30 80억 7.4배(첫날) · 12-01 133억 9.2배(2번째) · 12-03은 평소가 22억으로 올라 5.0배라 기준 밖 · 12-04 1,031억 = 폭발.
+  - quiet_burst.warm: 오늘 걸린 종목이 앞 2거래일 포함 같은 네이버 테마에서 2종목 이상이면 예열 — 종목마다 같이 걸린 종목이 많은 테마 이름 2개(themes).
+    11-30 실측: 한국정보인증·아톤·드림시큐리티·케이씨에스 → 양자암호 4 · 보안 3 · 스테이블코인 3. 안랩은 평소 1,000억대라 대상이 아니다.
+  - /api/quiet-burst에 early(지금) · early_today(그날 누적, early_money.json 14일) · warm · early_pending. 후보가 수백 개라 새 일봉은 한 번에 300개까지만 받는다(나머지는 다음 호출).
+    mine = 내 바구니·관찰 종목. 옛 봇이 읽는 rows·today는 그대로.
+  - theme_money.money: 신호마다 excess_eok(평소보다 더 들어온 돈) · top1_pct(1위 종목 비중) · 이어지는 신호는 first_eok · keep_pct(오늘 ÷ 첫날) · cum_excess_eok · leader_changed.
+  - 7배·80억·10거래일·3거래일·2종목 전부 AI 어림값 · 표시·알림 전용 · 측정 전. 얼마냐봇 v3.23(장중 초반 알림 하루 5건 + 저녁 정리 한 개).
 v5.457 [테마 바구니 자동 갱신 — 사용자 2026-12-16 "지금 테마가 엮여져잇는종목들, 네가 스스로 업데이트도 해주면좋겠어. 새로운 종목, 새로운 상장족목이 새로 테마에 엮여서 상승이나 하락을 한다 할때 종목 리스트를 계속 업데이트해줘."]
   - 네이버 테마 목록을 7일 → 매일(종가 확정 뒤 네이버 테마 기록을 만들 때) 다시 받는다. 받을 때마다 theme_baskets.newcomers로 "그 테마에서 처음 보는 종목"을 찾아
     뿌리 테마(theme_baskets.SOURCES — 씨앗을 만든 네이버 테마 번호, 소프트웨어·지역화폐는 Claude가 고름)가 같은 바구니에 넣는다. 넣기만 하고 빼지 않는다.
@@ -9587,7 +9596,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.457"
+VERSION = "v5.458"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23964,8 +23973,40 @@ _qb_avg_cache = {}          # (code, day) → 20일 평균(억) | None
 QB_ROWS_TTL = 240
 
 
+QB_EARLY_BUDGET = 300      # 한 번 부를 때 새로 받는 일봉 수 상한(봇 대기 90초 안에 끝나게) — 못 받은 종목은 다음 호출에서
+EARLY_MONEY_PATH = _resolve_persistent_path("early_money.json")
+
+
+def _qb_info(r, day):
+    """한 종목의 (20일 평균, 앞서 걸린 날) — 하루 캐시. 실패는 캐시하지 않는다."""
+    import quiet_burst as qb
+    k = (r["code"], day)
+    if k not in _qb_avg_cache:
+        df = naver_kr.fetch_history(r["ticker"], days=60)
+        if df is None:
+            return None
+        df = _downcast(df)
+        a, _ = qb.avg_turnover_eok(df, day)
+        _qb_avg_cache[k] = {"avg": a, "hits": qb.prior_hits(df, day) if a is not None else []}
+    return _qb_avg_cache[k]
+
+
+def _qb_mine() -> set:
+    """내 바구니·관찰 종목 코드(초반 알림에서 먼저 보낸다). 읽기 실패는 빈 집합 + 로그."""
+    try:
+        with _THEME_BASKETS_LOCK:
+            out = {m["ticker"].split(".")[0] for b in _theme_baskets_load() if b.get("status") != "종료" for m in b.get("members") or []}
+        with _WATCH_LIST_LOCK:
+            out |= {str(x.get("ticker") or "").split(".")[0] for x in _rec_list_load(WATCH_LIST_PATH)}
+        return out
+    except Exception as e:
+        print(f"[quiet-burst] ⚠️ 내 종목 읽기 실패: {type(e).__name__}: {e}", flush=True)
+        return set()
+
+
 def _quiet_burst_blocking() -> dict:
     import quiet_burst as qb
+    from concurrent.futures import ThreadPoolExecutor
     with _QB_LOCK:
         if _qb_rows_cache["rows"] is None or time.time() - _qb_rows_cache["at"] > QB_ROWS_TTL:
             rows, st = naver_kr.fetch_market_rows()
@@ -23977,17 +24018,20 @@ def _quiet_burst_blocking() -> dict:
         cands = qb.candidates(rows, day)
         avgs, n_short, n_fail = {}, 0, 0
         for r in cands:
-            k = (r["code"], day)
-            if k not in _qb_avg_cache:
-                df = naver_kr.fetch_history(r["ticker"], days=60)
-                if df is None:
-                    n_fail += 1
-                    continue                                  # 실패는 캐시하지 않는다 — 다음 호출에서 다시
-                a, n = qb.avg_turnover_eok(_downcast(df), day)
-                _qb_avg_cache[k] = a
-                n_short += a is None
-            avgs[r["code"]] = _qb_avg_cache[k]
+            i = _qb_info(r, day)
+            if i is None:
+                n_fail += 1
+                continue
+            n_short += i["avg"] is None
+            avgs[r["code"]] = i["avg"]
         found = qb.bursts(cands, avgs)
+        # v5.458 초반(평소 7배 · 80억) — 후보가 수백 개라 새 일봉은 한 번에 QB_EARLY_BUDGET개까지만 받는다
+        ecands = qb.early_candidates(rows, day)
+        todo = [r for r in ecands if (r["code"], day) not in _qb_avg_cache]
+        with ThreadPoolExecutor(8) as ex:
+            got = list(ex.map(lambda r: _qb_info(r, day), todo[:QB_EARLY_BUDGET]))
+        e_fail, e_left = sum(g is None for g in got), max(0, len(todo) - QB_EARLY_BUDGET)
+        early = qb.early(ecands, {r["code"]: _qb_avg_cache[(r["code"], day)] for r in ecands if (r["code"], day) in _qb_avg_cache})
         now = datetime.now(KST).isoformat(timespec="seconds")
         log = {}
         if os.path.exists(QUIET_BURST_PATH):
@@ -24001,11 +24045,38 @@ def _quiet_burst_blocking() -> dict:
         with open(QUIET_BURST_PATH + ".tmp", "w", encoding="utf-8") as f:
             _json.dump(log, f, ensure_ascii=False)
         os.replace(QUIET_BURST_PATH + ".tmp", QUIET_BURST_PATH)
+        elog = {}
+        if os.path.exists(EARLY_MONEY_PATH):
+            with open(EARLY_MONEY_PATH, encoding="utf-8") as f:
+                elog = _json.load(f) or {}
+        eseen = {x["code"]: x for x in elog.get(day, [])}
+        for x in early:                                        # 장중에 걸렸다가 밀린 종목도 그날 기록에 남는다(마지막으로 본 값)
+            eseen[x["code"]] = {**x, "first_seen": eseen.get(x["code"], {}).get("first_seen", now), "last_seen": now}
+        elog[day] = sorted(eseen.values(), key=lambda x: -x["value_eok"])
+        elog = {d: elog[d] for d in sorted(elog)[-14:]}
+        _json_write_atomic(EARLY_MONEY_PATH, elog)
+        # 예열 — 오늘 걸린 종목(초반 + 폭발)과 앞 2거래일에 걸린 종목이 같은 네이버 테마에 2개 이상
+        hit_today = [{"ticker": x["ticker"], "name": x["name"]} for x in elog[day] + log[day]]
+        back = [d for d in sorted(set(elog) | set(log)) if d < day][-(qb.WARM_DAYS - 1):]
+        recent = {x["ticker"] for d in back for x in (elog.get(d) or []) + (log.get(d) or [])}
+        try:
+            themes = _naver_themes_load().get("themes") or []
+        except (OSError, ValueError) as e:
+            print(f"[quiet-burst] ⚠️ 네이버 테마 목록 읽기 실패: {e}", flush=True)
+            themes = []
+        warm, tags = qb.warm(hit_today, recent, themes)
+        mine = _qb_mine()
+        for lst in (early, elog[day], found, log[day]):
+            for x in lst:
+                x["themes"], x["mine"] = tags.get(x["ticker"]) or [], x["code"] in mine
         print(f"[quiet-burst] {day} 1000억↑ {len(cands)} · 조용했던 {len(found)} · 오늘 누적 {len(log[day])} · "
-              f"봉 부족 {n_short} · 일봉 실패 {n_fail}", flush=True)
+              f"봉 부족 {n_short} · 일봉 실패 {n_fail} · 초반 후보 {len(ecands)} · 초반 {len(early)}(오늘 누적 {len(elog[day])}) · "
+              f"예열 테마 {len(warm)} · 초반 일봉 실패 {e_fail} · 다음 차례 {e_left} · 테마 목록 {len(themes)}", flush=True)
         return {"ok": True, "day": day, "checked_at": now, "rows": found, "today": log[day],
+                "early": early, "early_today": elog[day], "warm": warm, "early_pending": e_left, "themes_known": bool(themes),
                 "n_candidates": len(cands), "n_short": n_short, "n_fail": n_fail, "source": st,
-                "rule": {"min_eok": qb.MIN_EOK, "quiet_eok": qb.QUIET_EOK, "avg_bars": qb.AVG_BARS}}
+                "rule": {"min_eok": qb.MIN_EOK, "quiet_eok": qb.QUIET_EOK, "avg_bars": qb.AVG_BARS, "early_mult": qb.EARLY_MULT,
+                         "early_eok": qb.EARLY_EOK, "early_look": qb.EARLY_LOOK, "warm_days": qb.WARM_DAYS, "warm_min": qb.WARM_MIN}}
 
 
 @app.get("/api/quiet-burst")

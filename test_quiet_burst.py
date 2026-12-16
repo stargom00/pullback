@@ -51,6 +51,9 @@ def test_app_route_and_log(monkeypatch, tmp_path):
     import app
     assert "/api/quiet-burst" in app._BOT_READ_EXACT_PATHS
     monkeypatch.setattr(app, "QUIET_BURST_PATH", str(tmp_path / "qb.json"))
+    for k, f in (("EARLY_MONEY_PATH", "em.json"), ("NAVER_THEMES_PATH", "nt.json"), ("THEME_BASKETS_PATH", "tb.json"),
+                 ("THEME_BASKETS_SEEDED_PATH", "seeded.json"), ("WATCH_LIST_PATH", "wl.json")):      # v5.458 초반·예열이 읽고 쓰는 파일
+        monkeypatch.setattr(app, k, str(tmp_path / f))
     monkeypatch.setattr(app.naver_kr, "fetch_market_rows", lambda: (FX["rows"], {"total": 4, "failed_pages": 0}))
     monkeypatch.setattr(app.naver_kr, "fetch_history", lambda t, days=60: df_of(t))
     app._qb_rows_cache.update(at=0, rows=None)

@@ -194,7 +194,36 @@ def _signals(today_rows: list, marks: list, days: list = None) -> list:
 
 def signals(today_rows: list, prev_days: list, days: list = None) -> list:
     """그날(또는 장중 지금)의 신호 전부 — 첫 신호가 앞, 이어지는 신호(2번째 이상)가 뒤. 각 묶음 안에선 쏠림 큰 순."""
-    return _signals(today_rows, [_marks(rows) for rows in prev_days], days)
+    out = _signals(today_rows, [_marks(rows) for rows in prev_days], days)
+    return [{**s, **money(s, prev_days, days)} for s in out]
+
+
+def _excess(r) -> float:
+    return max(0.0, (r.get("value_eok") or 0.0) - (r.get("avg_eok") or 0.0))
+
+
+def money(sig: dict, prev_days: list, days: list = None) -> dict:
+    """v5.458 들어온 돈 — 사용자 2026-12-16 "테마주는 초반 거래량 거래대금(들어온돈) 이 중요해. 이 테마주가 얼마만큼 지속될것인지를 알수있어."
+    excess_eok = 그날 거래대금 − 평소(20일 평균), top1_pct = 거래대금 1위 종목이 차지하는 비율(한 종목 쏠림인지).
+    이어지는 신호(since가 있을 때)는 첫 신호 날과 견준다: first_eok(첫날 거래대금) · keep_pct(오늘 ÷ 첫날) · cum_excess_eok(첫 신호부터 오늘까지
+    평소보다 더 들어온 돈 합) · first_leader(첫날 거래대금 1위 종목) · leader_changed. 첫날 줄을 못 찾으면 그 칸들은 None."""
+    top = sig.get("top") or []
+    v = sig.get("value_eok") or 0.0
+    out = {"excess_eok": round(_excess(sig), 1), "top1_pct": round(top[0]["value_eok"] / v * 100) if top and v and top[0].get("value_eok") else None,
+           "first_eok": None, "keep_pct": None, "cum_excess_eok": None, "first_leader": None, "leader_changed": None}
+    since = sig.get("since")
+    if not since or not days or since not in days:
+        return out
+    k0 = days.index(since)
+    mine = [next((r for r in rows if r["id"] == sig["id"]), None) for rows in prev_days[k0:]]
+    first = mine[0]
+    if not first or not first.get("value_eok"):
+        return out
+    ft = (first.get("top") or [{}])[0]
+    out.update(first_eok=first["value_eok"], keep_pct=round(v / first["value_eok"] * 100),
+               cum_excess_eok=round(sum(_excess(r) for r in mine if r) + _excess(sig), 1), first_leader=ft.get("name"),
+               leader_changed=(bool(top) and ft.get("ticker") is not None and top[0].get("ticker") != ft.get("ticker")) if ft else None)
+    return out
 
 
 def ignite(today_rows: list, prev_days: list) -> list:
@@ -208,7 +237,8 @@ def signal_history(days: dict, last: int = 20, first_only: bool = False) -> list
     marks = [_marks(days[d]) for d in ds]
     out = []
     for k in range(len(ds) - 1, max(len(ds) - 1 - last, -1), -1):
-        items = _signals(days[ds[k]], marks[:k], ds[:k])
+        prev = [days[x] for x in ds[:k]]
+        items = [{**s, **money(s, prev, ds[:k])} for s in _signals(days[ds[k]], marks[:k], ds[:k])]
         if first_only:
             items = [i for i in items if i["nth"] == 1]
         if items:
