@@ -94,6 +94,8 @@ def test_app_wiring(monkeypatch, tmp_path):
     monkeypatch.setattr(app, "_theme_baskets_load", lambda: [{"id": "x", "name": "x", "status": "추적",
                                                               "members": [{"ticker": t} for t in FX]}])
     monkeypatch.setattr(app.naver_kr, "fetch_investor_trend", lambda t, days=20: FX[t])
+    monkeypatch.setattr(app, "_get_mcap_allowed", lambda: set())                 # v5.455 넓은 범위는 test_flow_surge가 본다 — 여기선 네트워크를 안 탄다
+    monkeypatch.setattr(app.naver_kr, "fetch_market_rows", lambda: ([], {}))
     msg = app._sector_flow_build_blocking("2026-12-07")
     assert "아직" in msg and not os.path.exists(tmp_path / "sf.json")
     msg = app._sector_flow_build_blocking("2026-12-04")
@@ -101,7 +103,7 @@ def test_app_wiring(monkeypatch, tmp_path):
     j = json.loads(asyncio.run(app.sector_flow_api()).body)
     assert j["snapshot"]["day"] == "2026-12-04" and j["snapshot"]["baskets"][0]["n_ok"] == 2
     b0 = j["snapshot"]["baskets"][0]
-    assert j["snapshot"]["v"] == sf.SNAP_V == 2 and "buy" in b0 and "sell" in b0 and len(b0["buy"]) + len(b0["sell"]) >= 1
+    assert j["snapshot"]["v"] == sf.SNAP_V == 3 and "buy" in b0 and "sell" in b0 and len(b0["buy"]) + len(b0["sell"]) >= 1
     # 옛 모양(v 없음) 판은 다시 만든다 — 스케줄러 가드가 v를 본다
     assert src.count('.get("v") == _sf.SNAP_V') == 1
 

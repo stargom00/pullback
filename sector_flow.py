@@ -16,7 +16,7 @@ from investor_flow import FOREIGN_KEY, ORGAN_KEY, _num
 WINDOWS = (5, 20)
 EOK = 1e8
 TOP_N = 3
-SNAP_V = 2          # 판 모양이 바뀌면 올린다 — 마지막 판을 한 번 다시 만든다(v2: 섹터별 buy·sell 대표 종목)
+SNAP_V = 3          # 판 모양이 바뀌면 올린다 — 마지막 판을 한 번 다시 만든다(v2: 섹터별 buy·sell 대표 종목 · v3: 수급 터진 종목 surge)
 
 
 def _day(r) -> str:

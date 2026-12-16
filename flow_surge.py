@@ -1,0 +1,61 @@
+"""v5.455 수급 터진 종목 — 한 종목의 외국인·기관 순매수가 그 종목 평소보다 크게 들어온 날.
+사용자 2026-12-16 (트레이더 율 채널 에스엘 "최근 기관 순매수중" 캡처) "수급현황을 보여주되, 많이 들어오면 특별하게 알려주는거야 … 평소보다 많을때."
+범위 질문에 "전종목은 불가능?" → 시총 1,000억 이상(Claude 추천, 사용자 "응").
+
+정의(숫자 전부 AI 어림값 · 측정 전 — 2026-12-16 시총 1,000억↑ 보통주 1,283종목의 최근 10거래일을 돌려 보고 잡음:
+  5배·30억이면 하루 5~20건(12-10 선물옵션 만기일 84건), 7배·30억이면 하루 2~15건(만기일 67건) → 7배로 시작. 에스엘 12-11 기관 106억 = 평소의 12.8배 첫날):
+  그날 금액 = 순매수 수량 × 그날 종가(억, 근사).  평소 = 그 앞 거래일들의 |금액| 평균(최소 MIN_BASE일, 최대 19일 — naver trend가 20일뿐).
+  터짐 = 그날 금액 > 0(순매수) · 금액 ≥ MIN_EOK · 금액 ÷ 평소 ≥ MULT.
+  nth = 최근 LOOK거래일(오늘 포함) 안에서 그 투자자의 터진 날이 몇 번째인지(1 = 첫날). 평소를 계산할 앞 날이 MIN_BASE일 미만인 날은 판단하지 않는다.
+입력은 stock_compare.parse_flow_rows 결과(날짜 오름차순 — foreign·organ 수량, close). 순수 함수.
+"""
+from __future__ import annotations
+
+MULT, MIN_EOK, MIN_BASE, LOOK = 7.0, 30.0, 10, 10
+WHO = (("organ", "기관"), ("foreign", "외국인"))
+EOK = 1e8
+
+
+def _amt(r, k):
+    return r[k] * r["close"] / EOK
+
+
+def day_surge(rows: list, i: int, k: str) -> "dict | None":
+    """rows[i]가 k(organ·foreign)의 터진 날이면 {eok, base_eok, mult}, 아니면 None. 앞 날이 모자라면 None(판단 안 함)."""
+    if i < MIN_BASE:
+        return None
+    a = _amt(rows[i], k)
+    base = sum(abs(_amt(r, k)) for r in rows[:i]) / i
+    if a < MIN_EOK or base <= 0 or a / base < MULT:
+        return None
+    return {"eok": round(a, 1), "base_eok": round(base, 1), "mult": round(a / base, 1)}
+
+
+def surge(rows: list, day: str) -> list:
+    """그 종목의 day 터짐 — [{who, who_ko, eok, base_eok, mult, nth, since}] (없으면 []). 마지막 줄 날짜가 day가 아니면 [] (날짜를 섞지 않는다)."""
+    if not rows or rows[-1]["date"] != day:
+        return []
+    n = len(rows)
+    out = []
+    for k, ko in WHO:
+        hit = day_surge(rows, n - 1, k)
+        if not hit:
+            continue
+        prev = [rows[i]["date"] for i in range(max(MIN_BASE, n - LOOK), n - 1) if day_surge(rows, i, k)]
+        out.append({"who": k, "who_ko": ko, **hit, "nth": len(prev) + 1, "since": prev[0] if prev else None})
+    return out
+
+
+def board(flows: dict, names: dict, day: str) -> list:
+    """flows: {ticker: parse_flow_rows 결과}. 터진 종목 줄 — 첫날(nth 1)이 앞, 그 안에선 배수 큰 순.
+    한 종목에 기관·외국인이 둘 다 터졌으면 한 줄로 합친다(both = True, 큰 쪽을 대표로)."""
+    out = []
+    for t, rows in flows.items():
+        hits = surge(rows or [], day)
+        if not hits:
+            continue
+        hits.sort(key=lambda h: -h["mult"])
+        top = hits[0]
+        out.append({"ticker": t, "name": names.get(t) or t, "close": rows[-1]["close"], **top, "both": len(hits) > 1,
+                    "other": {"who_ko": hits[1]["who_ko"], "eok": hits[1]["eok"], "mult": hits[1]["mult"]} if len(hits) > 1 else None})
+    return sorted(out, key=lambda x: (x["nth"] != 1, -x["mult"]))

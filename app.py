@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.455 [수급 터진 종목 — 사용자 2026-12-16 "수급현황을 보여주되, 많이 들어오면 특별하게 알려주는거야 … 평소보다 많을때." · "전종목은 불가능?" → 시총 1,000억↑로 "응"]
+  - flow_surge.py(순수): 외국인·기관 순매수 금액(수량×그날 종가)이 그 종목 평소(앞 거래일 |금액| 평균, 최소 10일)의 7배 이상 · 30억 이상인 날.
+    nth = 최근 10거래일 안에서 몇 번째 터진 날인지(1 = 첫날). 숫자 AI 어림값(5배면 하루 5~20건, 7배면 2~15건 — 선물옵션 만기일은 60건대). 측정 전.
+  - 섹터 수급 판을 만들 때 바구니 종목 + 시총 1,000억 이상 보통주(약 1,300종목, 2분쯤)를 같이 받아 판에 surge·surge_meta를 남긴다(SNAP_V 3 → 마지막 판 다시 만듦).
+    시총 목록을 못 받으면 바구니 종목만 보고 판·로그에 남긴다. /leaders 맨 위 "🔥 수급 터진 종목". /api/stock-flow에 surge·surge_days. 얼마냐봇 v3.19.
+  - 한계: 장 마감 뒤(20:50쯤)에만 나온다 · naver trend가 20거래일뿐이라 평소 = 최대 19일 · 연기금·투신 구분 없음.
 v5.454 [한 종목 수급 API — 사용자 2026-12-16 "내가 어떤 종목의 수급을 알고싶으면 알려주는것도 가능해?" → "응 그거해줘. 봇에 수급 종목명(이나 티커)"]
   - GET /api/stock-flow?q=(봇 읽기): 종목명·코드 → 최근 10거래일 외국인·기관·개인 순매수(주) + 5·20일 합(억) + 외국인 보유율 처음/끝.
     종목 페이지 수급 카드와 같은 소스·같은 파서(stock_compare.parse_flow_rows). 얼마냐봇 v3.18 `수급 종목명`. 표시 전용.
@@ -9566,7 +9572,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.454"
+VERSION = "v5.455"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -22985,7 +22991,12 @@ def _stock_flow_blocking(ticker: str) -> dict:
     if not rows:
         return {"error": "수급 줄이 없어(신규 상장이거나 거래정지)"}
     hr = [r["foreign_hold_pct"] for r in rows if r.get("foreign_hold_pct") is not None]
+    import flow_surge as fsg
     return {"rows": rows[-10:], "days": len(rows), "from": rows[0]["date"], "to": rows[-1]["date"], "sums": sc.flow_sums(rows),
+            # v5.455 평소보다 크게 들어온 날 — 마지막 날(surge)과 최근 10거래일 안의 터진 날들(surge_days)
+            "surge": fsg.surge(rows, rows[-1]["date"]),
+            "surge_days": [{"date": rows[i]["date"], "who_ko": ko, **h} for i in range(max(fsg.MIN_BASE, len(rows) - fsg.LOOK), len(rows))
+                           for k, ko in fsg.WHO for h in [fsg.day_surge(rows, i, k)] if h],
             "foreign_hold": {"first": hr[0], "last": hr[-1]} if hr else None}
 
 
@@ -23783,25 +23794,49 @@ def _sector_flow_build_blocking(day: str) -> str:
     with _THEME_BASKETS_LOCK:
         baskets = [b for b in _theme_baskets_load() if b.get("status") != "종료"]
     tks = sorted({m["ticker"] for b in baskets for m in b["members"] if naver_kr.is_kr(m["ticker"])})
+    # v5.455 수급 터진 종목 — 바구니 밖도 본다: 시총 1,000억 이상 보통주(스캐너 시총 허용목록 ∩ 전 종목 시세 목록의 보통주).
+    # 허용목록이나 시세 목록을 못 받으면 바구니 종목만 보고 그 사실을 판(surge_meta.universe)과 로그에 남긴다.
+    names = {m["ticker"]: m.get("name") for b in baskets for m in b["members"] if m.get("name")}
+    wide, universe = [], "baskets_only"
+    try:
+        allowed = _get_mcap_allowed()
+        mrows, _mst = naver_kr.fetch_market_rows()
+        stock_names = {r["ticker"]: r["name"] for r in mrows or [] if r.get("is_stock", True)}
+        if allowed and stock_names:
+            wide, universe = sorted(t for t in allowed if t in stock_names and t not in set(tks)), "mcap1000"
+            names.update({t: stock_names[t] for t in stock_names if t in allowed or t in names})
+    except Exception as e:
+        print(f"[sector-flow] ⚠️ 시총 1,000억↑ 목록 실패({type(e).__name__}: {e}) — 수급 터진 종목은 바구니 종목만", flush=True)
+    all_tks = tks + wide
     with ThreadPoolExecutor(8) as ex:
-        rows = dict(zip(tks, ex.map(lambda t: naver_kr.fetch_investor_trend(t, days=20), tks)))
+        rows_all = dict(zip(all_tks, ex.map(lambda t: naver_kr.fetch_investor_trend(t, days=20), all_tks)))
+    rows = {t: rows_all[t] for t in tks}
     failed = [t for t, r in rows.items() if r is None]
     flows = {t: sf.member_flow(r, day) for t, r in rows.items()}
     n_ok = sum(1 for v in flows.values() if v)
     if not sf.ready(flows):
         return f"{day} 아직 — 그날 행 있는 종목 {n_ok}/{len(tks)} · 조회 실패 {len(failed)} (저장 안 함, {SECTOR_FLOW_RETRY_SEC // 60}분 뒤 다시)"
     ranked = sf.rank([sf.basket_flow(b, flows) for b in baskets])
+    _lp_watch_mod()
+    import flow_surge as fsg
+    import stock_compare as sc
+    parsed = {t: sc.parse_flow_rows(r) for t, r in rows_all.items() if r}
+    surge = fsg.board(parsed, names, day)
+    surge_meta = {"universe": universe, "n": len(all_tks), "n_ok": sum(1 for p_ in parsed.values() if p_ and p_[-1]["date"] == day),
+                  "n_failed": sum(1 for r in rows_all.values() if r is None),
+                  "rule": {"mult": fsg.MULT, "min_eok": fsg.MIN_EOK, "min_base": fsg.MIN_BASE, "look": fsg.LOOK}}
     with _SECTOR_FLOW_LOCK:
         days = _sector_flow_load()
         days[day] = {"day": day, "v": sf.SNAP_V, "built_at": datetime.now(KST).isoformat(timespec="seconds"), "baskets": ranked,
-                     "n_tickers": len(tks), "n_ok": n_ok, "n_failed": len(failed)}
+                     "n_tickers": len(tks), "n_ok": n_ok, "n_failed": len(failed), "surge": surge, "surge_meta": surge_meta}
         days = ld.trim(days)
         tmp = SECTOR_FLOW_PATH + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             _json.dump({"days": days}, f, ensure_ascii=False)
         os.replace(tmp, SECTOR_FLOW_PATH)
     good = [b["name"] for b in ranked if b["good"]]
-    return f"{day} 기록 — 섹터 {len(ranked)} · 종목 {n_ok}/{len(tks)} · 조회 실패 {len(failed)} · 양호 {len(good)}({', '.join(good[:5])})"
+    return (f"{day} 기록 — 섹터 {len(ranked)} · 종목 {n_ok}/{len(tks)} · 조회 실패 {len(failed)} · 양호 {len(good)}({', '.join(good[:5])}) · "
+            f"수급 터진 종목 {len(surge)}개(첫날 {sum(1 for x in surge if x['nth'] == 1)}) · 범위 {universe} {surge_meta['n_ok']}/{surge_meta['n']}")
 
 
 async def _maybe_build_sector_flow():
