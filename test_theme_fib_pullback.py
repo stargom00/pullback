@@ -66,8 +66,9 @@ def test_three_legs_chain_and_no_double_count():
 def test_event_gates():
     assert m.events(*series([110, 120, 130, 140, 149, 120, 110])) == []                 # +50% 미만
     # 거래대금 = 종가×거래량: 첫 조건일(종가 150) 하루 평균이 앞 60일(100×1000)의 3배 = 거래량 2,000부터
-    assert m.events(*series([150, 200, 170, 150, 210], vol_run=1999.0)) == []
-    assert len(m.events(*series([150, 200, 170, 150, 210], vol_run=2000.0))) == 1
+    assert m.events(*series([150, 200, 170, 150, 210], vol_run=2000.0))[0]["t"] == 70
+    assert m.events(*series([150, 200, 170, 150, 210], vol_run=1999.0))[0]["t"] == 71   # 첫날은 2.9985배로 모자라고, 둘째 날까지의 평균(175×1999)으로 채운다
+    assert m.events(*series([150, 200, 170, 150, 210], vol_run=1700.0)) == []           # 둘째 날까지도 3배 미만(2.975배) — 그 뒤는 되돌림이 나와 깨끗한 상승이 아니다
     # s~t 사이에 25% 되돌림이 있으면 깨끗한 첫 상승이 아니다: 100→140→128(0.3 되돌림)→160
     c, v = series([140, 128, 160, 175, 150, 181])
     evs = m.events(c, v)
