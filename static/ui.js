@@ -100,7 +100,10 @@ a.ui-co:hover{opacity:1}`;
     const st = document.createElement('style');
     st.textContent = css;
     document.head.appendChild(st);
-    tabbar();
+    // v5.460 ?embed=1 — /market이 기존 페이지를 안에 띄울 때 아래 탭 줄을 또 그리지 않는다(바깥 페이지에 이미 있다). 안에서 누른 링크는 바깥 창으로 연다.
+    const embed = new URLSearchParams(location.search).get('embed') === '1' && window.top !== window;
+    if (embed) { const base = document.createElement('base'); base.target = '_top'; document.head.appendChild(base); }
+    else tabbar();
     helpToggle();
     chips();
     let pend = false;

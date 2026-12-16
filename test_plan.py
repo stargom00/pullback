@@ -24,9 +24,9 @@ def test_route_and_links():
 
 
 def test_hub_trimmed():
-    main, more = HUB.split('<div class="panel" id="more">')
+    main, more = HUB.split('<details class="card" id="more">')      # v5.460 새 홈 — 쉬는 메뉴는 접힌 "스캐너 탭" 안
     assert main.count('href="/plan"') == 1
-    assert main.count('class="ic"') == 15                     # 매일 11(테마 단계·기준봉·돌파 후보·100% 뒤·동시호가·테마 돈 포함) + 연습·기록 3 + 쉬는 메뉴 버튼
+    assert main.count('<a class="t" ') == 4 and main.count('class="r"') <= 14      # 위 타일 4 + 설명 달린 줄(늘어나면 다시 정리할 것)
     for stopped in ("tab=종가베팅", "tab=돌파\"", "tab=US눌림목", "tab=저점일지", "/compare"):
         assert stopped not in main and stopped in more, stopped
 

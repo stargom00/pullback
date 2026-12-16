@@ -5,6 +5,14 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.460 [눌림 추적 + 시장 한 화면 + 홈 다시 그림 — 사용자 2026-12-16 (측정 결과를 보고 낸 눌림 알림 안에) "만들자." · (홈 "시장"을 한 페이지로 합칠까에) "합쳐줘" · "홈 화면도 보기좋게 만들어봐. 지금은 너무 성의없어보임."]
+  - 눌림 추적: scripts/screens/fib_pullback.py — 측정 스크립트(2026-12-16_theme_fib_pullback.py)의 사건·꼭지·눌림 함수를 그대로 불러, 마지막 봉에서 일어난 일만 뽑는다
+    (눌림 시작 = 25% 되돌림 확정 · 0.382·0.5·0.618에 종가로 처음 닿음 · 전고점 돌파 · 시작점 이탈 = 무효). 한 번씩만 나온다.
+    네이버 테마 종목 ∩ 시총 1,000억↑(측정 범위)만. 테마 기록을 만들 때 같은 일봉(400일로 늘림)으로 계산해 fib_pullback.json(30일). 테마 기록은 있는데 눌림만 없는 날은 따로 만든다.
+    GET /api/fib-pullback(봇 읽기) — again = 측정의 닿은 수준별 다시 간 비율(62.7·52.8·41.7%). 표시·알림 전용 — 0.5·0.618에서 멈춘다는 증거는 없었다(H1 기각).
+  - /market: 테마 돈 · 눌림 추적 · 주도 섹터(수급) · 동시호가 탭. 눌림 추적은 직접 그리고 나머지는 기존 페이지를 ?embed=1로 안에 띄운다(ui.js가 아래 탭 줄을 생략).
+  - /hub: 위에 오늘 한눈에(시장 판단 · 테마 신호 · 눌림 추적 · 관찰종목 — 실제 값), 아래 다섯 묶음(시장 · 종목 · 내 것 · 연습·공부 · 더 보기)에 줄마다 한 줄 설명.
+    꺼 둔 돈의흐름 탭 링크를 뺐다. 알림 시간표를 얼마냐봇 v3.25(하루 4통 + 장중 3종)에 맞췄다. ui.js ?v=5.460.
 v5.459 [꾸준히 사는 종목(연속 순매수) + 대장 거래대금 유지 — 사용자 2026-12-16 플스포 강의 자료를 보고 내가 낸 아이디어 중 "1번2번 6번 쉬운건 지금하고"(1번 코스닥 RSI 30 알림은 얼마냐봇 v3.04·v3.05에 이미 있다)]
   - flow_surge.streak: 마지막 날부터 거슬러 외국인·기관이 같은 방향으로 이어서 사거나 판 날 수와 금액(억). /api/stock-flow에 streak.
   - flow_surge.steady: 외국인이나 기관이 6일 이상(18강 "6~7일 정도 꾸준히") 이어서 순매수한 종목 — 둘 다가 앞, 금액 큰 순 20개. 섹터 수급 판에 steady·steady_meta(SNAP_V 5 → 마지막 판 다시 만듦).
@@ -9401,6 +9409,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/turnover-rank",
     "/api/close-auction",
     "/api/theme-money",
+    "/api/fib-pullback",       # v5.460 눌림 추적(GET·읽기 전용)
     "/api/watch-list",          # v5.410 관찰 종목 한 목록(봇 07:00·관찰종목 명령이 읽음)
     # v5.406: 주도 섹터 판 읽기(GET·읽기 전용 — leaders_api 본문에 쓰기 없음).
     "/api/leaders",
@@ -9602,7 +9611,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.459"
+VERSION = "v5.460"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23611,6 +23620,69 @@ def _naver_themes_blocking() -> list:
     return themes
 
 
+# ── v5.460 눌림 추적 — scripts/screens/fib_pullback.py (측정 docs/theme_fib_pullback.md의 사건·눌림 정의 그대로) ─────────────
+# 사용자 2026-12-16 "만들자." 네이버 테마 종목 가운데 시총 1,000억 이상(측정 대상과 같은 범위)만 본다. 허용목록을 못 받으면 테마 종목 전부 + 표시.
+FIB_FETCH_DAYS = 400          # 약 270봉 — 사건 시작 앞 60봉 + 몇 달 이어진 눌림까지 보이게(AI 판단)
+FIB_KEEP_DAYS = 30
+FIB_PULLBACK_PATH = _resolve_persistent_path("fib_pullback.json")
+
+
+def _fib_mod():
+    _lp_watch_mod()                                          # scripts/screens를 import 경로에 넣는다
+    import fib_pullback as fp
+    return fp
+
+
+def _fib_pullback_load() -> dict:
+    if not os.path.exists(FIB_PULLBACK_PATH):
+        return {}
+    with open(FIB_PULLBACK_PATH, encoding="utf-8") as f:
+        return (_json.load(f) or {}).get("days") or {}
+
+
+def _fib_pullback_save(day: str, dfs: dict, themes: list) -> str:
+    fp = _fib_mod()
+    names = {m["ticker"]: m["name"] for t in themes for m in t["members"]}
+    allowed = _get_mcap_allowed()
+    universe = "mcap1000" if allowed else "themes_all"
+    use = {t: d for t, d in dfs.items() if d is not None and (not allowed or t in allowed)}
+    short = sum(1 for d in use.values() if len(d) < fp.NEED_BARS)
+    rows = fp.board(use, names)
+    mine = _qb_mine()
+    for r in rows:
+        r["mine"] = r["ticker"].split(".")[0] in mine
+    days = _fib_pullback_load()
+    days[day] = {"day": day, "built_at": datetime.now(KST).isoformat(timespec="seconds"), "rows": rows,
+                 "meta": {"universe": universe, "n": len(use), "n_short": short}}
+    _json_write_atomic(FIB_PULLBACK_PATH, {"days": {d: days[d] for d in sorted(days)[-FIB_KEEP_DAYS:]}})
+    ev = [r for r in rows if r["today"]]
+    return (f"{day} 눌림 추적 — 대상 {len(use)}({universe}) · 봉 부족 {short} · 살아 있는 눌림 {len(rows)} · 오늘 일 {len(ev)} "
+            f"{[(r['name'], r['today']) for r in ev[:6]]}")
+
+
+def _fib_pullback_only_blocking(day: str) -> str:
+    """테마 기록은 있는데 눌림 추적만 없는 날(배포 첫날 · 앞 차례 실패) — 일봉을 따로 받아 만든다."""
+    import pandas as pd
+    from concurrent.futures import ThreadPoolExecutor
+    themes = _naver_themes_load().get("themes") or []
+    if not themes:
+        raise RuntimeError("네이버 테마 목록이 없다")
+    allowed = _get_mcap_allowed()
+    tks = sorted({m["ticker"] for t in themes for m in t["members"] if not allowed or m["ticker"] in allowed})
+
+    def one(t):
+        df = naver_kr.fetch_history(t, days=FIB_FETCH_DAYS)
+        df = _downcast(df) if df is not None and not df.empty else None
+        return None if df is None or df.empty else df[pd.to_datetime(df.index).normalize() <= pd.Timestamp(day)]
+
+    with ThreadPoolExecutor(8) as ex:
+        dfs = dict(zip(tks, ex.map(one, tks)))
+    failed = sum(1 for d in dfs.values() if d is None)
+    if failed > len(tks) * 0.05:
+        raise RuntimeError(f"일봉 실패 {failed}/{len(tks)}")
+    return _fib_pullback_save(day, dfs, themes)
+
+
 def _theme_wide_build_blocking(day: str) -> str:
     import pandas as pd
     import theme_money as tm
@@ -23626,7 +23698,7 @@ def _theme_wide_build_blocking(day: str) -> str:
     tks = sorted({m["ticker"] for b in baskets for m in b["members"]})
 
     def one(t):
-        df = naver_kr.fetch_history(t, days=140 if first else 70)
+        df = naver_kr.fetch_history(t, days=FIB_FETCH_DAYS)      # v5.460 눌림 추적이 같은 일봉을 쓴다(예전 70·140일 — 쏠림 계산엔 20여 봉이면 됐다)
         df = _downcast(df) if df is not None and not df.empty else None
         return None if df is None or df.empty else df[pd.to_datetime(df.index).normalize() <= pd.Timestamp(day)]
 
@@ -23639,6 +23711,10 @@ def _theme_wide_build_blocking(day: str) -> str:
     if day not in fresh:
         raise RuntimeError(f"{day} 봉이 없다(마지막 {max(fresh) if fresh else '없음'})")
     fresh = {d: tm.slim(rows) for d, rows in fresh.items()}
+    try:                                                    # v5.460 눌림 추적 — 실패해도 테마 기록은 저장한다(다음 차례에 눌림만 따로 다시 만든다)
+        print(f"[fib-pullback] {_fib_pullback_save(day, dfs, themes)}", flush=True)
+    except Exception as e:
+        print(f"[fib-pullback] ⚠️ 만들기 실패: {type(e).__name__}: {e}", flush=True)
     with _THEME_MONEY_LOCK:
         _json_write_atomic(THEME_WIDE_PATH, {"days": tm.merge(stored, fresh, day, keep=tm.WIDE_KEEP)})
         own = _theme_money_load()
@@ -23660,13 +23736,18 @@ async def _maybe_build_theme_wide():
         return
     day = _last_kr_trading_day(thru)
     try:
-        if day in _theme_wide_load():
-            return
+        have_wide, have_fib = day in _theme_wide_load(), day in _fib_pullback_load()
     except (OSError, ValueError) as e:
         print(f"[theme-wide] 파일 읽기 실패: {e}", flush=True)
         return
+    if have_wide and have_fib:
+        return
     _theme_wide_running = True
     try:
+        if have_wide:                                       # v5.460 눌림 추적만 없는 날 — 따로 만든다(실패하면 다음 차례에 다시)
+            msg = await asyncio.get_event_loop().run_in_executor(_executor, _fib_pullback_only_blocking, day)
+            print(f"[fib-pullback] {msg}", flush=True)
+            return
         msg = await asyncio.get_event_loop().run_in_executor(_executor, _theme_wide_build_blocking, day)
         _theme_wide_state.update(error=None, at=datetime.now(KST).isoformat(timespec="seconds"))
         print(f"[theme-wide] {msg}", flush=True)
@@ -23736,6 +23817,12 @@ async def theme_money_api(day: str = "", live: int = 1):
                                     "basket_updates": list(reversed(_theme_basket_updates_load()[-30:])),
                                     "rule": {"win": tm.WIN, "big_up": tm.BIG_UP, "limit_up": tm.LIMIT_UP, "ign_mult": tm.IGN_MULT, "ign_chg": tm.IGN_CHG,
                                              "ign_quiet": tm.IGN_QUIET, "ign_min_eok": tm.IGN_MIN_EOK}}))
+
+
+@app.get("/market")
+async def market_page():
+    """v5.460 시장 한 화면 — 테마 돈 · 눌림 추적 · 주도 섹터(수급) · 동시호가 탭."""
+    return FileResponse("static/market.html", headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/money")
@@ -24087,6 +24174,21 @@ def _quiet_burst_blocking() -> dict:
                 "n_candidates": len(cands), "n_short": n_short, "n_fail": n_fail, "source": st,
                 "rule": {"min_eok": qb.MIN_EOK, "quiet_eok": qb.QUIET_EOK, "avg_bars": qb.AVG_BARS, "early_mult": qb.EARLY_MULT,
                          "early_eok": qb.EARLY_EOK, "early_look": qb.EARLY_LOOK, "warm_days": qb.WARM_DAYS, "warm_min": qb.WARM_MIN}}
+
+
+@app.get("/api/fib-pullback")
+async def fib_pullback_api():
+    """v5.460 눌림 추적(봇 읽기 개방 — GET·읽기 전용). 마지막 확정 거래일 판: rows(살아 있는 눌림 — 오늘 일이 있는 종목이 앞) · again(측정의 수준별 다시 간 비율)."""
+    try:
+        fp = _fib_mod()
+        days = _fib_pullback_load()
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"눌림 추적 읽기 실패: {type(e).__name__}: {e}"}, status_code=500)
+    last = days[max(days)] if days else None
+    return JSONResponse(_clean_nan({"ok": True, "snapshot": last, "days": sorted(days),
+                                    "again": {str(k): v for k, v in fp.AGAIN.items()},
+                                    "rule": {"look": fp.M.LOOK, "gain": fp.M.GAIN, "ret": fp.M.RET, "val_x": fp.M.VAL_X, "levels": list(fp.LEVELS)},
+                                    "doc": "docs/theme_fib_pullback.md"}))
 
 
 @app.get("/api/quiet-burst")

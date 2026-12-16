@@ -70,5 +70,5 @@ function row(b){const c=b.curve||[],up=c.length>1&&c[c.length-1]>=c[0];
   try{const r=await (await fetch('/static/sector_run.json')).json();if(r&&r.lines){$('run').style.display='';$('run').innerHTML='<h2>주도 섹터는 보통 얼마나 가나 <span class="mut">측정 '+esc(r.as_of||'')+'</span></h2>'+r.lines.map(x=>'<div>'+esc(x)+'</div>').join('')+'<div class="help">'+esc(r.note||'')+'</div>'}}catch(e){}
 }catch(e){$('sub').textContent='못 불러왔어 — '+e.message}})();
 </script>
-<script src="/static/ui.js?v=5.413" defer></script>
+<script src="/static/ui.js?v=5.460" defer></script>
 </body></html>

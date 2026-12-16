@@ -108,7 +108,8 @@ def test_seed_basket_and_api(monkeypatch, tmp_path):
     assert "/api/theme-money" in app._BOT_READ_EXACT_PATHS and "/money" in {getattr(r, "path", None) for r in app.app.routes} and app.LEADERS_SNAP_V == 5
     src = open(os.path.join(HERE, "app.py"), encoding="utf-8").read()
     assert src.count("_theme_money_write(tm.merge(_theme_money_load(), fresh, day))") == 1
-    assert 'href="/money"' in open(os.path.join(HERE, "static", "hub.html"), encoding="utf-8").read()
+    assert 'href="/market#money"' in open(os.path.join(HERE, "static", "hub.html"), encoding="utf-8").read()   # v5.460 시장 한 화면의 탭으로
+    assert 'data-src="/money?embed=1"' in open(os.path.join(HERE, "static", "market.html"), encoding="utf-8").read()
     assert open(os.path.join(HERE, "static", "money.html"), encoding="utf-8").read().count('<script src="/static/ui.js?v=') == 1
 
 

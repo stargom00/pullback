@@ -208,7 +208,8 @@ def test_api_and_page(monkeypatch, tmp_path):
     assert j["day"] == DAY and j["n_all"] == 300 and len(j["rows"]) == sum(1 for i in range(300) if round(100 * (i + 1) * (10100 if i % 2 == 0 else 9900) / 1e6, 1) >= 2)
     assert "/api/close-auction" in app._BOT_READ_EXACT_PATHS and "/auction" in {getattr(r, "path", None) for r in app.app.routes}
     src = open(os.path.join(HERE, "static", "auction.html"), encoding="utf-8").read()
-    assert src.count('<script src="/static/ui.js?v=') == 1 and 'href="/auction"' in open(os.path.join(HERE, "static", "hub.html"), encoding="utf-8").read()
+    assert src.count('<script src="/static/ui.js?v=') == 1 and 'href="/market#auction"' in open(os.path.join(HERE, "static", "hub.html"), encoding="utf-8").read()   # v5.460 홈은 시장 한 화면의 동시호가 탭으로
+    assert 'data-src="/auction?embed=1"' in open(os.path.join(HERE, "static", "market.html"), encoding="utf-8").read()
     a = open(os.path.join(HERE, "app.py"), encoding="utf-8").read()
     assert a.count("asyncio.create_task(_close_auction_loop())") == 1
 

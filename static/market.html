@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>테마·섹터</title>
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* v5.460 시장 한 화면 — 사용자 2026-12-16 (홈 "② 시장"을 한 페이지로 합칠까에) "합쳐줘". 테마 돈 · 눌림 추적 · 주도 섹터(수급 포함) · 동시호가를 탭으로.
+   테마 돈 · 주도 섹터 · 동시호가는 기존 페이지를 그대로 안에 띄운다(?embed=1 — 아래 탭 줄 없이). 눌림 추적은 이 페이지가 직접 그린다. */
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--n-row:#eef1ec;--on:#ffffff;--warn:#a05a00}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--n-row:#1b221f;--on:#0d1a15;--warn:#e0a84a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.5}
+.bar{position:sticky;top:0;z-index:20;background:var(--n-bg);padding:10px max(12px,env(safe-area-inset-left)) 8px;border-bottom:1px solid var(--n-line)}
+.tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;max-width:900px;margin:0 auto}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{flex:none;text-decoration:none;color:var(--n-muted);font-weight:600;font-size:14px;padding:7px 13px;border-radius:999px;border:1px solid var(--n-line2);background:var(--n-panel)}
+.tabs a.on{background:var(--n-accent);border-color:var(--n-accent);color:var(--on)}
+iframe{display:none;width:100%;border:0;height:calc(100dvh - 58px - 64px - env(safe-area-inset-bottom,0px))}
+iframe.on{display:block}
+#pullback{display:none;max-width:900px;margin:0 auto;padding:14px max(14px,env(safe-area-inset-left)) 24px}
+#pullback.on{display:block}
+h1{font-size:18px;margin:0 0 4px}
+.mut{color:var(--n-muted);font-size:12px}.warn{color:var(--warn)}
+.box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:14px;padding:12px 14px;margin-top:12px}
+.box h2{font-size:14px;margin:0 0 8px}
+.it{padding:9px 0;border-top:1px solid var(--n-line)}.it:first-of-type{border-top:0}
+.it a{color:var(--n-text);font-weight:700;text-decoration:none}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:0 6px;line-height:18px;margin-left:4px;background:var(--n-row)}
+.tag.ev{background:var(--n-accent);color:var(--on)}.tag.bad{background:var(--warn);color:var(--on)}
+.meter{position:relative;height:8px;border-radius:4px;background:var(--n-row);margin:7px 0 3px}
+.meter i{position:absolute;top:-3px;width:2px;height:14px;background:var(--n-line2)}
+.meter b{position:absolute;top:-4px;width:10px;height:16px;border-radius:5px;background:var(--n-accent);transform:translateX(-5px)}
+.lv{display:flex;justify-content:space-between;font-size:11px;color:var(--n-muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 6px;border-top:1px solid var(--n-line);text-align:right}th{color:var(--n-muted);font-weight:600;font-size:12px}td:first-child,th:first-child{text-align:left}
+</style></head><body data-ui-help>
+<div class="bar"><nav class="tabs" id="tabs">
+  <a href="#money" data-t="money">💸 테마 돈</a><a href="#pullback" data-t="pullback">↩️ 눌림 추적</a><a href="#leaders" data-t="leaders">🧭 주도 섹터·수급</a><a href="#auction" data-t="auction">🔔 동시호가</a>
+</nav></div>
+<iframe id="f_money" data-src="/money?embed=1" title="테마 돈"></iframe>
+<iframe id="f_leaders" data-src="/leaders?embed=1" title="주도 섹터·수급"></iframe>
+<iframe id="f_auction" data-src="/auction?embed=1" title="동시호가"></iframe>
+<div id="pullback">
+  <h1>↩️ 눌림 추적 <span class="mut" id="pbDay"></span></h1>
+  <div class="mut">급등(20거래일 안 +50% · 거래대금 3배) 뒤 꼭지에서 25% 넘게 되돌린 종목이 지금 어디까지 눌렸는지. 종가 기준 · 장 마감 뒤 하루 한 번.</div>
+  <div class="box"><h2>오늘 일이 있는 종목</h2><div id="pbToday" class="mut">불러오는 중…</div></div>
+  <div class="box"><h2>눌림 중인 종목</h2><div id="pbRows" class="mut">불러오는 중…</div></div>
+  <div class="box help"><h2>과거에 어땠나 (측정 2026-12-16 · 첫 눌림 1,313건)</h2>
+    <table><tr><th>닿은 깊이</th><th>전고점을 다시 넘은 비율</th><th>R 평균</th></tr>
+    <tr><td>0.382</td><td>62.7%</td><td>+0.24</td></tr><tr><td>0.5</td><td>52.8%</td><td>+0.28</td></tr><tr><td>0.618</td><td>41.7%</td><td>+0.32</td></tr></table>
+    <p class="mut" style="margin:8px 0 0">눌림이 0.5·0.618에서 유난히 멈추지는 않았다(얕을수록 많았다). 첫 눌림 뒤 전고점을 다시 넘은 비율은 72%. 지금 시총 1,000억 이상으로 살아남은 종목만 본 값이라 실제보다 높다.
+    깊이를 알려 줄 뿐 매수 신호가 아니다 — 시작점 아래 종가면 무효.</p></div>
+</div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const $=id=>document.getElementById(id);
+const TABS=['money','pullback','leaders','auction'];
+// ── 순수 함수(test_market_page.py가 node로 실행) ──
+function tabOf(hash){const h=String(hash||'').replace(/^#/,'');return TABS.includes(h)?h:'money'}
+function evText(t,again){if(t==='start')return'눌림 시작';if(t==='again')return'전고점 돌파';if(t==='broke')return'무효(시작점 이탈)';
+  const a=again&&again[String(t)];return`${t} 닿음`+(a!=null?` · 과거 ${a}%`:'')}
+function won(x){return x==null?'—':Math.round(x).toLocaleString('ko-KR')}
+function rowHtml(r,again){const pos=Math.max(0,Math.min(100,r.depth*100)),bad=r.stage==='무효';
+  const tags=(r.today||[]).map(t=>`<span class="tag ${t==='broke'?'bad':'ev'}">${esc(evText(t,again))}</span>`).join('');
+  const lv=r.levels||{};
+  return `<div class="it"><a href="/company?q=${esc(String(r.ticker).split('.')[0])}">${esc(r.name)}</a>${r.mine?'<span class="tag">내 종목</span>':''}<span class="tag">${r.leg}번째 눌림</span>${tags}
+    <div class="mut">시작 ${won(r.start)}(${esc(String(r.start_date).slice(5))}) → 꼭지 ${won(r.peak)}(${esc(String(r.peak_date).slice(5))}, +${r.gain_pct}%) → 지금 ${won(r.close)} · 꼭지 뒤 ${r.days}일`
+    +(r.vol_keep_pct!=null?` · 거래대금 상승 때의 ${r.vol_keep_pct}%`:'')+`</div>`
+    +(bad?'':`<div class="meter"><i style="left:38.2%"></i><i style="left:50%"></i><i style="left:61.8%"></i><b style="left:${pos.toFixed(1)}%"></b></div>
+    <div class="lv"><span>꼭지</span><span>0.382 ${won(lv['0.382'])}</span><span>0.5 ${won(lv['0.5'])}</span><span>0.618 ${won(lv['0.618'])}</span><span>시작</span></div>
+    <div class="mut">지금 깊이 <b>${r.depth.toFixed(2)}</b> · 가장 깊었던 곳 ${r.deepest.toFixed(2)}</div>`)+`</div>`}
+function listHtml(rows,again,empty){return rows.length?rows.map(r=>rowHtml(r,again)).join(''):`<span class="mut">${esc(empty)}</span>`}
+// ── 순수 함수 끝 ──
+let PB=false;
+async function loadPullback(){if(PB)return;PB=true;try{const r=await fetch('/api/fib-pullback');const j=await r.json();if(!j.ok)throw new Error(j.error||r.status);
+  const s=j.snapshot;if(!s){$('pbToday').textContent='아직 기록이 없어 — 장 마감(20:10) 뒤 처음 만들어져.';$('pbRows').textContent='';return}
+  $('pbDay').textContent=String(s.day).slice(5)+' 종가 · '+(s.meta.universe==='mcap1000'?'시총 1,000억↑':'⚠ 시총 목록을 못 받아 테마 종목 전부')+' '+s.meta.n+'종목';
+  const ev=s.rows.filter(x=>x.today&&x.today.length),rest=s.rows.filter(x=>!(x.today&&x.today.length)&&x.stage==='눌림');
+  $('pbToday').className='';$('pbToday').innerHTML=listHtml(ev,j.again,'오늘은 없어');
+  $('pbRows').className='';$('pbRows').innerHTML=listHtml(rest,j.again,'없어')}catch(e){PB=false;$('pbToday').innerHTML='<span class="warn">못 불러왔어 — '+esc(e.message)+'</span>';$('pbRows').textContent=''}}
+function show(){const t=tabOf(location.hash);document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.t===t));
+  ['money','leaders','auction'].forEach(k=>{const f=$('f_'+k);f.classList.toggle('on',k===t);if(k===t&&!f.src)f.src=f.dataset.src});
+  $('pullback').classList.toggle('on',t==='pullback');if(t==='pullback')loadPullback()}
+window.addEventListener('hashchange',show);show();
+</script>
+<script src="/static/ui.js?v=5.460" defer></script>
+</body></html>

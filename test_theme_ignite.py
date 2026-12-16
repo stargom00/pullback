@@ -106,6 +106,9 @@ def test_build_and_api(monkeypatch, tmp_path):
     monkeypatch.setattr(app, "APP_PASSWORD", "", raising=False)
     monkeypatch.setattr(app, "THEME_MONEY_PATH", str(tmp_path / "tm.json"))
     monkeypatch.setattr(app, "THEME_WIDE_PATH", str(tmp_path / "tw.json"))
+    monkeypatch.setattr(app, "FIB_PULLBACK_PATH", str(tmp_path / "fib.json"))        # v5.460 눌림 추적이 같은 일봉으로 같이 만들어진다
+    monkeypatch.setattr(app, "_get_mcap_allowed", lambda: set())
+    monkeypatch.setattr(app, "_qb_mine", lambda: set())
     monkeypatch.setattr(app, "NAVER_THEMES_PATH", str(tmp_path / "nt.json"))
     monkeypatch.setattr(app, "_theme_money_live", {"at": 0.0, "rows": None, "wide": None, "date": None, "error": None})
     monkeypatch.setattr(app, "_theme_baskets_load", lambda: [])
@@ -123,12 +126,12 @@ def test_build_and_api(monkeypatch, tmp_path):
     monkeypatch.setattr(naver_kr, "fetch_themes", themes)
     monkeypatch.setattr(naver_kr, "fetch_history", hist)
     msg = app._theme_wide_build_blocking("2026-12-09")
-    assert "2026-12-09 기록" in msg and "테마 5" in msg and "계산 30일" in msg and set(calls["hist"]) == {140}
+    assert "2026-12-09 기록" in msg and "테마 5" in msg and "계산 30일" in msg and set(calls["hist"]) == {400}
     w = app._theme_wide_load()
     assert len(w) == tm.BACK and max(w) == "2026-12-09" and any("top" not in r for r in w["2026-12-09"])
     calls["hist"].clear()
     msg = app._theme_wide_build_blocking("2026-12-10")                       # 다음 날 — 5일만 다시 계산, 테마 목록은 캐시(7일)
-    assert "새로 뜬 테마 1개 ['전자결제(전자화폐)']" in msg and set(calls["hist"]) == {70} and calls["themes"] == 1
+    assert "새로 뜬 테마 1개 ['전자결제(전자화폐)']" in msg and set(calls["hist"]) == {400} and calls["themes"] == 1
     w2 = app._theme_wide_load()
     assert len(w2) == 31 and w2["2026-12-03"] == w["2026-12-03"]             # 지난날 줄은 그대로
     # 일봉을 5% 넘게 못 받으면 저장하지 않는다

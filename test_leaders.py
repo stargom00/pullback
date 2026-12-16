@@ -113,7 +113,7 @@ def test_routes_links_and_scheduler_call():
     paths = {getattr(r, "path", None) for r in app.app.routes}
     assert {"/api/leaders", "/leaders"} <= paths
     idx = open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8").read()
-    assert "tabs + menuLink" in idx and open(os.path.join(ROOT, "static", "hub.html"), encoding="utf-8").read().count('href="/leaders"') == 1   # v5.407
+    assert "tabs + menuLink" in idx and open(os.path.join(ROOT, "static", "hub.html"), encoding="utf-8").read().count('href="/market#leaders"') >= 1   # v5.407 · v5.460 시장 한 화면의 탭으로
     # v5.410: 페이지마다 따로 달던 링크 줄 → 공통 아래 탭(ui.js) + 홈 아이콘. 주도 섹터는 홈 아이콘에서 연다.
 
 
