@@ -47,8 +47,8 @@ def test_parse_members_and_validation():
     ok = {"id": "b1", "name": "한한령", "members": ms}
     assert tb.invalid(ok) is None
     assert "이름" in tb.invalid({**ok, "name": " "})
-    assert "2~40" in tb.invalid({**ok, "members": ms[:1]})
-    assert "2~40" in tb.invalid({**ok, "members": _m(41)})
+    assert "2~60" in tb.invalid({**ok, "members": ms[:1]})
+    assert "2~60" in tb.invalid({**ok, "members": _m(61)}) and tb.invalid({**ok, "members": _m(60)}) is None   # v5.457 상한 40 → 60
     assert "두 번" in tb.invalid({**ok, "members": ms + [{"ticker": "nvda", "name": "x"}]})
     assert "티커" in tb.invalid({**ok, "members": ms + [{"ticker": "하이브", "name": "x"}]})
     assert "status" in tb.invalid({**ok, "status": "보류"})

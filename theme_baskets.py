@@ -10,7 +10,7 @@
 - IGNITE_UP_PCT 5.0: "강한 종목" = 오늘 +5% 이상. 눈에 띄는 양봉의 어림 기준.
 - IGNITE_MIN_COUNT 3 · IGNITE_MIN_FRAC 0.3: 강한 종목이 3개 이상이면서 가격 받은 종목의 30% 이상이면 점화.
   한두 종목만 튄 것(개별 재료)과 테마가 같이 움직인 것을 가르려는 값.
-- MAX_MEMBERS 40: 한 바구니 종목 수 상한(가격 조회 부담).
+- MAX_MEMBERS 60(v5.457, 예전 40): 한 바구니 종목 수 상한. 가격은 전 종목 목록 하나로 받아서 조회 부담은 없다 — 자동 추가가 들어갈 자리를 둔 어림값.
 
 등락률 기준(v5.394 — 사용자 2026-11-19 "등락률이 너무 다른데"): **증권사·naver 화면과 같은 값**을 쓴다.
 - KR = naver `/api/stock/{code}/basic`의 등락률(현재가 ÷ 전일 정규장 종가, 애프터마켓 중엔 애프터 현재가) — naver_kr.fetch_quote.
@@ -29,7 +29,7 @@ _TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,11}$")
 IGNITE_UP_PCT = 5.0
 IGNITE_MIN_COUNT = 3
 IGNITE_MIN_FRAC = 0.3
-MAX_MEMBERS = 40
+MAX_MEMBERS = 60
 MIN_MEMBERS = 2
 STATUSES = ("추적", "종료")
 
@@ -105,3 +105,63 @@ def summary(rows: list) -> dict:
             "leader": {"ticker": lead["ticker"], "name": lead["name"], "chg_pct": lead["chg_pct"]} if lead else None,
             "ignited": bool(cur) and len(strong) >= need}
 
+
+
+# ── v5.457 자동 갱신 — 네이버 테마에 새로 들어온 종목을 바구니에 넣는다 ─────────────────────────────
+# 사용자 2026-12-16 "지금 테마가 엮여져잇는종목들, 네가 스스로 업데이트도 해주면좋겠어. 새로운 종목, 새로운 상장족목이 새로 테마에
+# 엮여서 상승이나 하락을 한다 할때 종목 리스트를 계속 업데이트해줘."
+# 바구니 → 뿌리가 되는 네이버 테마 번호. tb2_enter~tb2_bio_obesity는 씨앗을 만들 때 쓴 번호 그대로(씨앗 note와 같은지 테스트가 고정).
+# tb2_software·tb2_localpay는 손으로 만든 바구니라 Claude가 가까운 테마를 골랐다(AI 판단).
+SOURCES = {
+    "tb2_enter": (128, 98), "tb2_content": (127, 48, 488), "tb2_cosmetic": (110,), "tb2_travel": (380, 47, 147, 407, 318, 166),
+    "tb2_robot": (505, 587), "tb2_semi": (536, 608, 155, 614), "tb2_semi_equip": (12, 14), "tb2_dementia": (377,),
+    "tb2_optic": (586,), "tb2_security": (55,), "tb2_space": (200, 584), "tb2_food": (113, 105), "tb2_power": (123, 178, 229),
+    "tb2_nuclear": (205,), "tb2_defense": (144,), "tb2_ship": (30, 94), "tb2_battery": (64,), "tb2_bio_obesity": (540,),
+    "tb2_software": (529,),            # AI 챗봇(챗GPT 등)
+    "tb2_localpay": (575, 272),        # 지역화폐 · 전자결제(전자화폐)
+}
+ADD_CAP = 10        # 한 번에 한 바구니에 넣는 최대 수 — 넘으면 네이버 쪽 개편·오류로 보고 하나도 넣지 않는다(AI 어림값)
+
+
+def seen_init(themes: list) -> dict:
+    """테마 번호 → 지금까지 본 종목. 처음 만들 때는 그날 목록 전체가 '이미 본 것'이다(그날 있던 종목을 새 종목으로 넣지 않는다)."""
+    return {str(t["no"]): sorted({m["ticker"] for m in t["members"]}) for t in themes}
+
+
+def newcomers(seen: dict, themes: list) -> "tuple[dict, dict]":
+    """(테마 번호 → 새로 들어온 종목 [{ticker,name}], 갱신된 seen).
+    '새로' = 그 테마에서 한 번도 본 적 없는 종목. 어제 목록과만 비교하면 목록에서 잠깐 빠졌다 돌아온 종목이나 사용자가 바구니에서 뺀
+    종목이 다시 들어온다 — 그래서 본 적 있는 종목은 다시 넣지 않는다. 처음 보는 테마 번호는 통째로 '본 것'에만 넣는다."""
+    out, nxt = {}, {k: list(v) for k, v in seen.items()}
+    for t in themes:
+        k = str(t["no"])
+        if k not in seen:
+            nxt[k] = sorted({m["ticker"] for m in t["members"]})
+            continue
+        had = set(seen[k])
+        fresh = [m for m in t["members"] if m["ticker"] not in had]
+        if fresh:
+            out[t["no"]] = [{"ticker": m["ticker"], "name": m["name"]} for m in fresh]
+            nxt[k] = sorted(had | {m["ticker"] for m in fresh})
+    return out, nxt
+
+
+def auto_add(basket: dict, fresh: dict, theme_names: dict) -> dict:
+    """바구니 하나에 넣을 종목. 반환 {added: [{ticker,name,theme}], skipped: 이유 | None}. basket은 고치지 않는다.
+    종료 바구니·뿌리 테마가 없는 바구니는 건드리지 않는다. 자리가 모자라거나 한 번에 ADD_CAP 넘게 생기면 하나도 넣지 않고 이유를 남긴다."""
+    nos = SOURCES.get(basket.get("id")) or ()
+    if not nos or basket.get("status") == "종료":
+        return {"added": [], "skipped": None}
+    have, add = {m["ticker"] for m in basket.get("members") or []}, []
+    for no in nos:
+        for m in fresh.get(no) or []:
+            if m["ticker"] not in have:
+                have.add(m["ticker"])
+                add.append({"ticker": m["ticker"], "name": m["name"], "theme": theme_names.get(no) or str(no)})
+    if not add:
+        return {"added": [], "skipped": None}
+    if len(add) > ADD_CAP:
+        return {"added": [], "skipped": f"한 번에 {len(add)}개 — {ADD_CAP}개 넘어서 넣지 않음(네이버 테마 개편인지 확인 필요)", "wanted": add}
+    if len(basket.get("members") or []) + len(add) > MAX_MEMBERS:
+        return {"added": [], "skipped": f"자리 없음(상한 {MAX_MEMBERS}개)", "wanted": add}
+    return {"added": add, "skipped": None}

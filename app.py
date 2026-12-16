@@ -5,6 +5,13 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.457 [테마 바구니 자동 갱신 — 사용자 2026-12-16 "지금 테마가 엮여져잇는종목들, 네가 스스로 업데이트도 해주면좋겠어. 새로운 종목, 새로운 상장족목이 새로 테마에 엮여서 상승이나 하락을 한다 할때 종목 리스트를 계속 업데이트해줘."]
+  - 네이버 테마 목록을 7일 → 매일(종가 확정 뒤 네이버 테마 기록을 만들 때) 다시 받는다. 받을 때마다 theme_baskets.newcomers로 "그 테마에서 처음 보는 종목"을 찾아
+    뿌리 테마(theme_baskets.SOURCES — 씨앗을 만든 네이버 테마 번호, 소프트웨어·지역화폐는 Claude가 고름)가 같은 바구니에 넣는다. 넣기만 하고 빼지 않는다.
+  - 본 적 있는 종목은 다시 넣지 않는다(naver_themes.json의 seen) — 사용자가 뺀 종목·목록에서 잠깐 빠졌다 돌아온 종목을 되살리지 않는다. 처음엔 그날 목록 전체가 '본 것'.
+  - 한 번에 10개 넘게 생기거나 자리(상한 40 → 60)가 없으면 하나도 넣지 않고 이유를 기록. 바구니는 _journal_bump로 rev를 올려 쓴다. 기록 theme_basket_updates.json(300건).
+  - /api/theme-money에 basket_updates(최근 30건) · /money "🆕 내 바구니에 새로 넣은 종목". 얼마냐봇 v3.22가 20:20 테마 정리에 같이 보낸다.
+  - 네이버 테마 쏠림(새로 뜬 테마)도 같은 목록을 쓰므로 매일 새 구성으로 계산된다. 한계: 네이버가 테마에 안 넣은 종목은 못 잡는다.
 v5.456 [수급 터진 종목 — 만기일 표시 + 터진 뒤 추적. 사용자 2026-12-16 "이건 따로 알림을 붙여줘. 선물옵션 만기일이라는걸알려줘." · ("터진 뒤 실제로 올랐는지는 잰 적 없어"에) "이걸 추적해"]
   - flow_surge_track.expiry_kind: 매월 두 번째 목요일(휴장이면 직전 거래일) = 옵션 만기일, 3·6·9·12월 = 선물옵션 동시만기일. 판의 surge_meta.expiry + /api/sector-flow의 expiry_today.
   - 추적 flow_surge_track.json: 터진 종목마다 사건일 종가 기준 5·10거래일 뒤 수익(dN) · 같은 날짜 범위 종목 가운데 값(bN) · 초과(xN). 판을 만들 때 채운다.
@@ -9580,7 +9587,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.456"
+VERSION = "v5.457"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23499,7 +23506,8 @@ def _theme_money_write(days: dict) -> None:
 # 내 바구니 20개만 보면 처음 보는 테마를 놓친다(지역화폐 바구니는 12-15에야 만들었다). 규칙 = theme_money.ignite(AI 어림값 · 측정 전).
 NAVER_THEMES_PATH = _resolve_persistent_path("naver_themes.json")
 THEME_WIDE_PATH = _resolve_persistent_path("theme_wide.json")
-NAVER_THEMES_TTL_DAYS = 7
+NAVER_THEMES_TTL_DAYS = 1
+THEME_BASKET_UPDATES_PATH = _resolve_persistent_path("theme_basket_updates.json")
 _theme_wide_running = False
 _theme_wide_state = {"error": None, "at": None}
 
@@ -23525,17 +23533,63 @@ def _json_write_atomic(path: str, obj) -> None:
     os.replace(tmp, path)
 
 
+def _theme_basket_updates_load() -> list:
+    if not os.path.exists(THEME_BASKET_UPDATES_PATH):
+        return []
+    with open(THEME_BASKET_UPDATES_PATH, encoding="utf-8") as f:
+        return _json.load(f) or []
+
+
+def _theme_baskets_auto_update(seen: dict, themes: list) -> dict:
+    """v5.457 네이버 테마에 새로 들어온 종목을 뿌리 테마가 같은 바구니에 넣는다(넣기만 — 빼지 않는다). 반환 = 갱신된 seen.
+    바구니는 레코드마다 _journal_bump로 rev를 올려 쓴다(열린 /track 탭의 옛 PUT이 409로 막힌다). 기록은 theme_basket_updates.json."""
+    import theme_baskets as tb
+    fresh, nxt = tb.newcomers(seen, themes)
+    names = {t["no"]: t["name"] for t in themes}
+    day, log = datetime.now(KST).strftime("%Y-%m-%d"), []
+    with _THEME_BASKETS_LOCK:
+        baskets = _theme_baskets_load()
+        for b in baskets:
+            r = tb.auto_add(b, fresh, names)
+            if r["added"]:
+                b["members"] = list(b["members"]) + [{"ticker": m["ticker"], "name": m["name"]} for m in r["added"]]
+                bad = tb.invalid(b)
+                if bad:
+                    raise ValueError(f"{b['id']} 자동 추가 뒤 형식 오류: {bad}")
+                _journal_bump(b)
+                log.append({"date": day, "id": b["id"], "name": b["name"], "added": r["added"]})
+            elif r["skipped"]:
+                log.append({"date": day, "id": b["id"], "name": b["name"], "added": [], "skipped": r["skipped"], "wanted": r.get("wanted") or []})
+        if any(x["added"] for x in log):
+            _rec_list_write(THEME_BASKETS_PATH, baskets)
+        if log:
+            _json_write_atomic(THEME_BASKET_UPDATES_PATH, (_theme_basket_updates_load() + log)[-300:])
+    n_new = sum(len(v) for v in fresh.values())
+    print(f"[theme-baskets] 자동 갱신 — 네이버 테마에 새로 들어온 종목 {n_new}개(테마 {len(fresh)}개) · 바구니에 넣음 "
+          f"{sum(len(x['added']) for x in log)}개 {[(x['name'], [m['name'] for m in x['added']]) for x in log if x['added']]} · "
+          f"못 넣음 {[(x['name'], x['skipped']) for x in log if x.get('skipped')]}", flush=True)
+    return nxt
+
+
 def _naver_themes_blocking() -> list:
-    """네이버 테마 목록·구성 종목 — 7일에 한 번 다시 받는다. 하나라도 못 받았으면 옛 목록을 그대로 쓴다(반쪽 목록으로 덮지 않는다)."""
+    """네이버 테마 목록·구성 종목 — 하루에 한 번 다시 받는다(v5.457, 예전 7일). 하나라도 못 받았으면 옛 목록을 그대로 쓴다(반쪽 목록으로 덮지 않는다).
+    새로 받을 때마다 바구니 자동 갱신(_theme_baskets_auto_update). 갱신이 실패하면 목록 파일도 안 바꾼다 — 다음 차례에 같은 차이를 다시 본다."""
+    import theme_baskets as tb
     have = _naver_themes_load()
-    fresh = have.get("fetched_at") and (datetime.now(KST) - datetime.fromisoformat(have["fetched_at"])).days < NAVER_THEMES_TTL_DAYS
+    fresh = have.get("fetched_at") and have["fetched_at"][:10] >= (datetime.now(KST) - timedelta(days=NAVER_THEMES_TTL_DAYS - 1)).strftime("%Y-%m-%d")   # 날짜로 비교 — 시각 차로 재면 23시간 57분 뒤 차례를 건너뛴다
     if have.get("themes") and fresh:
         return have["themes"]
     themes, st = naver_kr.fetch_themes()
     if st.get("failed") or len(themes) < 100:
         print(f"[theme-wide] ⚠️ 네이버 테마 목록 받기 실패({st}) — {'옛 목록 사용' if have.get('themes') else '목록 없음'}", flush=True)
         return have.get("themes") or []
-    _json_write_atomic(NAVER_THEMES_PATH, {"fetched_at": datetime.now(KST).isoformat(timespec="seconds"), "themes": themes})
+    seen = have.get("seen") or tb.seen_init(have.get("themes") or themes)     # 처음: 어제(없으면 오늘) 목록 전체가 '이미 본 것'
+    try:
+        seen = _theme_baskets_auto_update(seen, themes)
+    except Exception as e:
+        print(f"[theme-baskets] ⚠️ 자동 갱신 실패: {type(e).__name__}: {e} — 네이버 테마 목록 파일은 그대로 둔다", flush=True)
+        return themes
+    _json_write_atomic(NAVER_THEMES_PATH, {"fetched_at": datetime.now(KST).isoformat(timespec="seconds"), "themes": themes, "seen": seen})
     print(f"[theme-wide] 네이버 테마 목록 갱신 — {len(themes)}개", flush=True)
     return themes
 
@@ -23661,6 +23715,8 @@ async def theme_money_api(day: str = "", live: int = 1):
                                     # v5.452 신호마다 nth(그 흐름에서 몇 번째 강한 날인지 — 1 = 첫 신호) · since(첫 신호 날짜)
                                     "ignite": {"day": tm.signals(allr.get(d) or [], [allr[x] for x in sorted(allr) if x < d], [x for x in sorted(allr) if x < d]) if d else [],
                                                "recent": tm.signal_history(allr, 20)},
+                                    # v5.457 바구니 자동 갱신 기록(최근 30건) — 네이버 테마에 새로 들어온 종목을 넣은 날·종목
+                                    "basket_updates": list(reversed(_theme_basket_updates_load()[-30:])),
                                     "rule": {"win": tm.WIN, "big_up": tm.BIG_UP, "limit_up": tm.LIMIT_UP, "ign_mult": tm.IGN_MULT, "ign_chg": tm.IGN_CHG,
                                              "ign_quiet": tm.IGN_QUIET, "ign_min_eok": tm.IGN_MIN_EOK}}))
 

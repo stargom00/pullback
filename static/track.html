@@ -176,7 +176,7 @@ function basketFormHTML(){const f=B.form;if(!f)return '';
   return `<div class="fcard"><h2>${f._new?'테마 만들기':'테마 고치기'}</h2>
    <div class="frow"><label>테마 이름<input id="b-nm" value="${esc(f.name)}" placeholder="한한령"></label><label style="grid-column:span 3">메모 (선택)<input id="b-nt" value="${esc(f.note||'')}" placeholder="왜 묶었는지"></label></div>
    <label>종목 — 한 줄에 하나, "이름 티커"<textarea id="b-ms" placeholder="하이브 352820.KS&#10;에스엠 041510.KQ">${esc(f.text)}</textarea></label>
-   <span class="help">2~40종목 · 티커는 줄의 마지막 토막(코스피 .KS · 코스닥 .KQ, 미국은 그대로)</span>
+   <span class="help">2~60종목 · 티커는 줄의 마지막 토막(코스피 .KS · 코스닥 .KQ, 미국은 그대로)</span>
    ${B.msg?`<div class="msg">${esc(B.msg)}</div>`:''}
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" onclick="saveBasket()">저장</button>
     ${f._new?'':`<button class="btn" onclick="saveBasket('${f.status==='종료'?'추적':'종료'}')">${f.status==='종료'?'다시 추적':'추적 종료'}</button><button class="btn warn" onclick="delBasket()">${B.delAsk?'한 번 더 누르면 지워져':'지우기'}</button>`}
