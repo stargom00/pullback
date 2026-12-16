@@ -134,6 +134,16 @@ def flow_block(rows: list) -> "dict | None":
             "foreign_hold": {"first": hr[0], "last": hr[-1]} if hr else None}
 
 
+def flow_sums(rows: list, windows=(5, 20)) -> dict:
+    """v5.454 종목 수급 — parse_flow_rows 결과의 최근 w거래일 외국인·기관·개인 순매수 금액 합(억, 수량×그날 종가)과 실제 쓴 일수.
+    줄이 w보다 적으면 있는 만큼만 더하고 n에 그 수를 남긴다(20일 합이라 써 놓고 12일 치를 보이지 않게)."""
+    out = {}
+    for w in windows:
+        seg = rows[-w:]
+        out[str(w)] = {"n": len(seg), **{k: _f(sum(r[k] * r["close"] for r in seg) / 1e8, 1) for k in ("foreign", "organ", "individual")}}
+    return out
+
+
 def plan_block(px: "float | None", stop: "float | None", target: "float | None", atr: "float | None") -> "dict | None":
     """사용자가 넣은 매수가·손절·목표 → 손절 %·몇 ATR·목표 %·손익비(목표폭 ÷ 손절폭)."""
     if not px or px <= 0:

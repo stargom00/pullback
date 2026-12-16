@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.454 [한 종목 수급 API — 사용자 2026-12-16 "내가 어떤 종목의 수급을 알고싶으면 알려주는것도 가능해?" → "응 그거해줘. 봇에 수급 종목명(이나 티커)"]
+  - GET /api/stock-flow?q=(봇 읽기): 종목명·코드 → 최근 10거래일 외국인·기관·개인 순매수(주) + 5·20일 합(억) + 외국인 보유율 처음/끝.
+    종목 페이지 수급 카드와 같은 소스·같은 파서(stock_compare.parse_flow_rows). 얼마냐봇 v3.18 `수급 종목명`. 표시 전용.
 v5.453 [섹터 수급에 대표 종목 — 사용자 2026-12-16 "대표 종목이 없네. 이건 어떻게 연결시켜야될까"]
   - sector_flow.basket_flow: 섹터마다 buy(외국인+기관 5일 순매수 큰 순 3, 플러스만) · sell(순매도 큰 순 3, 마이너스만) · 종목별 both(둘 다 순매수).
     판에 v(SNAP_V 2) — 마지막 판을 배포 뒤 한 번 다시 만든다. /leaders 수급 칸에 사는 종목 줄. 얼마냐봇 v3.16. 표시 전용 · 측정 전.
@@ -9368,6 +9371,8 @@ _BOT_READ_EXACT_PATHS = {
     # v5.406: 주도 섹터 판 읽기(GET·읽기 전용 — leaders_api 본문에 쓰기 없음).
     "/api/leaders",
     "/api/sector-flow",
+    # v5.454: 한 종목 수급(GET·읽기 전용 — stock_flow_api 본문에 쓰기 없음, naver 조회만).
+    "/api/stock-flow",
     "/api/quiet-burst",
     "/api/ma120-break",
     # v5.141: Claude API 일일 상한 경고/차단 텔레그램 발송도 마찬가지로
@@ -9561,7 +9566,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.453"
+VERSION = "v5.454"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -22968,6 +22973,34 @@ async def company_api(q: str = ""):
     through = _lp_watch_mod().confirmed_through("KR", datetime.now(KST).isoformat())
     out = await loop.run_in_executor(_executor, _company_blocking, r["ticker"], r["name"], through)
     return JSONResponse(_clean_nan({"ok": True, "candidates": r.get("candidates") or [], **out}))
+
+
+def _stock_flow_blocking(ticker: str) -> dict:
+    _lp_watch_mod()
+    import stock_compare as sc
+    raw = naver_kr.fetch_investor_trend(ticker, days=20)
+    if raw is None:
+        return {"error": "수급을 받지 못했어(naver 조회 실패)"}
+    rows = sc.parse_flow_rows(raw)
+    if not rows:
+        return {"error": "수급 줄이 없어(신규 상장이거나 거래정지)"}
+    hr = [r["foreign_hold_pct"] for r in rows if r.get("foreign_hold_pct") is not None]
+    return {"rows": rows[-10:], "days": len(rows), "from": rows[0]["date"], "to": rows[-1]["date"], "sums": sc.flow_sums(rows),
+            "foreign_hold": {"first": hr[0], "last": hr[-1]} if hr else None}
+
+
+@app.get("/api/stock-flow")
+async def stock_flow_api(q: str = ""):
+    """v5.454 한 종목 수급(봇 읽기 개방 — GET·읽기 전용, 저장 없음). q = 종목명 또는 6자리 코드. KR만.
+    사용자 2026-12-16 "응 그거해줘. 봇에 수급 종목명(이나 티커)". 최근 20거래일 외국인·기관·개인(naver trend — 기관 세부 없음, 그날 값은 장 마감 뒤)."""
+    loop = asyncio.get_event_loop()
+    r = await loop.run_in_executor(_executor, _compare_resolve, q)
+    if r.get("error"):
+        return JSONResponse({"ok": False, "error": r["error"]})
+    out = await loop.run_in_executor(_executor, _stock_flow_blocking, r["ticker"])
+    if out.get("error"):
+        return JSONResponse({"ok": False, "error": f"{r['name']}: {out['error']}"})
+    return JSONResponse(_clean_nan({"ok": True, "ticker": r["ticker"], "name": r["name"], "candidates": r.get("candidates") or [], **out}))
 
 
 @app.get("/company")
