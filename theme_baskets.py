@@ -119,6 +119,7 @@ SOURCES = {
     "tb2_nuclear": (205,), "tb2_defense": (144,), "tb2_ship": (30, 94), "tb2_battery": (64,), "tb2_bio_obesity": (540,),
     "tb2_software": (529,),            # AI 챗봇(챗GPT 등)
     "tb2_localpay": (575, 272),        # 지역화폐 · 전자결제(전자화폐)
+    "tb2_autodrive": (362, 332),       # v5.463 자율주행차 · 스마트카(SMART CAR) — 손으로 만든 바구니, 가까운 테마는 Claude가 골랐다(AI 판단)
 }
 ADD_CAP = 10        # 한 번에 한 바구니에 넣는 최대 수 — 넘으면 네이버 쪽 개편·오류로 보고 하나도 넣지 않는다(AI 어림값)
 

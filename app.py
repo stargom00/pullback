@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.463 [테마 바구니 "자율주행" — 사용자 2026-12-17 플스포 블로그 "자율주행 핵심 밸류체인 관련주" 표를 보내며 "종목 테마 업데이트해"
+        theme_baskets_seed.json tb2_autodrive 45종목(표 그대로 — 코드는 naver 전 종목 목록에서 이름으로 확인, 전부 한 건씩 맞음). 서버가 한 번 심는다.
+        자동 갱신 뿌리 = 네이버 테마 362 자율주행차 · 332 스마트카(theme_baskets.SOURCES, AI 판단). 주도 섹터·테마 돈·섹터 수급 판에 섹터 하나가 는다.]
 v5.462 [직접 넣는 보유 종목 — 사용자 2026-12-16 "아니 내가 보유하고잇는 종목 추가어디서해" → (봇에서 한 줄로 넣고 ⭐에도 보유를 넣는 안에) "응"
         보유 목록(_held_items) = 토스 동기화 + 저점 매매 기록 + held_manual.json(새로). GET /api/held-list(봇 읽기) · POST /api/held-list/upsert ·
         /remove(봇 토큰 쓰기, 한 종목 단위). 직접 넣은 종목도 보유 바닥선·저점관리 추적 대상에 같이 들어간다. _qb_mine(⭐ 내 종목)에 보유 전체 추가.
@@ -9621,7 +9624,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.462"
+VERSION = "v5.463"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집

@@ -149,7 +149,9 @@ SEED23 = [{"ticker": t, "name": t} for t in ["352820.KS", "041510.KQ", "035900.K
 
 def test_real_seed_file_is_valid():
     seed = json.load(open(os.path.join(ROOT, "theme_baskets_seed.json"), encoding="utf-8"))
-    assert len(seed) == 20 and len({x["id"] for x in seed}) == 20 and len({x["name"] for x in seed}) == 20   # v5.432 +소프트웨어(사용자 지정 10종목)
+    assert len(seed) == 21 and len({x["id"] for x in seed}) == 21 and len({x["name"] for x in seed}) == 21   # v5.463 +자율주행(플스포 표 45종목)
+    auto = next(x for x in seed if x["id"] == "tb2_autodrive")
+    assert len(auto["members"]) == 45 and {"475040.KQ", "005930.KS", "204320.KS"} <= {m["ticker"] for m in auto["members"]}   # 스트라드비젼·삼성전자·HL만도   # v5.432 +소프트웨어(사용자 지정 10종목)
     for x in seed:
         assert tb.invalid(tb.clean({k: v for k, v in x.items() if k != "replaces"})) is None, x["id"]
         assert all(m["ticker"].endswith((".KS", ".KQ")) and m["name"] != m["ticker"] for m in x["members"]), x["id"]
