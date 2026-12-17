@@ -230,3 +230,34 @@ def test_hub_links_mock_page():
     page = open(os.path.join(HERE, "static", "mock.html"), encoding="utf-8").read()
     assert hub.count('href="/mock"') == 1 and page.count('<script src="/static/ui.js?v=') == 1 and "data-ui-help" in page
     assert "RSI" not in page and "저점 주봉" not in page                              # 옛 저점 계좌 문구가 남지 않았다
+
+
+def test_waits_for_todays_pullback_board(srv, monkeypatch):
+    """그날 눌림 추적 판이 없으면 그날 저녁엔 기다리고, 다음 날로 넘어가면 앞 판 후보로 진행한다."""
+    import asyncio
+    from datetime import datetime as real_dt
+    app, store, now = srv
+    calls = []
+    monkeypatch.setattr(app, "_mock_job_blocking", lambda n: calls.append(n) or "ok")
+    monkeypatch.setattr(app, "_mock_last_try", 0.0)
+
+    class _DT(real_dt):
+        cur = None
+        @classmethod
+        def now(cls, tz=None):
+            return cls.cur
+    _DT.cur = now
+    monkeypatch.setattr(app, "datetime", _DT)
+    board = {"days": {}}
+    monkeypatch.setattr(app, "_fib_pullback_load", lambda: board["days"])
+    board["days"] = {"2026-12-17": {}}
+    asyncio.run(app._maybe_run_mock())
+    assert calls == []                                                             # 12-18 판이 아직 없다 → 기다림
+    board["days"]["2026-12-18"] = {}
+    asyncio.run(app._maybe_run_mock())
+    assert len(calls) == 1
+    board["days"] = {"2026-12-17": {}}
+    monkeypatch.setattr(app, "_mock_last_try", 0.0)
+    _DT.cur = now.replace(day=19, hour=9)                                         # 다음 날(토) — 판이 끝내 없어도 진행
+    asyncio.run(app._maybe_run_mock())
+    assert len(calls) == 2

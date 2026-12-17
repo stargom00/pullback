@@ -8,6 +8,7 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 v5.470 [모의투자를 플스포 돌려차기로 교체 — 사용자 2026-12-17 "아니 rsi30아래 이거 하지마. 그 매매는 안해이제. 플스포 매매법으로할꺼야"]
   · 사용자 선택: 종목 "셋다 각 탭으로"(L 테마 대장주 · P 눌림 추적 전체 · W 내 관찰종목) · 매수 "0.382·0.5·0.618 3분할" ·
     매도 "전고점 절반 + 5일선 이탈" · 손절 = 상승 시작점 종가 이탈 전량 · 기존 저점 계좌 "지우기"(mock_invest.json 삭제).
+  · 그날 눌림 추적 판이 만들어진 뒤에 돈다(오늘 눌림이 시작되며 바로 닿은 종목을 후보에 넣으려고).
   · mock_invest.py 새로 씀: 확정 종가 신호(fib_pullback.state 그대로) → 다음 거래일 시가 체결 · 가상 1,000만 · 동시 3종목 · 종목당 20%.
     12-17 종가 신호부터(소급 없음). 정의 docs/plspo_mock.md · 저점 전방 기록(docs/lowpoint_paper_portfolio.md)은 중단으로 표시.
 v5.469 [모의투자 — 사용자 2026-12-17 (제미나이 모의투자 카드를 보내며) "재미나이도 하는데 클로드왜못해? 모의투자." → 계획 확인 뒤
@@ -23505,8 +23506,16 @@ async def _maybe_run_mock(force: bool = False):
     now = datetime.now(KST)
     try:
         st = _mock_load()
-        if st is not None and not force and st["processed_through"] >= _mock_target_day(now):
+        target = _mock_target_day(now)
+        if st is not None and not force and st["processed_through"] >= target:
             return
+        # 그날 눌림 추적 판이 먼저 있어야 한다 — 오늘 눌림이 시작되며 바로 0.382에 닿은 종목은 앞 판에 없어 후보에서 빠진다.
+        # 판이 끝내 안 만들어지면(다음 날로 넘어가면) 앞 판 후보만으로 진행한다(로그에 남김).
+        fmax = max(_fib_pullback_load() or {"": 0})
+        if not force and fmax < target:
+            if target == now.strftime("%Y-%m-%d"):
+                return
+            print(f"[mock] ⚠️ {target} 눌림 추적 판 없음(마지막 {fmax or '없음'}) — 앞 판 후보만으로 진행", flush=True)
     except (OSError, ValueError, KeyError) as e:
         print(f"[mock] ⚠️ 상태 읽기 실패(실행 안 함): {type(e).__name__}: {e}", flush=True)
         _mock_last_try = time.time()
