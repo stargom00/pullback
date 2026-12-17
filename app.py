@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.470 [모의투자를 플스포 돌려차기로 교체 — 사용자 2026-12-17 "아니 rsi30아래 이거 하지마. 그 매매는 안해이제. 플스포 매매법으로할꺼야"]
+  · 사용자 선택: 종목 "셋다 각 탭으로"(L 테마 대장주 · P 눌림 추적 전체 · W 내 관찰종목) · 매수 "0.382·0.5·0.618 3분할" ·
+    매도 "전고점 절반 + 5일선 이탈" · 손절 = 상승 시작점 종가 이탈 전량 · 기존 저점 계좌 "지우기"(mock_invest.json 삭제).
+  · mock_invest.py 새로 씀: 확정 종가 신호(fib_pullback.state 그대로) → 다음 거래일 시가 체결 · 가상 1,000만 · 동시 3종목 · 종목당 20%.
+    12-17 종가 신호부터(소급 없음). 정의 docs/plspo_mock.md · 저점 전방 기록(docs/lowpoint_paper_portfolio.md)은 중단으로 표시.
 v5.469 [모의투자 — 사용자 2026-12-17 (제미나이 모의투자 카드를 보내며) "재미나이도 하는데 클로드왜못해? 모의투자." → 계획 확인 뒤
   "응 그동안 우리가 만들고 추적한것들로 싹다 활용해서, 너의 스마트함을 겸비해서 싹 만들어봐."]
   · 11-10에 정한 순서(백테스트 → 모의 운용 → 소액 실주문)의 2단계 = 표본 밖 확인. 정의 docs/lowpoint_paper_portfolio.md(등록부 12-17).
@@ -9658,7 +9663,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.469"
+VERSION = "v5.470"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14002,7 +14007,7 @@ async def _scheduler_loop():
             await _maybe_build_theme_wide()   # v5.451: 네이버 테마 전체 쏠림 기록 하루 1회(새로 뜬 테마)
             await _maybe_build_sector_flow()   # v5.413: 섹터 수급(외국인·기관) 하루 1회(그날 값이 나온 뒤)
             await _maybe_collect_minute_bank()   # v5.417: 1분봉 훈련 자료(최근 6거래일 · 오늘은 종가 확정 뒤)
-            await _maybe_run_mock()   # v5.469: 모의투자(확정 거래일 하루씩 · 새 주봉 신호 등록)
+            await _maybe_run_mock()   # v5.470: 모의투자 — 플스포 돌려차기(확정 거래일 하루씩)
             _journal_daily_backup()   # v5.300: 날짜별 일지 사본(그날 없을 때만)
             _daily_backup(LP_TRADES_PATH, "lowpoint_trades", lock=_LP_TRADES_LOCK)   # v5.302
             _daily_backup(LP_EVALS_PATH, "lowpoint_evals", lock=_LP_EVALS_LOCK)      # v5.317
@@ -14012,7 +14017,7 @@ async def _scheduler_loop():
             _daily_backup(LP_INTEREST_PATH, "lowpoint_interest", lock=_LP_INTEREST_LOCK)   # v5.328 관심 추적
             _daily_backup(LP_RANK_PATH, "lowpoint_rankings", lock=_LP_RANK_LOCK)   # v5.341 순위
             _daily_backup(COIN_JOURNAL_PATH, "coin_journal", lock=_COIN_JOURNAL_LOCK)   # v5.347 코인 일지
-            _daily_backup(MOCK_PATH, "mock_invest", lock=_MOCK_LOCK)   # v5.469 모의투자(되돌릴 수 없는 전방 기록)
+            _daily_backup(MOCK_PATH, "mock_plspo", lock=_MOCK_LOCK)   # v5.470 모의투자(되돌릴 수 없는 전방 기록)
             asyncio.create_task(_maybe_run_lowpoint())   # v5.301: 저점종목 토요일 자동 실행(백그라운드)
             asyncio.create_task(_maybe_fill_newlisting_industry())   # v5.363: 신규상장 US 업종 채우기(하루 1회)
         except Exception as e:
@@ -23366,16 +23371,16 @@ async def held_list_remove(request: Request):
     return JSONResponse({"ok": True, "removed": hit, "count": len(items)})
 
 
-# ── v5.469 모의투자 — mock_invest.py ────────────────────────────────────────────────
-# 사용자 2026-12-17 (제미나이 모의투자 카드를 보내며) "재미나이도 하는데 클로드왜못해? 모의투자." → 계획 확인 뒤 "응 그동안 우리가 만들고
-# 추적한것들로 싹다 활용해서, 너의 스마트함을 겸비해서 싹 만들어봐." 11-10에 정한 순서(백테스트 → 모의 운용 → 소액 실주문)의 2단계.
-# 정의·판정 규칙 = docs/lowpoint_paper_portfolio.md(등록부 12-17) — 결과를 본 뒤 규칙을 바꾸지 않는다.
-# 신호 = 저점 관찰 레코드(주봉·KR). 가격 = naver 통합 일봉(정제 _downcast), +5% 익절만 정규장 분봉 고가로 확인.
-# 실제 주문은 어디에도 없다(토스 주문 코드 없음 — toss_client는 조회 전용). 쓰기 엔드포인트도 없다(사용자가 고칠 값이 없다).
-MOCK_PATH = _resolve_persistent_path("mock_invest.json")
-MOCK_START_LABEL = "2026-12-11"   # 이 주봉 코호트부터(진입 12-14 시가). 12-14~배포일은 소급 재생 — 규칙은 11-10에 고정돼 있었다(문서 §1)
+# ── v5.470 모의투자(플스포 돌려차기) — mock_invest.py ─────────────────────────────────────
+# 사용자 2026-12-17 "재미나이도 하는데 클로드왜못해? 모의투자." → v5.469(저점 주봉 신호)를 보고 "아니 rsi30아래 이거 하지마. 그 매매는
+# 안해이제. 플스포 매매법으로할꺼야" → 종목 "셋다 각 탭으로" · 매수 "0.382·0.5·0.618 3분할" · 매도 "전고점 절반 + 5일선 이탈" · 기존 계좌 "지우기".
+# 정의 docs/plspo_mock.md(등록부 12-17). 신호 = 눌림 추적과 같은 fib_pullback.state(사본 없음) · 가격 = naver 통합 일봉(_downcast) ·
+# 확정 종가로 신호 → 다음 거래일 시가 체결. 실제 주문·쓰기 엔드포인트 없음.
+MOCK_PATH = _resolve_persistent_path("mock_plspo.json")
+MOCK_OLD_PATH = _resolve_persistent_path("mock_invest.json")   # v5.469 저점 계좌 기록 — 사용자 "지우기": 첫 실행 때 지운다
+MOCK_START_AFTER = "2026-12-16"   # 12-17 종가 신호부터(첫 체결 12-18 시가). 소급 없음
 MOCK_RETRY_SEC = 30 * 60          # 실패·할 일 없음 뒤 다시 보기까지(AI 어림값)
-MOCK_FETCH_DAYS = 730             # naver_kr.fetch_history 기본 — 다이버전스(상장 1년 = 250봉)·거래대금 20일에 충분
+MOCK_BOARD_DAYS = 5               # 후보 = 최근 이 판 수의 눌림 추적 목록(서버가 며칠 쉬어도 그 사이 닿은 종목을 놓치지 않게, AI 어림값)
 _MOCK_LOCK = _threading.RLock()
 _mock_running = False
 _mock_last_try = 0.0
@@ -23387,7 +23392,7 @@ def _mock_load() -> "dict | None":
     with open(MOCK_PATH, encoding="utf-8") as f:
         st = _json.load(f)
     if not isinstance(st, dict) or "accounts" not in st:
-        raise ValueError("mock_invest.json 모양이 다름")
+        raise ValueError("mock_plspo.json 모양이 다름")
     return st
 
 
@@ -23403,108 +23408,105 @@ def _mock_target_day(now: "datetime") -> str:
     return d.strftime("%Y-%m-%d")
 
 
-def _mock_liquid(pre) -> bool:
-    """측정(2026-10-09 base.liquid)과 같은 저유동성·가격고정 컷 — harness 함수 그대로(사본 없음)."""
-    _lp_watch_mod()
-    import harness
-    from scanner import price_frozen_check, volume_info
-    c, h, lo, v = pre["Close"], pre["High"], pre["Low"], pre["Volume"]
-    return harness.passes_liquidity_filter({**volume_info(float(c.iloc[-1]), v), **price_frozen_check(c, h, lo, v)}, True)
-
-
-def _mock_tags() -> dict:
-    """신호 id → 표시 전용 칩 값(저점 관찰 레코드 · 테마 바구니 · 실제 보유). 판정에 안 쓴다 — 실패해도 빈 칩."""
-    tags = {}
-    try:
-        baskets = {}
-        for b in _theme_baskets_load():
-            for m in b.get("members") or []:
-                baskets.setdefault(_base_code(m.get("ticker")), []).append(b.get("name"))
-        held = {_base_code(x.get("code")) for x in _held_items()}
-        for r in _rec_list_load(LP_WATCH_PATH):
-            if r.get("tf") != "week":
-                continue
-            bc = _base_code(r.get("code"))
-            tags[r["id"]] = {"setup": r.get("setup_class") or r.get("setup_type"), "stage": r.get("stage"),
-                             "stir": r.get("stir") is True, "div_day": bool(r.get("div_day")), "div_week": bool(r.get("div_week")),
-                             "div_entry": (r.get("div_entry") or {}).get("date"), "dbl": (r.get("dbl") or {}).get("n_ok"),
-                             "themes": baskets.get(bc, [])[:2], "mine": bc in held}
-    except Exception as e:
-        print(f"[mock] ⚠️ 칩 값 읽기 실패(칩 없이 표시): {type(e).__name__}: {e}", flush=True)
-    return tags
+def _mock_ctx() -> "tuple[dict, dict]":
+    """→ (ctx, names). board = 최근 눌림 추적 판의 종목 · watch = 관찰종목(KR) · leaders = 테마 신호가 뜬 날 그 테마 거래대금 1위."""
+    import theme_money as tm
+    names, board = {}, set()
+    fdays = _fib_pullback_load()
+    for d in sorted(fdays)[-MOCK_BOARD_DAYS:]:
+        for r in fdays[d].get("rows") or []:
+            c = _base_code(r["ticker"])
+            board.add(c)
+            names[c] = r.get("name") or c
+    watch = {}
+    for x in _rec_list_load(WATCH_LIST_PATH) if os.path.exists(WATCH_LIST_PATH) else []:
+        c = _base_code(x.get("ticker"))
+        if len(c) == 6 and c[0].isdigit():
+            watch[c] = x.get("added") or None
+            names.setdefault(c, x.get("name") or c)
+    leaders = []
+    with _THEME_MONEY_LOCK:
+        allr = tm.join_days(_theme_money_load(), _theme_wide_load())
+    for h in tm.signal_history(allr, 30):
+        for it in h["items"]:
+            top = it.get("top") or []
+            if top:
+                c = _base_code(top[0]["ticker"])
+                leaders.append({"day": h["day"], "code": c, "theme": it.get("name")})
+                names.setdefault(c, top[0].get("name") or c)
+    return {"board": board, "watch": watch, "leaders": leaders}, names
 
 
 def _mock_job_blocking(now: "datetime") -> str:
-    """신호 등록 → 필요한 종목만 일봉 조회 → 확정 거래일까지 하루씩 처리 → 원자적 저장. 스레드풀에서 돈다.
-    보유 종목 시세를 못 받으면 **그날을 처리하지 않고 멈춘다**(blocked에 남김 — 빈 봉으로 넘기면 익절·물타기를 놓친다)."""
+    """후보(눌림 추적 목록 · 관찰종목 · 대장주 · 보유) 일봉 조회 → 확정 거래일까지 하루씩 → 원자적 저장. 스레드풀에서 돈다.
+    보유·주문 대기 종목 시세를 못 받으면 **그날을 처리하지 않고 멈춘다**(blocked)."""
     import copy
+    from concurrent.futures import ThreadPoolExecutor
     from datetime import date
     import mock_invest as mi
-    import naver_kr
     w = _lp_watch_mod()
-    import divergence
+    fp = _fib_mod()
     now_iso = now.astimezone(KST).isoformat()
     with _MOCK_LOCK:
-        state = _mock_load() or mi.new_state(MOCK_START_LABEL, now_iso)
+        state = _mock_load() or mi.new_state(MOCK_START_AFTER, now_iso)
+        if os.path.exists(MOCK_OLD_PATH):
+            os.remove(MOCK_OLD_PATH)
+            print("[mock] v5.469 저점 계좌 기록(mock_invest.json) 삭제 — 사용자 지시", flush=True)
     state = copy.deepcopy(state)
-    before = (state["processed_through"], len(state["signals"]))
-    added = mi.register(state, _rec_list_load(LP_WATCH_PATH), now_iso)
+    before = state["processed_through"]
     target = _mock_target_day(now)
-    span = (now.astimezone(KST).date() - date.fromisoformat(state["start_label"])).days + 30
+    span = (now.astimezone(KST).date() - date.fromisoformat(state["start_after"])).days + 30
     idx = naver_kr.fetch_index_history("KOSDAQ", days=span)
     if idx is None or idx.empty:
         raise RuntimeError("코스닥 지수 일봉(거래일 달력)을 못 받음")
     cal = [str(i.date()) for i in idx.index]
     bench = {str(i.date()): float(c) for i, c in idx["Close"].items()}
-    need = mi.needed_codes(state)
-    dfs, failed = {}, set()
-    for code in need["held"] + need["other"]:
+    ctx, names = _mock_ctx()
+    held = mi.needed_codes(state)
+    codes = sorted(set(held) | ctx["board"] | set(ctx["watch"]) | {x["code"] for x in ctx["leaders"]})
+
+    def one(code):
         try:
-            df = naver_kr.fetch_history(code, days=MOCK_FETCH_DAYS)
-            df = _downcast(df) if df is not None and not df.empty else None
+            df = naver_kr.fetch_history(code, days=FIB_FETCH_DAYS)
+            return _downcast(df) if df is not None and not df.empty else None
         except Exception:
-            df = None
-        if df is None or df.empty:
-            failed.add(code)
-        else:
-            dfs[code] = df
-    held_failed = sorted(failed & set(need["held"]))
+            return None
+
+    with ThreadPoolExecutor(8) as ex:
+        got = dict(zip(codes, ex.map(one, codes)))
+    dfs = {c: d for c, d in got.items() if d is not None and not d.empty}
+    failed = sorted(set(codes) - set(dfs))
+    held_failed = sorted(set(failed) & set(held))
     if held_failed and target > state["processed_through"]:
         state["blocked"] = {"at": now_iso, "codes": held_failed, "why": "보유 종목 일봉을 못 받아 그날을 처리하지 않음"}
         with _MOCK_LOCK:
             _save_json_atomic(MOCK_PATH, state)
-        return (f"⚠️ 멈춤 — 보유 종목 시세 실패 {', '.join(held_failed)} · 처리 {state['processed_through']}까지 그대로 · "
-                f"새 신호 {len(added)}건 등록")
+        return f"⚠️ 멈춤 — 보유 종목 시세 실패 {', '.join(held_failed)} · 처리 {state['processed_through']}까지 그대로"
     state["blocked"] = None
-    pc = mi.prep(state, dfs, failed, _mock_liquid)
 
     def _reg_high(code, day):
         bars = w.fetch_minutes(code, date.fromisoformat(day))
         return w.regular_high(bars) if bars else None
 
-    res = mi.advance(state, dfs, cal, target, bench, div_entry=divergence.entry_signal, div_window=divergence.ENTRY_WINDOW,
-                     reg_high=_reg_high)
+    res = mi.advance(state, dfs, cal, target, bench, fib_state=fp.state, names=names, ctx=ctx, reg_high=_reg_high)
     with _MOCK_LOCK:
         _save_json_atomic(MOCK_PATH, state)
     a = state["accounts"]
-    return (f"처리 {before[0]} → {state['processed_through']}({len(res['days'])}일) · 새 신호 {len(added)}건(누적 {len(state['signals'])}) · "
-            f"준비 {pc} · 조회 {len(dfs)}종목 · 실패 {len(failed)} · " + " · ".join(
-                f"{k} 보유 {len(a[k]['pos'])}·청산 {len(a[k]['closed'])}·평가 {a[k]['last_eq']:,}" for k in mi.ACCOUNTS))
+    return (f"처리 {before} → {state['processed_through']}({len(res['days'])}일) · 후보 {len(codes)}종목(눌림 판 {len(ctx['board'])} · 관찰 "
+            f"{len(ctx['watch'])} · 대장 {len({x['code'] for x in ctx['leaders']})}) · 시세 실패 {len(failed)} · " + " · ".join(
+                f"{k} 보유 {len(a[k]['pos'])}·주문 {len(a[k]['orders'])}·청산 {len(a[k]['closed'])}·평가 {a[k]['last_eq']:,}" for k in mi.ACCOUNTS))
 
 
 async def _maybe_run_mock(force: bool = False):
-    """스케줄러(4분마다) — 처리 안 한 확정 거래일이 있거나 새 주봉 신호가 생겼을 때만. 유료 API 아님(naver)."""
+    """스케줄러(4분마다) — 처리 안 한 확정 거래일이 있을 때만. 유료 API 아님(naver)."""
     global _mock_running, _mock_last_try
     if _mock_running or (not force and time.time() - _mock_last_try < MOCK_RETRY_SEC):
         return
     now = datetime.now(KST)
     try:
         st = _mock_load()
-        if st is not None and not force:
-            new_sig = any(r.get("tf") == "week" and r.get("mkt") != "US" and (r.get("label") or "") >= st["start_label"]
-                          and r.get("id") not in st["signals"] for r in _rec_list_load(LP_WATCH_PATH))
-            if st["processed_through"] >= _mock_target_day(now) and not new_sig:
-                return
+        if st is not None and not force and st["processed_through"] >= _mock_target_day(now):
+            return
     except (OSError, ValueError, KeyError) as e:
         print(f"[mock] ⚠️ 상태 읽기 실패(실행 안 함): {type(e).__name__}: {e}", flush=True)
         _mock_last_try = time.time()
@@ -23532,9 +23534,7 @@ async def mock_api():
     if st is None:
         return JSONResponse({"ok": True, "ready": False, "running": _mock_running,
                              "note": "아직 첫 실행 전 — 서버가 몇 분 안에 만든다"})
-    return JSONResponse(_clean_nan({"ok": True, "ready": True, "running": _mock_running, "start_note":
-                                    f"{MOCK_START_LABEL} 주봉 코호트부터 · 만든 날({st.get('created_at', '')[:10]}) 전 거래일은 소급 재생",
-                                    **mi.view(st, _mock_tags())}))
+    return JSONResponse(_clean_nan({"ok": True, "ready": True, "running": _mock_running, **mi.view(st)}))
 
 
 @app.get("/mock")

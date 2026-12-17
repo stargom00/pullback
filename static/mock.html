@@ -64,17 +64,18 @@ a.lk{color:var(--n-accent);text-decoration:none;font-size:12px}
 <div class="tiles" id="tiles"></div>
 <div id="out"></div>
 <div class="help">
-<b>무엇</b> — 저점 주봉 신호를 네 규칙 그대로 가상 계좌 3개가 자동으로 사고판다. <b>실제 주문은 없다.</b> 서버가 거래일마다 종가 확정(20:10) 뒤 하루씩 기록하고, 한 번 적은 기록은 다시 쓰지 않는다.
+<b>무엇</b> — 플스포 "돌려차기"를 가상 계좌 3개가 자동으로 따라 한다. <b>실제 주문은 없다.</b> 서버가 거래일마다 종가 확정(20:10) 뒤 하루씩 기록하고, 한 번 적은 날은 다시 쓰지 않는다.
 <table>
-<tr><td>발견</td><td>토요일 주봉 스캔(RSI 30 아래 마감 → 다음 주 양봉). 발견가는 그때 고정</td></tr>
-<tr><td>매수</td><td>다음 첫 거래일 시가(+0.2% 불리하게). 시가가 기준가 +5% 이상이면 패스 · 신호가 많으면 거래대금 큰 순</td></tr>
-<tr><td>익절</td><td>1차 매수가 +5%에 전량(매도 비용 0.25%). 정규장 고가로 확인 — 장외 1주 체결은 익절로 안 친다</td></tr>
-<tr><td>물타기</td><td>1차 매수가 −50%에 같은 수량 → 평단에 오면 추가분만 덜어냄 · 손절·기한 없음</td></tr>
-<tr><td>계좌</td><td>가상 1,000만 원 · 1차 매수 = 계좌의 5% · 주식 수는 정수</td></tr>
+<tr><td>대상</td><td>급등(20일 안 +50% · 거래대금 3배) 뒤 꼭지에서 25% 이상 되돌린 종목 — 눌림 추적과 같은 정의</td></tr>
+<tr><td>매수</td><td>눌림이 0.382 · 0.5 · 0.618에 종가로 닿은 <b>다음 날 시가</b>(+0.2% 불리하게). 닿을 때마다 종목 몫의 1/3</td></tr>
+<tr><td>1차 매도</td><td>전고점(눌림 전 꼭지)에 닿으면 절반 — 정규장 고가로 확인</td></tr>
+<tr><td>나머지</td><td>절반 판 뒤 종가가 5일선 아래면 다음 날 시가에 정리</td></tr>
+<tr><td>손절</td><td>종가가 상승 시작점 아래면 다음 날 시가에 전량</td></tr>
+<tr><td>계좌</td><td>가상 1,000만 원 · 동시 3종목 · 종목당 계좌의 20% · 매도 비용 0.25%</td></tr>
 </table>
-<b>계좌 3개</b> — A 기본(동시 10종목) · B 다이버전스+양봉이 뜬 다음 날에만 매수(측정에서 채택된 진입 자리) · C 자리 20개(놀고 있는 현금 줄이기). 같은 신호를 받아 무엇이 다른지 본다.
-<br><b>읽는 법</b> — 익절 카드보다 <b>묶인 종목과 계좌 수익률</b>을 볼 것. 백테스트(2023-09~2026-11)는 건당 승률 96%인데 연 +4.4%·최대 낙폭 −17.6%였다 — 못 판 종목이 자리를 차지해서다.
-<br><b>한계</b> — 가격은 naver 통합 일봉(시가·저가는 장외 체결이 섞일 수 있다) · 호가 단위·체결 잔량은 안 본다 · 상장폐지 종목은 시세가 끊기면 기록이 멈춘다(화면에 경고) · <span id="vr"></span>
+<b>탭 3개</b> — L 테마 신호가 뜬 테마의 거래대금 1위만 · P 눌림 추적 목록 전부 · W 내 관찰종목만. 같은 규칙, 종목 고르는 범위만 다르다.
+<br><b>한계</b> — 측정에서 0.5·0.618에 눌림이 멈춘다는 증거는 없었다(다시 간 비율 0.382 62.7% · 0.5 52.8% · 0.618 41.7%, 살아남은 종목 기준). 연기신(연속성·기대감·신선함)과 뉴스는 못 본다 — 숫자로 잡히는 것만 따라 한다. 가격은 naver 통합 일봉 · 호가 단위는 안 본다 · <span id="vr"></span>
+</div>
 </div>
 </div>
 <script>
@@ -82,7 +83,6 @@ const $=id=>document.getElementById(id);
 // ── 순수 함수(test_mock_invest.py가 node로 실행) ──
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function won(n){if(n==null||!isFinite(n))return '—';return Math.round(n).toLocaleString('en-US')}
-function man(n){if(n==null||!isFinite(n))return '—';const m=n/10000;return (Math.abs(m)>=100?Math.round(m).toLocaleString('en-US'):m.toFixed(1))+'만'}
 function pct(v,d){if(v==null||!isFinite(v))return '—';return (v>0?'+':'')+Number(v).toFixed(d==null?2:d)+'%'}
 function cls(v){return v>0?'up':v<0?'dn':''}
 function md(s){return s?String(s).slice(5,10):'—'}
@@ -95,63 +95,53 @@ function curvePaths(acct,bench,seed,w,h){
   const x=i=>(pad+(w-2*pad)*i/(A.length-1)).toFixed(1),y=v=>(pad+(h-2*pad)*(1-(v-lo)/sp)).toFixed(1);
   const path=vs=>{let d='',pen=false;vs.forEach((v,i)=>{if(v==null){pen=false;return}d+=(pen?' L':'M')+x(i)+' '+y(v);pen=true});return d.replace(/^ /,'')};
   return {a:path(A.map(p=>p[1])),b:path(B),zero:y(0)}}
-const EV={buy:'매수',add:'물타기',trim:'덜어냄',sell:'익절'};
-// 카드 타임라인 줄: 발견 → (다이버전스 신호) → 매수 → 물타기 → 덜어냄 → 익절
-function timeline(found,events){
-  const out=[];
-  if(found){out.push({t:'found',day:found.base_date,label:'발견',px:found.base_price,note:'주봉 신호 · '+md(found.label)+' 주'});
-    if(found.trig)out.push({t:'found',day:found.trig.date,label:'다이버전스+양봉',px:found.trig.close,note:'다음 날 시가 매수'})}
-  (events||[]).forEach(e=>out.push({t:e.t,day:e.day,label:EV[e.t]||e.t,px:e.px,sh:e.sh,amt:e.amt,note:e.t==='sell'&&e.basis==='daily'?'일봉 고가 기준(분봉 못 받음)':''}));
+const EV={buy:'매수',half:'절반 익절',exit:'5일선 이탈 정리',stop:'손절'};
+// 카드 타임라인: 급등(시작 → 꼭지) → 매수(되돌림 수준) → 절반 익절 → 정리/손절
+function timeline(p){
+  const out=[{t:'found',day:p.peak_date,label:'급등 꼭지',px:p.peak,note:md(p.start_date)+' '+won(p.start)+'원에서 출발 · +'+((p.peak/p.start-1)*100).toFixed(0)+'%'}];
+  (p.events||[]).forEach(e=>out.push({t:e.t==='buy'?'buy':e.t==='stop'?'add':'sell',day:e.day,label:(EV[e.t]||e.t)+(e.level?' '+e.level:''),px:e.px,sh:e.sh,
+    note:e.t==='half'&&e.basis==='daily'?'일봉 고가 기준(분봉 못 받음)':''}));
   return out}
-function tagChips(t,via){
-  const c=[];if(via==='div')c.push(['다이버전스 진입','a']);if(!t)return c;
-  if(t.mine)c.push(['실제 보유 중','w']);
-  const SU={bottom:'바닥형',trend:'추세 눌림',down:'하락 추세',pullback:'눌림형',pullback_unknown:'눌림형'};if(SU[t.setup])c.push([SU[t.setup],'']);
-  if(t.dbl===2)c.push(['두 배 조건 2/2','']);if(t.stir)c.push(['일봉 준비','']);
-  if(t.div_week)c.push(['주봉 다이버전스','']);else if(t.div_day)c.push(['일봉 다이버전스','']);
-  (t.themes||[]).forEach(n=>c.push(['#'+n,'']));return c}
+// 세 수준 중 어디까지 샀나 → [['0.382',true],…]
+function levelMarks(p){return ['0.382','0.5','0.618'].map(L=>[L,(p.bought||[]).map(String).includes(L),(p.levels||{})[L]])}
+function orderText(o){return o.type==='buy'?o.name+' '+o.level+' 매수':o.name+(o.kind==='stop'?' 손절':' 5일선 정리')}
 // ── 순수 함수 끝 ──
-let D=null,K='A';
-try{K=localStorage.getItem('mockAcct')||'A'}catch(e){}
-function chipsHTML(t,via){const c=tagChips(t,via);return c.length?'<div class="chips">'+c.map(x=>`<span class="chip ${x[1]}">${esc(x[0])}</span>`).join('')+'</div>':''}
-function tlHTML(found,events){return '<ul class="tl">'+timeline(found,events).map(e=>`<li class="${e.t}"><span>${esc(e.label)} <span class="mut">${md(e.day)}</span>${e.note?`<span class="w">${esc(e.note)}</span>`:''}</span><span class="mono">${won(e.px)}원${e.sh?' × '+e.sh+'주':''}</span></li>`).join('')+'</ul>'}
-function coLink(code){return `<a class="lk" href="/company?q=${encodeURIComponent(String(code).split('.')[0])}">종목 정보 ›</a>`}
+let D=null,K='L';
+try{K=localStorage.getItem('mockAcct2')||'L'}catch(e){}
+function tlHTML(p){return '<ul class="tl">'+timeline(p).map(e=>`<li class="${e.t}"><span>${esc(e.label)} <span class="mut">${md(e.day)}</span>${e.note?`<span class="w">${esc(e.note)}</span>`:''}</span><span class="mono">${won(e.px)}원${e.sh?' × '+e.sh+'주':''}</span></li>`).join('')+'</ul>'}
+function lvHTML(p){return '<div class="chips">'+levelMarks(p).map(x=>`<span class="chip ${x[1]?'a':''}">${x[0]} ${won(x[2])}${x[1]?' ✓':''}</span>`).join('')+(p.theme?`<span class="chip">#${esc(p.theme)}</span>`:'')+'</div>'}
+function coLink(code){return `<a class="lk" href="/company?q=${encodeURIComponent(code)}">종목 정보 ›</a>`}
 function openHTML(p){
-  return `<details class="c"><summary><span class="nm">${esc(p.name)}<small>${p.adds?'물타기 '+p.adds+'회 · ':''}목표까지 ${pct(p.to_target_pct,1)}</small></span><span class="r ${cls(p.ret_pct)}">${pct(p.ret_pct)}</span><span class="d">${p.tdays}일째</span></summary>
-<div class="in"><div class="kv"><div>평가손익<b class="${cls(p.pnl)}">${p.pnl>0?'+':''}${won(p.pnl)}원</b></div><div>익절가<b class="mono">${won(p.target)}</b></div><div>물타기 선<b class="mono">${won(p.add_at)}</b></div></div>
-${tlHTML(p.found,p.events)}<div class="mut">현재가 ${won(p.last)}원(${md(p.last_day)} 종가) · ${p.shares}주${p.otc_touch?' · '+md(p.otc_touch)+' 장외에서만 목표가 터치(익절 아님)':''}</div>${chipsHTML(p.tags,p.via)}<div style="margin-top:6px">${coLink(p.code)}</div></div></details>`}
+  return `<details class="c"><summary><span class="nm">${esc(p.name)}<small>${p.bought.length}/3 매수${p.half_sold?' · 절반 익절함':''}</small></span><span class="r ${cls(p.ret_pct)}">${pct(p.ret_pct)}</span><span class="d">${p.tdays}일째</span></summary>
+<div class="in"><div class="kv"><div>손익<b class="${cls(p.pnl)}">${p.pnl>0?'+':''}${won(p.pnl)}원</b></div><div>전고점<b class="mono">${won(p.peak)} <span class="mut">${pct(p.to_peak_pct,1)}</span></b></div><div>손절선<b class="mono">${won(p.start)} <span class="mut">${pct(p.to_stop_pct,1)}</span></b></div></div>
+${tlHTML(p)}<div class="mut">현재가 ${won(p.last)}원(${md(p.last_day)} 종가) · ${p.shares}주 · 평단 ${won(p.avg_px)}${p.otc_touch?' · '+md(p.otc_touch)+' 장외에서만 전고점 터치(익절 아님)':''}</div>${lvHTML(p)}<div style="margin-top:6px">${coLink(p.code)}</div></div></details>`}
 function closedHTML(c){
-  return `<details class="c"><summary><span class="nm">${esc(c.name)}<small>${md(c.entry_day)} → ${md(c.exit_day)}</small></span><span class="r ${cls(c.pnl)}">${c.pnl>0?'+':''}${won(c.pnl)}원 <span style="font-weight:400;font-size:12px">${pct(c.ret_pct)}</span></span><span class="d">${c.tdays}일</span></summary>
-<div class="in">${tlHTML(c.found,c.events)}<div class="mut">넣은 돈 ${won(c.paid)}원 → 받은 돈 ${won(c.got)}원(비용 뺌)</div>${chipsHTML(c.tags,c.via)}</div></details>`}
+  return `<details class="c"><summary><span class="nm">${esc(c.name)}<small>${md(c.entry_day)} → ${md(c.exit_day)} · ${esc(EV[c.how]||c.how)}</small></span><span class="r ${cls(c.pnl)}">${c.pnl>0?'+':''}${won(c.pnl)}원 <span style="font-weight:400;font-size:12px">${pct(c.ret_pct)}</span></span><span class="d">${c.r==null?c.tdays+'일':(c.r>0?'+':'')+c.r+'R'}</span></summary>
+<div class="in">${tlHTML(c)}<div class="mut">넣은 돈 ${won(c.paid)}원 → 받은 돈 ${won(c.got)}원(비용 뺌) · ${c.tdays}일</div>${lvHTML(c)}</div></details>`}
 function render(){
   if(!D)return;
   if(!D.ready){$('sub').textContent=D.note||'준비 중';return}
-  const acs=D.accounts;if(!acs[K])K='A';const a=acs[K],s=a.summary;
-  $('sub').innerHTML=`실제 주문 없음 · ${md(D.processed_through)} 종가까지 반영 · ${D.days_done}거래일째${D.running?' · 지금 계산 중':''}`;
+  const acs=D.accounts;if(!acs[K])K='L';const a=acs[K],s=a.summary;
+  $('sub').innerHTML=D.days_done?`실제 주문 없음 · ${md(D.processed_through)} 종가까지 반영 · ${D.days_done}거래일째${D.running?' · 지금 계산 중':''}`:'실제 주문 없음 · 오늘 종가 확정(20:10) 뒤 첫 기록이 생긴다';
   $('warn').innerHTML=D.blocked?`<div class="warnbar">⚠️ 기록 멈춤 — 보유 종목 시세를 못 받음: ${esc((D.blocked.codes||[]).join(', '))}. 받을 때까지 다음 날로 안 넘어간다.</div>`:'';
-  $('tabs').innerHTML=Object.values(acs).map(x=>`<button class="${x.key===K?'on':''}" onclick="pick('${x.key}')"><b>${x.key} ${esc(x.name)}</b><span class="${cls(x.summary.ret_pct)}">${pct(x.summary.ret_pct)}</span></button>`).join('');
+  $('tabs').innerHTML=Object.values(acs).map(x=>`<button class="${x.key===K?'on':''}" onclick="pick('${x.key}')"><b>${esc(x.name)}</b><span class="${cls(x.summary.ret_pct)}">${pct(x.summary.ret_pct)}</span></button>`).join('');
   const gap=s.bench_pct==null?null:s.ret_pct-s.bench_pct;
   $('tiles').innerHTML=`<div class="t"><div class="k">계좌</div><div class="v ${cls(s.ret_pct)}">${pct(s.ret_pct)}</div><div class="s">${won(s.equity)}원</div></div>
 <div class="t"><div class="k">코스닥 같은 기간</div><div class="v ${cls(s.bench_pct)}">${pct(s.bench_pct)}</div><div class="s">${gap==null?'&nbsp;':'계좌가 '+pct(gap,1)+'p'}</div></div>
 <div class="t"><div class="k">최대 낙폭</div><div class="v">${pct(s.mdd_pct,1)}</div><div class="s">실현 ${s.realized>0?'+':''}${won(s.realized)}원</div></div>
 <div class="t"><div class="k">자리 · 현금</div><div class="v">${s.slots}/${s.slots_max}</div><div class="s">현금 ${s.cash_pct==null?'—':s.cash_pct+'%'}</div></div>`;
-  let h='';
+  let h=`<div class="mut" style="margin-top:8px">${esc(a.desc)}</div>`;
+  if(a.orders.length)h+=`<div class="sec"><h2>내일 시가 주문 ${a.orders.length} <em>오늘 종가로 정해짐</em></h2><div class="pad"><div class="chips">${a.orders.map(o=>`<span class="chip ${o.type==='buy'?'a':'w'}">${esc(orderText(o))}</span>`).join('')}</div></div></div>`;
   const cp=curvePaths(a.curve,D.bench,D.seed,720,110);
-  if(cp)h+=`<div class="sec"><h2>계좌 흐름 <em>시작 = 0%</em></h2><svg class="cv" viewBox="0 0 720 110" preserveAspectRatio="none"><line x1="0" x2="720" y1="${cp.zero}" y2="${cp.zero}" stroke="var(--n-line2)" stroke-dasharray="3 3"/><path d="${cp.b}" fill="none" stroke="var(--n-muted)" stroke-width="1.2" vector-effect="non-scaling-stroke"/><path d="${cp.a}" fill="none" stroke="var(--n-accent)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div class="lg"><span><i style="background:var(--n-accent)"></i>${K} 계좌</span><span><i style="background:var(--n-muted)"></i>코스닥</span></div></div>`;
-  const stuck=s.slots?`물린 종목 ${s.underwater} · 가장 오래 ${s.oldest_days}일`:'';
-  h+=`<div class="sec"><h2>보유 ${a.open.length} <em>${stuck}</em></h2>${a.open.length?a.open.map(openHTML).join(''):'<div class="empty">보유 없음</div>'}</div>`;
-  const wl=s.win_pct==null?'':`${s.wins}/${s.closed}건 수익 · 보통 ${s.median_days}일`;
+  if(cp)h+=`<div class="sec"><h2>계좌 흐름 <em>시작 = 0%</em></h2><svg class="cv" viewBox="0 0 720 110" preserveAspectRatio="none"><line x1="0" x2="720" y1="${cp.zero}" y2="${cp.zero}" stroke="var(--n-line2)" stroke-dasharray="3 3"/><path d="${cp.b}" fill="none" stroke="var(--n-muted)" stroke-width="1.2" vector-effect="non-scaling-stroke"/><path d="${cp.a}" fill="none" stroke="var(--n-accent)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div class="lg"><span><i style="background:var(--n-accent)"></i>계좌</span><span><i style="background:var(--n-muted)"></i>코스닥</span></div></div>`;
+  h+=`<div class="sec"><h2>보유 ${a.open.length}</h2>${a.open.length?a.open.map(openHTML).join(''):'<div class="empty">보유 없음 — 눌림이 0.382·0.5·0.618에 닿으면 다음 날 산다</div>'}</div>`;
+  const wl=s.win_pct==null?'':`${s.wins}/${s.closed}건 수익 · 손절 ${s.stops}${s.avg_r==null?'':' · 평균 '+(s.avg_r>0?'+':'')+s.avg_r+'R'}`;
   h+=`<div class="sec"><h2>청산 ${s.closed} <em>${wl}</em></h2>${a.closed.length?a.closed.map(closedHTML).join(''):'<div class="empty">아직 없음</div>'}</div>`;
-  if(a.entry==='div')h+=`<div class="sec"><h2>신호 기다리는 중 ${a.waiting.length} <em>다이버전스+양봉이 뜨면 다음 날 매수</em></h2><div class="pad">${a.waiting.length?'<div class="chips">'+a.waiting.map(w=>`<span class="chip">${esc(w.name)}</span>`).join('')+'</div>':'<span class="mut">없음</span>'}</div></div>`;
-  const up=D.signals.upcoming||[];
-  if(up.length&&a.entry!=='div')h+=`<div class="sec"><h2>다음 거래일 매수 후보 ${up.length} <em>거래대금 큰 순 · 자리 ${s.slots_max-s.slots}개</em></h2><div class="pad"><div class="chips">${up.map(w=>`<span class="chip">${esc(w.name)} ${won(w.base_price)}</span>`).join('')}</div></div></div>`;
-  const ms=Object.entries(s.missed||{}),sk=Object.entries(D.signals.skipped||{});
-  h+=`<div class="sec"><h2>못 산 신호 <em>받은 신호 ${D.signals.total}건</em></h2><div class="pad"><div class="chips">${ms.length?ms.map(([k,n])=>`<span class="chip ${k==='slots_full'?'w':''}">${esc(D.miss_label[k]||k)} ${n}</span>`).join(''):'<span class="mut">없음</span>'}${sk.map(([k,n])=>`<span class="chip">${esc(D.skip_label[k]||k)} ${n}</span>`).join('')}${s.add_no_cash_days?`<span class="chip w">물타기 현금 부족 ${s.add_no_cash_days}일</span>`:''}</div></div></div>`;
+  if(a.missed.length)h+=`<div class="sec"><h2>못 산 주문 ${a.missed.length}</h2><div class="pad"><div class="chips">${a.missed.map(m=>`<span class="chip ${m.why==='slots_full'?'w':''}">${esc(m.name)} · ${esc(D.miss_label[m.why]||m.why)}</span>`).join('')}</div></div></div>`;
   $('out').innerHTML=h;
-  const ref=(D.backtest_ref||{})[K];
-  $('vr').innerHTML=(D.verdict_ready?'':`<b>${D.min_days_for_verdict}거래일(약 6개월) 전엔 결론을 내지 않는다</b> — 지금 ${D.days_done}일째. `)+(ref?`백테스트 참고: 연 ${pct(ref.cagr_pct,1)} · 최대 낙폭 ${pct(ref.mdd_pct,1)}${ref.note?' ('+esc(ref.note)+')':''}.`:'이 계좌 설정은 백테스트한 적 없다(전방 기록이 첫 숫자).')+' '+esc(D.start_note||'');
+  $('vr').innerHTML=D.verdict_ready?'':`<b>${D.min_days_for_verdict}거래일(약 3개월) 전엔 결론을 내지 않는다</b> — 지금 ${D.days_done}일째.`;
 }
-function pick(k){K=k;try{localStorage.setItem('mockAcct',k)}catch(e){}render()}
+function pick(k){K=k;try{localStorage.setItem('mockAcct2',k)}catch(e){}render()}
 async function load(){
   try{const r=await fetch('/api/mock',{credentials:'same-origin'});if(r.status===401){location.href='/';return}
     D=await r.json();if(!D.ok){$('sub').textContent=D.error||'불러오기 실패';return}render()}
