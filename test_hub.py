@@ -1,5 +1,6 @@
 """v5.407 전체 메뉴 /hub — 링크가 전부 살아 있는지(스캐너 탭 해시는 index.html의 실제 탭 이름·하위 페이지로, 페이지 링크는 실제 라우트로).
 사보타주 확인(2026-12-02, 전부 FAIL 확인 후 원복): 탭 이름 오타 / 저점일지 하위 페이지 오타 / /hub 라우트 제거 / 헤더 메뉴 버튼 제거 / 하위 페이지 메뉴 링크 제거."""
+import pytest
 import os
 import re
 from urllib.parse import parse_qs, unquote
@@ -128,3 +129,28 @@ def test_market_page_v5460():
     assert o[12] == [["z1", "얕음"], ["z2", "0.382 지남"], ["z2", "0.382 지남"], ["z3", "0.5 지남"], ["z4", "깊음"], ["z4", "깊음"]]      # 경계값은 지난 쪽
     assert o[13] == '<span class="z1">얕음 1</span><span class="z2">0.382~0.5 0</span><span class="z3">0.5~0.618 1</span><span class="z4">깊음 1</span>'   # 무효는 안 센다
     assert 'class="now" style="right:10.0%"' in o[14] and 'class="now" style="left:10.0%"' in o[15] and "translateX(-50%)" in o[6]   # 꼬리표가 화면 밖으로 안 나가게 끝에선 붙여 정렬
+
+
+def test_home_chart_first_v5467():
+    """사용자 2026-12-17 "차트로 바로보고싶어. 아니면 누를때 선택지를만들어줘" — 검색 = 차트/정보 두 버튼, 관찰 줄 = 이름 차트 + 종목 칩."""
+    import subprocess, json as _j, shutil
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "hub.html"), encoding="utf-8").read()
+    assert src.count('onclick="goInfo()"') == 1 and src.count('class="sb pri"') == 1
+    assert "@app.get(\"/api/resolve\")" in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py"), encoding="utf-8").read()
+    if not shutil.which("node"):
+        pytest.skip("node 없음")
+    def fn(name):
+        i = src.index("function " + name + "("); j = src.index("{", i); d = 0
+        for k in range(j, len(src)):
+            d += (src[k] == "{") - (src[k] == "}")
+            if d == 0:
+                return src[i:k + 1]
+    js = "const esc=s=>String(s);" + fn("tvUrl") + fn("chartTarget") + fn("watchRow") + """
+console.log(JSON.stringify([chartTarget('053300'), chartTarget('0013V0'), chartTarget('tem'), chartTarget('한국정보인증'), chartTarget('  '),
+  watchRow({ticker:'053300.KQ',name:'한국정보인증',memo:'',added:'2026-12-16'}), watchRow({ticker:'TEM',name:'Tempus',memo:'',added:''})]))"""
+    out = _j.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out[0] == {"url": "https://www.tradingview.com/chart/?symbol=KRX%3A053300"}
+    assert out[1]["url"].endswith("KRX%3A0013V0") and out[2]["url"].endswith("symbol=TEM")
+    assert out[3] == {"lookup": "한국정보인증"} and out[4] is None
+    assert 'symbol=KRX%3A053300"' in out[5] and 'href="/company?q=053300">종목<' in out[5]      # 이름 = 차트, 칩 = 종목
+    assert "symbol=TEM" in out[6] and "/company" not in out[6]

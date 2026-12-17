@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.467 [홈에서 종목 → 차트로 바로 — 사용자 2026-12-17 "홈에서 종목을 누르면 종목탭으로가는데, 차트로 바로보고싶어. 아니면 누를때 선택지를만들어줘"
+        static/hub.html: 검색칸에 [차트](엔터)·[정보] 버튼 — 차트 = 트레이딩뷰, 정보 = /company. 관찰 종목 줄은 이름 = 차트 · 옆 "종목" 칩 = /company
+        (다른 화면의 ui.js 칩과 같은 모양). 이름으로 찾을 때 코드만 주는 GET /api/resolve(읽기 전용 — _compare_resolve 그대로) 신설.
+        영문 1~6자는 미국 티커로 보고 그대로 차트로.]
 v5.466 [일봉 연습 한 판 길이 30 → 120봉 + 5일 넘기기 — 사용자 2026-12-17 "다음날 누르는게 너무 짧아. 흐름을 보려고 다음날 몇번 누르면
         그냥 끝남. 더 늘려줘. 무거워지거나 요금이 나가?"
         breakout_drill.AFTER 30 → 120(AI 어림값 · 약 6개월). 일봉은 원래 종목당 1,900일을 한 번 받아 쓰므로 추가 조회·요금 없음(naver 무료),
@@ -9641,7 +9645,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.466"
+VERSION = "v5.467"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23054,6 +23058,15 @@ def _company_blocking(ticker: str, name: str, through: str) -> dict:
     if not errors:
         _COMPANY_CACHE[(ticker, through)] = (time.time(), out)
     return out
+
+
+@app.get("/api/resolve")
+async def resolve_api(q: str = ""):
+    """종목명·코드 → 코드만(GET·읽기 전용). v5.467 홈 검색에서 차트로 바로 갈 때 — /api/company는 실적·수급까지 받아 무겁다."""
+    r = await asyncio.get_event_loop().run_in_executor(_executor, _compare_resolve, q)
+    if r.get("error"):
+        return JSONResponse({"ok": False, "error": r["error"]})
+    return JSONResponse({"ok": True, "code": r["ticker"].split(".")[0], "name": r["name"], "candidates": r.get("candidates") or []})
 
 
 @app.get("/api/company")
