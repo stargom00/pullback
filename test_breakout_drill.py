@@ -176,3 +176,19 @@ def test_js_hold_days():
     assert _node(f"[holdSum({t}), holdSum([]), holdSum([{{at:5, sells:[{{frac:1, at:5}}]}}])]") == [9, None, 0]
     src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
     assert "<th>보유</th>" in src and "hold_days: holdSum(S.trades)" in src and "거래일 보유" in src
+
+
+def test_longer_practice_v5466():
+    """사용자 2026-12-17 "다음날 누르는게 너무 짧아 … 더 늘려줘" — 한 판 30 → 120봉, 5일 넘기기."""
+    assert bd.AFTER == 120 and bd.MORE_AFTER == 120
+    src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
+    assert src.count('onclick="skipDays(5)"') == 1 and src.count("ev.key === 'ArrowUp'") == 1 and src.count("$('skipBtn').disabled") == 1
+    i = src.index("function skipDays(n){")
+    body = src[i:src.index("\n", i)]
+    assert "S.cur >= S.maxCur" in body and "if (had && !S.pos) return" in body          # 끝에서 멈춤 · 손절에 걸린 날 멈춤
+    # 문제 길이가 실제로 늘었다 — 픽스처 종목에서 돌파일 뒤 120봉이 다 들어간다
+    c = bd.find_breaks(BARS)
+    assert c and all(t < len(BARS) - 120 for t in c)
+    import random
+    p = bd.make_problem(BARS, c[0], random.Random(1))
+    assert len(p["bars"]) - 1 - p["break_at"] == 120

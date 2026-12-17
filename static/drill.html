@@ -46,7 +46,7 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
 <div class="top"><h1>📏 매매 연습</h1><span class="sp"></span><select id="mode" class="btn"><option value="x">섞어서</option><option value="a">A 돌파만</option><option value="b">B 추세 눌림만</option></select><button class="btn pri" id="newBtn" onclick="newProblem()">새 문제</button></div>
 <div class="help">과거 한국 종목 일봉에서 저항 근처 구간을 무작위로 꺼낸다. <b>저항을 넘는 문제와, 밑까지 왔다가 못 넘는 문제가 섞여 있다</b> — 안 넘으면 안 사는 게 맞다. 종목·날짜는 끝날 때 공개.
 <ol><li>지난 봉을 보고 <b>저항선을 긋는다</b>(선 긋기 → 차트 클릭)</li>
-<li><b>다음 날 ▶</b>(또는 → 키)로 하루씩 넘긴다</li>
+<li><b>다음 날 ▶</b>(또는 → 키)로 하루씩, <b>5일 ▶▶</b>(↑ 키)로 닷새씩 넘긴다 — 한 판은 최대 120여 일</li>
 <li>종가로 넘었고 다음 날 거래량이 받쳐 주면 <b>종가 매수</b> — 손절은 <b>선 바로 밑</b></li>
 <li><b>종가가 손절가 아래로 끝나면</b> 그날 종가에 자동으로 팔린다(장중에 찍고 올라오면 안 팔림 — 옆에서 "장중에 닿으면"으로 바꿀 수 있음). 끝나면 결과(R)와 자가 체크</li></ol>
 <b>B 추세 눌림</b>: 오르는 추세 안에서 RSI가 30 아래로 가는 구간. 추세선(T, 두 번 클릭)을 긋고, RSI 30 아래 → 추세선 근처 양봉 종가에 매수, 손절은 추세선 밑, 매도는 채널 상단·RSI 70 근처.<br>성공한 돌파만 고르지 않는다 — 실패하는 돌파도 그대로 섞여 있다. 훈련 전용.</div>
@@ -82,6 +82,7 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
    </div>
    <div class="row" style="margin-top:10px">
     <button class="btn pri" id="nextBtn" onclick="nextDay()">다음 날 ▶</button>
+    <button class="btn" id="skipBtn" onclick="skipDays(5)" title="5일 넘기기(↑ 키) — 손절에 걸리면 그날 멈춘다">5일 ▶▶</button>
     <button class="btn" id="endBtn" onclick="finish()">끝내기</button>
    </div>
   </div>
@@ -192,7 +193,7 @@ function render(){
   const rows = lineRows(S.lines, S.cur, b[3]);
   $('lineBox').innerHTML = rows.length ? `<div class="lb">내 선 · 현재가에서 거리 (아래 선을 누르면 손절가로)</div><div class="kv mono">` + rows.map(r => `<span${r.v < b[3] ? ` style="cursor:pointer;text-decoration:underline" onclick="stopAt(${r.k})"` : ''}>${fmt(r.v)}${r.trend ? ' (추세선)' : ''}</span><b class="${r.pct >= 0 ? 'up' : 'dn'}">${pct(r.pct)}</b>`).join('') + `</div>` : '';
   $('buyBtn').disabled = S.over || !!p; $('moveBtn').disabled = S.over || !p; $('halfBtn').disabled = S.over || !p; $('allBtn').disabled = S.over || !p;
-  $('nextBtn').disabled = S.over || S.cur >= S.maxCur; $('endBtn').disabled = S.over;
+  $('nextBtn').disabled = $('skipBtn').disabled = S.over || S.cur >= S.maxCur; $('endBtn').disabled = S.over;
   draw();
 }
 function stopBelow(){ if (!S) return; const l = nearestBelow(vals(), last()[3]); if (l == null){ feed('종가 밑에 그은 선이 없어'); return; } $('stop').value = Math.floor(l * 0.99); render(); }
@@ -215,6 +216,8 @@ function nextDay(){
   if (S.cur >= S.maxCur){ feed('마지막 날이야'); finish(); return; }
   render();
 }
+// v5.466 5일씩 넘기기 — 연습 구간이 120일로 늘어 하루씩만 누르면 길다. 보유 중 손절에 걸리면 그날에서 멈춘다(지나치지 않게).
+function skipDays(n){ for (let k = 0; k < n; k++){ if (!S || S.over || S.cur >= S.maxCur) return; const had = !!S.pos; nextDay(); if (had && !S.pos) return; } }
 async function finish(){
   if (!S || S.over) return;
   if (S.pos) sellAt(S.pos.left, last()[3], '끝내기 정리');
@@ -312,6 +315,7 @@ cv.addEventListener('click', ev => {
 document.addEventListener('keydown', ev => {
   if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA') return;
   if (ev.key === 'ArrowRight' || ev.key === ' '){ ev.preventDefault(); nextDay(); }
+  if (ev.key === 'ArrowUp'){ ev.preventDefault(); skipDays(5); }
   else if (ev.key === 'h' || ev.key === 'H') setTool('h');
   else if (ev.key === 't' || ev.key === 'T') setTool('t');
   else if (ev.key === 'x' || ev.key === 'X') setTool('x');
