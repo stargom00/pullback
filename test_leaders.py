@@ -146,6 +146,9 @@ def test_page_render_real():
     assert h.count("주도 1일째") == 5 and h.count('class="b lead"') == 5 and h.count('class="b"') == 13
     assert "거래대금 순위 기록이 없어서" in h and "RS가 없어" in h and 'verdict no' in h
     assert h.index("로봇") < h.index("화장품") < h.index("원전") and "50일선 아래" in h
+    # v5.465 섹터마다 카드 한 장(9칸 표가 잘려서) — 섹터 18개 = 통계 줄 18 · 수급/대장 줄 36 · 펼침 표 18, 옛 9칸 표 머리는 없다
+    assert h.count('<div class="st">') == 18 and h.count('<div class="rw">') == 36 and h.count('<th>종목</th>') == 18 and "② 섹터</th>" not in h
+    assert h.count('<span>5일 <b>') == 18 and h.count("onclick=\"tog('m") == 18 and h.count(' scroll" hidden>') == 18
 
 
 SABOTAGE = """

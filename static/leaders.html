@@ -44,8 +44,18 @@ td.v{width:33%;font-size:13px}
 .verdict{font-weight:700;font-size:15px}.verdict.go{color:var(--c-up)}.verdict.no{color:var(--c-dn)}
 ol.rt{margin:6px 0 0;padding-left:20px}ol.rt li{margin:3px 0}
 td.n{text-align:right;white-space:nowrap}th.n{text-align:right}
-tr.b{cursor:pointer}tr.b:hover td{background:var(--n-row)}tr.lead td.nm{font-weight:700}
-tr.mem td{font-size:12.5px;background:var(--n-bg)}
+/* v5.465 섹터 순위 — 9칸 표가 좁은 화면에서 잘려서 섹터마다 한 장짜리 카드로(사용자 2026-12-17 "다 잘리고 정렬안맞고") */
+#out{display:flex;flex-direction:column;gap:14px}#out td:first-child{white-space:nowrap}#out>p{margin:0}
+.box.pad p{margin:8px 0 0}.bh{border-bottom:1px solid var(--n-line)}
+div.b{padding:12px 14px;border-bottom:1px solid var(--n-line);cursor:pointer}div.b:hover{background:var(--n-row)}
+div.b.lead{box-shadow:inset 4px 0 0 var(--c-up)}
+.sh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sh .rk{min-width:22px;color:var(--n-muted);font-weight:700}
+.sh .nm{font-weight:800;font-size:16px}.sh .sc{margin-left:auto;font-weight:800;font-size:16px;color:var(--n-accent)}.sh .sc small{font-size:11px;font-weight:600;margin-left:1px}
+.st{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px 30px}.st>span{font-size:12px;border:1px solid var(--n-line2);border-radius:999px;padding:1px 9px;color:var(--n-muted);white-space:nowrap}.st>span b{color:var(--n-text)}
+.rw{display:flex;gap:10px;margin:8px 0 0 30px;font-size:13px}.rw .lb{flex:none;width:74px;color:var(--n-muted);font-size:12px;font-weight:700;line-height:1.3}.rw .lb small{font-weight:400;font-size:10.5px}
+.rw .vv{min-width:0;flex:1;line-height:1.65}
+.mem{background:var(--n-bg);border-bottom:1px solid var(--n-line);padding:0 0 0 30px}.mem td,.mem th{font-size:12.5px;padding:5px 8px;white-space:nowrap}.mem thead th{position:static;background:transparent;color:var(--n-muted);font-weight:600}
+@media (max-width:560px){.st,.rw{margin-left:0}.mem{padding-left:0}.rw .lb{width:56px}}
 .pill{display:inline-block;font-size:11px;border:1px solid var(--n-line2);border-radius:999px;padding:0 7px;margin-left:4px;color:var(--n-muted)}
 .pill.hot{border-color:var(--c-up);color:var(--c-up)}
 .pad{padding:12px 14px}
@@ -80,8 +90,13 @@ let FLOW={};
 function basketRows(s){
   const lead=new Set(s.lead_ids||[]);
   return (s.baskets||[]).map((b,i)=>{
-    const head=`<tr class="b${lead.has(b.id)?' lead':''}" onclick="tog('m${i}')"><td class="n mono">${b.rank??'—'}</td><td class="nm">${esc(b.name)}${lead.has(b.id)?`<span class="pill hot">주도 ${b.lead_days}일째</span>`:''}</td><td class="n mono">${b.score??'—'}</td><td class="n mono">${fmtPct(b.ret5)}</td><td class="n mono">${fmtPct(b.ret20)}</td><td class="n mono">${b.above50==null?'—':Math.round(b.above50*100)+'%'}</td><td class="n mono">${b.top20==null?'—':b.top20}</td><td class="n mono">${flowCell(FLOW[b.id])}</td><td>${(b.leaders||[]).slice(0,2).map(leaderText).join('<br>')||'<span class="mut">—</span>'}</td></tr>`;
-    const mem=(b.rows||[]).filter(r=>r.ok).map(r=>`<tr class="mem m${i}" hidden><td></td><td><a href="${tv(r.ticker)}" target="_blank" rel="noopener">${esc(r.name)}</a></td><td class="n mono">${r.rs??'—'}</td><td class="n mono">${fmtPct(r.ret5)}</td><td class="n mono">${fmtPct(r.ret20)}</td><td class="n">${r.above50?'위':'<span class="mut">아래</span>'}</td><td class="n mono">${r.top20_rank?r.top20_rank+'위'+(r.top20_days>1?` ${r.top20_days}일째`:''):''}</td><td></td><td class="mut">고점 ${fmtPct(r.off_high,0)}</td></tr>`).join('');
+    const st=(l,v)=>`<span>${l} <b>${v}</b></span>`;
+    const head=`<div class="b${lead.has(b.id)?' lead':''}" onclick="tog('m${i}')"><div class="sh"><span class="rk mono">${b.rank??'—'}</span><span class="nm">${esc(b.name)}</span>${lead.has(b.id)?`<span class="pill hot">주도 ${b.lead_days}일째</span>`:''}<span class="sc mono">${b.score??'—'}<small>점</small></span></div>`
+      +`<div class="st">${st('5일',fmtPct(b.ret5))}${st('20일',fmtPct(b.ret20))}${st('50일선 위',b.above50==null?'—':Math.round(b.above50*100)+'%')}${st('대금 상위20',b.top20==null?'—':b.top20+'종목')}</div>`
+      +`<div class="rw"><span class="lb">수급 5일<br><small>외국인+기관</small></span><div class="vv mono">${flowCell(FLOW[b.id])}</div></div>`
+      +`<div class="rw"><span class="lb">대장<br><small>RS 순</small></span><div class="vv">${(b.leaders||[]).slice(0,2).map(leaderText).join('<br>')||'<span class="mut">—</span>'}</div></div></div>`;
+    const rows=(b.rows||[]).filter(r=>r.ok).map(r=>`<tr><td><a href="${tv(r.ticker)}" target="_blank" rel="noopener">${esc(r.name)}</a></td><td class="n mono">${r.rs??'—'}</td><td class="n mono">${fmtPct(r.ret5)}</td><td class="n mono">${fmtPct(r.ret20)}</td><td class="n">${r.above50?'위':'<span class="mut">아래</span>'}</td><td class="n mono">${r.top20_rank?r.top20_rank+'위'+(r.top20_days>1?` ${r.top20_days}일째`:''):''}</td><td class="n mono">${fmtPct(r.off_high,0)}</td></tr>`).join('');
+    const mem=`<div class="mem m${i} scroll" hidden><table><thead><tr><th>종목</th><th class="n">RS</th><th class="n">5일</th><th class="n">20일</th><th class="n">50일선</th><th class="n">대금 순위</th><th class="n">고점 대비</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     return head+mem}).join('')}
 function trackLine(t){if(!t)return '';const g=t.first_fwd,a=t.first,s5=g['5'],s10=g['10'];
   const one=(lbl,s)=>s.n?`${lbl} ${s.n}건 — 시장 대비 가운데 ${s.x_med>0?'+':''}${s.x_med}%p · 플러스 ${s.x_pos_pct}%`:`${lbl} 아직 0건`;
@@ -94,14 +109,14 @@ async function trackTable(){const el=$('trackTb');if(el.innerHTML){el.innerHTML=
 function surgeHTML(list,meta){if(!meta)return '';const r=meta.rule||{};
   const head=`🔥 수급 터진 종목 <span class="mut">· 평소의 ${r.mult}배↑ · ${r.min_eok}억↑ · ${meta.universe==='mcap1000'?'시총 1,000억↑':'⚠ 바구니 종목만(시총 목록 실패)'} ${meta.n_ok}/${meta.n}종목</span>`;
   const exp=meta.expiry?`<div class="msg">⚠ 이 날은 ${esc(meta.expiry)} — 아래 숫자는 수급이 아니라 만기 청산·차익거래일 수 있어</div>`:'';
-  if(!list||!list.length)return `<div class="box"><b>${head}</b>${exp}<p class="mut">이 날은 없음</p>${trackLine(FLOW._track)}</div>`;
+  if(!list||!list.length)return `<div class="box pad"><b>${head}</b>${exp}<p class="mut">이 날은 없음</p>${trackLine(FLOW._track)}</div>`;
   const one=x=>`<a href="/company?q=${esc(String(x.ticker).split('.')[0])}">${esc(x.name)}</a> ${esc(x.who_ko)} ${eok(x.eok)} <span class="mut">(${x.mult>=100?'100+':x.mult}배${x.both?' · '+esc(x.other.who_ko)+'도':''})</span>`;
   const f=list.filter(x=>x.nth===1),m=list.filter(x=>x.nth>1);
-  return `<div class="box"><b>${head}</b>${exp}${f.length?`<p><span class="pill hot">첫날 ${f.length}</span> ${f.slice(0,15).map(one).join(' · ')}${f.length>15?` <span class="mut">외 ${f.length-15}</span>`:''}</p>`:''}${m.length?`<p><span class="pill">이어짐 ${m.length}</span> ${m.slice(0,10).map(x=>one(x)+` <span class="mut">${x.nth}번째</span>`).join(' · ')}${m.length>10?` <span class="mut">외 ${m.length-10}</span>`:''}</p>`:''}<p class="help">외국인·기관 순매수 금액이 그 종목의 평소(앞 거래일 평균)보다 크게 들어온 날. 첫날 = 최근 10거래일 안에서 처음. 장 마감 뒤 값 · 임시로 정한 기준 · 측정 전.</p>${trackLine(FLOW._track)}</div>`}
+  return `<div class="box pad"><b>${head}</b>${exp}${f.length?`<p><span class="pill hot">첫날 ${f.length}</span> ${f.slice(0,15).map(one).join(' · ')}${f.length>15?` <span class="mut">외 ${f.length-15}</span>`:''}</p>`:''}${m.length?`<p><span class="pill">이어짐 ${m.length}</span> ${m.slice(0,10).map(x=>one(x)+` <span class="mut">${x.nth}번째</span>`).join(' · ')}${m.length>10?` <span class="mut">외 ${m.length-10}</span>`:''}</p>`:''}<p class="help">외국인·기관 순매수 금액이 그 종목의 평소(앞 거래일 평균)보다 크게 들어온 날. 첫날 = 최근 10거래일 안에서 처음. 장 마감 뒤 값 · 임시로 정한 기준 · 측정 전.</p>${trackLine(FLOW._track)}</div>`}
 function boardHTML(s){
   const warn=[!s.top20_known?'이 날 거래대금 순위 기록이 없어서 "대금 상위" 칸은 비어 있어':'',!s.rs_known?'스캔 캐시가 비어 RS가 없어 — 대장은 20일 수익률 순':'',s.n_ok===0?'종목 일봉을 하나도 못 받았어':''].filter(Boolean).map(w=>`<div class="msg">⚠ ${esc(w)}</div>`).join('');
-  return `${marketHTML(s)}${warn}${surgeHTML(FLOW._surge,FLOW._surge_meta)}<div class="box scroll"><table><thead><tr><th class="n">#</th><th>② 섹터</th><th class="n">점수</th><th class="n">5일</th><th class="n">20일</th><th class="n">50일선 위</th><th class="n">대금 상위20</th><th class="n">수급 5일<br><span class="mut">외국인+기관</span></th><th>③ 대장 (RS 순)</th></tr></thead><tbody>${basketRows(s)}</tbody></table></div><p class="help">섹터 줄을 누르면 종목 전체(RS 순)가 펼쳐져. 종목 ${s.n_ok}/${s.n_tickers}개 받음 · 만든 시각 ${esc((s.built_at||'').replace('T',' ').slice(0,16))}${FLOW._day?` · 수급 ${esc(FLOW._day)} 기준(순매수 수량×그날 종가)`:' · 수급은 그날 값이 나온 뒤(보통 저녁) 채워져'}</p>`}
-function tog(c){document.querySelectorAll('tr.'+c).forEach(e=>e.hidden=!e.hidden)}
+  return `${marketHTML(s)}${warn}${surgeHTML(FLOW._surge,FLOW._surge_meta)}<div class="box"><div class="pad bh"><span class="help">② 섹터 → ③ 대장</span> <b>섹터 순위</b> <span class="mut">(점수 높은 순 · 누르면 종목 펼침)</span></div>${basketRows(s)}</div><p class="help">섹터 줄을 누르면 종목 전체(RS 순)가 펼쳐져. 종목 ${s.n_ok}/${s.n_tickers}개 받음 · 만든 시각 ${esc((s.built_at||'').replace('T',' ').slice(0,16))}${FLOW._day?` · 수급 ${esc(FLOW._day)} 기준(순매수 수량×그날 종가)`:' · 수급은 그날 값이 나온 뒤(보통 저녁) 채워져'}</p>`}
+function tog(c){document.querySelectorAll('.'+c).forEach(e=>e.hidden=!e.hidden)}
 async function load(day){
   try{const r=await fetch('/api/leaders'+(day?'?day='+encodeURIComponent(day):''));const j=await r.json();if(!j.ok)throw new Error(j.error||r.status);
     if(!j.snapshot){$('out').innerHTML='<p class="help">아직 판이 없어 — 거래일 20:10(한국 시간) 뒤, 거래대금 순위가 기록되면 처음 만들어져.</p>';return}
