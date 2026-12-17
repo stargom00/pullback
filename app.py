@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.468 [일봉 연습 넘기기 버튼 자리 고정 — 사용자 2026-12-17 "다음날 버튼을 막 누르다보면 버튼 위치가 바뀌어서 안눌려. 화면이 왜움직이는거지?"
+        원인: 버튼 위 칸들(시세 표의 수익금 줄 · 내 선 목록 · 손절폭 안내 글)이 날마다 줄 수가 달라져 그 밑의 버튼이 오르내렸다.
+        static/drill.html: 다음 날 ▶ · 5일 ▶▶ · 끝내기를 오른쪽 칸 맨 위(#navBox)로 — 위에 높이가 변하는 것이 없다.]
 v5.467 [홈에서 종목 → 차트로 바로 — 사용자 2026-12-17 "홈에서 종목을 누르면 종목탭으로가는데, 차트로 바로보고싶어. 아니면 누를때 선택지를만들어줘"
         static/hub.html: 검색칸에 [차트](엔터)·[정보] 버튼 — 차트 = 트레이딩뷰, 정보 = /company. 관찰 종목 줄은 이름 = 차트 · 옆 "종목" 칩 = /company
         (다른 화면의 ui.js 칩과 같은 모양). 이름으로 찾을 때 코드만 주는 GET /api/resolve(읽기 전용 — _compare_resolve 그대로) 신설.
@@ -9645,7 +9648,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.467"
+VERSION = "v5.468"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집

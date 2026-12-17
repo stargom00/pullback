@@ -192,3 +192,12 @@ def test_longer_practice_v5466():
     import random
     p = bd.make_problem(BARS, c[0], random.Random(1))
     assert len(p["bars"]) - 1 - p["break_at"] == 120
+
+
+def test_nav_buttons_above_variable_boxes_v5468():
+    """넘기기 버튼은 높이가 변하는 칸(시세 표·손절폭 안내)보다 위에 — 아래에 두면 누를 때마다 자리가 바뀐다."""
+    src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
+    nav = src.index('id="nextBtn"')
+    assert src.index('<div class="side">') < src.index('id="navBox"') < nav < src.index('id="skipBtn"') < src.index('id="endBtn"')
+    for vid in ('id="kv"', 'id="lineBox"', 'id="rrLb"', 'id="feed"'):
+        assert nav < src.index(vid), vid
