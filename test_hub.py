@@ -108,12 +108,23 @@ def test_market_page_v5460():
            "levels": {"0.382": 18473, "0.5": 16855, "0.618": 15237}}
     js = ("const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);const TABS=['money','pullback','leaders','auction'];\n" + blk
           + f"\nconsole.log(JSON.stringify([tabOf('#pullback'),tabOf('#없는것'),tabOf(''),evText('start'),evText(0.5,{{'0.5':52.8}}),evText('broke'),"
-          f"rowHtml({json.dumps(row, ensure_ascii=False)},{{'0.5':52.8}}),rowHtml({json.dumps({**row, 'stage': '무효', 'today': ['broke']}, ensure_ascii=False)},{{}}),listHtml([],{{}},'없어'),waveText({{wave_prev_pct:73,wave_top_eok:1088}}),waveText({{wave_prev_pct:140,wave_top_eok:null}}),waveText({{}})]));")
+          f"rowHtml({json.dumps(row, ensure_ascii=False)},{{'0.5':52.8}}),rowHtml({json.dumps({**row, 'stage': '무효', 'today': ['broke']}, ensure_ascii=False)},{{}}),listHtml([],{{}},'없어'),waveText({{wave_prev_pct:73,wave_top_eok:1088}}),waveText({{wave_prev_pct:140,wave_top_eok:null}}),waveText({{}}),"
+          "[0.2,0.382,0.49,0.5,0.618,0.95].map(d=>[zone(d).k,zone(d).label]),"
+          "sumHtml([{stage:'눌림',depth:0.1},{stage:'눌림',depth:0.55},{stage:'눌림',depth:0.9},{stage:'무효',depth:0.2}]),"
+          f"rowHtml({json.dumps({**row, 'depth': 0.9, 'deepest': 0.9}, ensure_ascii=False)},{{}}),rowHtml({json.dumps({**row, 'depth': 0.1, 'deepest': 0.1}, ensure_ascii=False)},{{}}),"
+          f"rowHtml({json.dumps({**row, 'stage': '다시 감', 'today': ['again'], 'depth': -0.07}, ensure_ascii=False)},{{}})]));")
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     o = json.loads(r.stdout)
     assert o[:6] == ["pullback", "money", "money", "눌림 시작", "0.5 닿음 · 과거 52.8%", "무효(시작점 이탈)"]
-    assert "가&lt;b&gt;" in o[6] and "내 종목" in o[6] and "1번째 눌림" in o[6] and 'left:48.9%' in o[6] and "0.5 16,855" in o[6] and "거래대금 상승 때의 85%" in o[6]
+    assert "가&lt;b&gt;" in o[6] and "내 종목" in o[6] and "1번째 눌림" in o[6] and 'left:48.9%' in o[6] and 'class="c m" style="left:50%">0.5<b>16,855</b>' in o[6] and "거래대금 상승 때의 <b>85%</b>" in o[6]
+    # v5.464 눈에 들어오게 — 구간 색 막대 + "지금 가격" 꼬리표 + 깊이 알약(깊이 0.489 = 0.382 지남 구간)
+    assert 'class="dp z2">깊이 0.49 · 0.382 지남' in o[6] and o[6].count('class="sg ') == 4 and o[6].count(' cur"') == 1 and 'class="sg z2 cur"' in o[6]
+    assert "지금 17,000" in o[6] and "가장 깊었던 곳 <b>0.50</b>" in o[6] and 'class="deep" style="left:50.0%"' in o[6]
     assert "meter" not in o[7] and 'class="tag bad"' in o[7] and "없어" in o[8]
-    assert "앞 파동 거래대금의 73%" in o[9] and "1,088억" in o[9] and "color:" in o[9]            # v5.461 앞 파동보다 줄면 빨강
-    assert "앞 파동 거래대금의 140%" in o[10] and "color:" not in o[10] and "억" not in o[10] and o[11] == "" and "앞 파동" not in o[6]
+    assert "meter" not in o[16] and 'class="dp' not in o[16] and 'class="tag good">전고점 돌파' in o[16]      # 다시 간 종목은 깊이 막대 없이 결과만
+    assert "앞 파동 거래대금의 <b>73%</b>" in o[9] and "1,088억" in o[9] and 'class="low"' in o[9]   # v5.461 앞 파동보다 줄면 빨강
+    assert "앞 파동 거래대금의 <b>140%</b>" in o[10] and 'class="low"' not in o[10] and "억" not in o[10] and o[11] == "" and "앞 파동" not in o[6]
+    assert o[12] == [["z1", "얕음"], ["z2", "0.382 지남"], ["z2", "0.382 지남"], ["z3", "0.5 지남"], ["z4", "깊음"], ["z4", "깊음"]]      # 경계값은 지난 쪽
+    assert o[13] == '<span class="z1">얕음 1</span><span class="z2">0.382~0.5 0</span><span class="z3">0.5~0.618 1</span><span class="z4">깊음 1</span>'   # 무효는 안 센다
+    assert 'class="now" style="right:10.0%"' in o[14] and 'class="now" style="left:10.0%"' in o[15] and "translateX(-50%)" in o[6]   # 꼬리표가 화면 밖으로 안 나가게 끝에선 붙여 정렬

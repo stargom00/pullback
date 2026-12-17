@@ -27,14 +27,27 @@ h1{font-size:18px;margin:0 0 4px}
 .mut{color:var(--n-muted);font-size:12px}.warn{color:var(--warn)}
 .box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:14px;padding:12px 14px;margin-top:12px}
 .box h2{font-size:14px;margin:0 0 8px}
-.it{padding:9px 0;border-top:1px solid var(--n-line)}.it:first-of-type{border-top:0}
-.it a{color:var(--n-text);font-weight:700;text-decoration:none}
-.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:0 6px;line-height:18px;margin-left:4px;background:var(--n-row)}
-.tag.ev{background:var(--n-accent);color:var(--on)}.tag.bad{background:var(--warn);color:var(--on)}
-.meter{position:relative;height:8px;border-radius:4px;background:var(--n-row);margin:7px 0 3px}
-.meter i{position:absolute;top:-3px;width:2px;height:14px;background:var(--n-line2)}
-.meter b{position:absolute;top:-4px;width:10px;height:16px;border-radius:5px;background:var(--n-accent);transform:translateX(-5px)}
-.lv{display:flex;justify-content:space-between;font-size:11px;color:var(--n-muted)}
+.it{padding:14px 0 12px;border-top:1px solid var(--n-line)}.it:first-of-type{border-top:0;padding-top:4px}
+.hd{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hd a{color:var(--n-text);font-weight:800;font-size:16px;text-decoration:none}
+.hd .dp{margin-left:auto;font-weight:800;font-size:13px;border-radius:999px;padding:2px 10px;color:#fff;white-space:nowrap}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:0 6px;line-height:19px;background:var(--n-row);color:var(--n-muted)}
+.tag.me{background:#fff3c4;color:#7a5600}.evs{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.tag.ev{background:var(--n-accent);color:var(--on);font-size:12px;line-height:22px;padding:0 8px}.tag.bad{background:#b3261e;color:#fff;font-size:12px;line-height:22px;padding:0 8px}
+.tag.good{background:#1d6b58;color:#fff;font-size:12px;line-height:22px;padding:0 8px}
+/* 깊이 막대 — 구간마다 색(얕음 → 깊음). 색은 깊이만 뜻한다(좋고 나쁨 아님). */
+.z1{background:#3f9d7c}.z2{background:#c9a227}.z3{background:#dd7a2b}.z4{background:#c2453b}
+.meter{position:relative;height:16px;border-radius:8px;display:flex;overflow:visible;margin:30px 0 4px}
+.meter .sg{height:100%;opacity:.28}.meter .sg.cur{opacity:1}
+.meter .sg:first-child{border-radius:8px 0 0 8px}.meter .sg:last-of-type{border-radius:0 8px 8px 0}
+.meter .pin{position:absolute;top:-5px;width:4px;height:26px;border-radius:2px;background:var(--n-text);transform:translateX(-2px)}
+.meter .now{position:absolute;top:-27px;font-size:12px;font-weight:800;background:var(--n-text);color:var(--n-panel);border-radius:6px;padding:1px 7px;white-space:nowrap}
+.meter .deep{position:absolute;top:2px;width:2px;height:12px;background:var(--n-text);opacity:.45}
+.lv{position:relative;height:30px;font-size:10.5px;line-height:14px;color:var(--n-muted)}.lv span{position:absolute;top:0;text-align:center;white-space:nowrap}.lv span.c{transform:translateX(-50%)}.lv b{display:block;color:var(--n-text);font-weight:600;font-size:11.5px}
+@media(max-width:560px){.lv{height:58px}.lv span.m{top:29px}.lv span.m::before{content:'';position:absolute;left:50%;top:-29px;height:28px;border-left:1px dashed var(--n-line2)}}
+.facts{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}.facts span{font-size:12px;border:1px solid var(--n-line2);border-radius:999px;padding:1px 8px;color:var(--n-muted);white-space:nowrap}
+.facts span b{color:var(--n-text)}.facts span.low{border-color:#c2453b;color:#c2453b}.facts span.low b{color:#c2453b}
+.sum{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.sum span{font-size:12px;font-weight:700;color:#fff;border-radius:999px;padding:3px 10px}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 6px;border-top:1px solid var(--n-line);text-align:right}th{color:var(--n-muted);font-weight:600;font-size:12px}td:first-child,th:first-child{text-align:left}
 </style></head><body data-ui-help>
 <div class="bar"><nav class="tabs" id="tabs">
@@ -45,7 +58,8 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 6px;b
 <iframe id="f_auction" data-src="/auction?embed=1" title="동시호가"></iframe>
 <div id="pullback">
   <h1>↩️ 눌림 추적 <span class="mut" id="pbDay"></span></h1>
-  <div class="mut">급등(20거래일 안 +50% · 거래대금 3배) 뒤 꼭지에서 25% 넘게 되돌린 종목이 지금 어디까지 눌렸는지. 종가 기준 · 장 마감 뒤 하루 한 번.</div>
+  <div class="mut">급등(20거래일 안 +50% · 거래대금 3배) 뒤 꼭지에서 25% 넘게 되돌린 종목이 지금 어디까지 눌렸는지. 종가 기준 · 장 마감 뒤 하루 한 번. 막대 색은 깊이만 뜻해(초록 = 얕음 → 빨강 = 깊음) — 좋고 나쁨이 아니야.</div>
+  <div class="sum" id="pbSum"></div>
   <div class="box"><h2>오늘 일이 있는 종목</h2><div id="pbToday" class="mut">불러오는 중…</div></div>
   <div class="box"><h2>눌림 중인 종목</h2><div id="pbRows" class="mut">불러오는 중…</div></div>
   <div class="box help"><h2>과거에 어땠나 (측정 2026-12-16 · 첫 눌림 1,313건)</h2>
@@ -63,17 +77,26 @@ function tabOf(hash){const h=String(hash||'').replace(/^#/,'');return TABS.inclu
 function evText(t,again){if(t==='start')return'눌림 시작';if(t==='again')return'전고점 돌파';if(t==='broke')return'무효(시작점 이탈)';
   const a=again&&again[String(t)];return`${t} 닿음`+(a!=null?` · 과거 ${a}%`:'')}
 function won(x){return x==null?'—':Math.round(x).toLocaleString('ko-KR')}
+function zone(d){return d<0.382?{k:'z1',label:'얕음'}:d<0.5?{k:'z2',label:'0.382 지남'}:d<0.618?{k:'z3',label:'0.5 지남'}:{k:'z4',label:'깊음'}}
 function waveText(r){if(r.wave_prev_pct==null)return '';const p=r.wave_prev_pct;
-  return ` · <b${p<100?' style="color:var(--n-bad,#b3261e)"':''}>앞 파동 거래대금의 ${p}%</b>`+(r.wave_top_eok!=null?`(가장 큰 날 ${Number(r.wave_top_eok).toLocaleString('ko-KR')}억)`:'')}
-function rowHtml(r,again){const pos=Math.max(0,Math.min(100,r.depth*100)),bad=r.stage==='무효';
-  const tags=(r.today||[]).map(t=>`<span class="tag ${t==='broke'?'bad':'ev'}">${esc(evText(t,again))}</span>`).join('');
-  const lv=r.levels||{};
-  return `<div class="it"><a href="/company?q=${esc(String(r.ticker).split('.')[0])}">${esc(r.name)}</a>${r.mine?'<span class="tag">내 종목</span>':''}<span class="tag">${r.leg}번째 눌림</span>${tags}
-    <div class="mut">시작 ${won(r.start)}(${esc(String(r.start_date).slice(5))}) → 꼭지 ${won(r.peak)}(${esc(String(r.peak_date).slice(5))}, +${r.gain_pct}%) → 지금 ${won(r.close)} · 꼭지 뒤 ${r.days}일`
-    +(r.vol_keep_pct!=null?` · 거래대금 상승 때의 ${r.vol_keep_pct}%`:'')+waveText(r)+`</div>`
-    +(bad?'':`<div class="meter"><i style="left:38.2%"></i><i style="left:50%"></i><i style="left:61.8%"></i><b style="left:${pos.toFixed(1)}%"></b></div>
-    <div class="lv"><span>꼭지</span><span>0.382 ${won(lv['0.382'])}</span><span>0.5 ${won(lv['0.5'])}</span><span>0.618 ${won(lv['0.618'])}</span><span>시작</span></div>
-    <div class="mut">지금 깊이 <b>${r.depth.toFixed(2)}</b> · 가장 깊었던 곳 ${r.deepest.toFixed(2)}</div>`)+`</div>`}
+  return `<span${p<100?' class="low"':''}>앞 파동 거래대금의 <b>${p}%</b>`+(r.wave_top_eok!=null?` (가장 큰 날 ${Number(r.wave_top_eok).toLocaleString('ko-KR')}억)`:'')+`</span>`}
+function rowHtml(r,again){const pos=Math.max(0,Math.min(100,r.depth*100)),bad=r.stage!=='눌림',z=zone(r.depth),lv=r.levels||{};
+  const tags=(r.today||[]).map(t=>`<span class="tag ${t==='broke'?'bad':t==='again'?'good':'ev'}">${esc(evText(t,again))}</span>`).join('');
+  const side=pos>78?`right:${(100-pos).toFixed(1)}%`:pos<22?`left:${pos.toFixed(1)}%`:`left:${pos.toFixed(1)}%;transform:translateX(-50%)`;
+  const seg=(k,w)=>`<span class="sg ${k}${z.k===k?' cur':''}" style="width:${w}%"></span>`;
+  const dp=Math.max(0,Math.min(100,r.deepest*100));
+  return `<div class="it"><div class="hd"><a href="/company?q=${esc(String(r.ticker).split('.')[0])}">${esc(r.name)}</a>${r.mine?'<span class="tag me">⭐ 내 종목</span>':''}<span class="tag">${r.leg}번째 눌림</span>`
+    +(bad?'':`<span class="dp ${z.k}">깊이 ${r.depth.toFixed(2)} · ${z.label}</span>`)+`</div>`
+    +(tags?`<div class="evs">${tags}</div>`:'')
+    +(bad?'':`<div class="meter">${seg('z1',38.2)}${seg('z2',11.8)}${seg('z3',11.8)}${seg('z4',38.2)}`
+      +(dp>pos+1?`<i class="deep" style="left:${dp.toFixed(1)}%" title="가장 깊었던 곳 ${r.deepest.toFixed(2)}"></i>`:'')
+      +`<i class="pin" style="left:${pos.toFixed(1)}%"></i><span class="now" style="${side}">지금 ${won(r.close)}</span></div>
+    <div class="lv"><span style="left:0;text-align:left">꼭지<b>${won(r.peak)}</b></span><span class="c" style="left:38.2%">0.382<b>${won(lv['0.382'])}</b></span><span class="c m" style="left:50%">0.5<b>${won(lv['0.5'])}</b></span><span class="c" style="left:61.8%">0.618<b>${won(lv['0.618'])}</b></span><span style="right:0;text-align:right">시작<b>${won(r.start)}</b></span></div>`)
+    +`<div class="facts"><span>급등 <b>+${r.gain_pct}%</b> (${esc(String(r.start_date).slice(5))}→${esc(String(r.peak_date).slice(5))})</span><span>꼭지 뒤 <b>${r.days}일</b></span>`
+    +(r.vol_keep_pct!=null?`<span>거래대금 상승 때의 <b>${r.vol_keep_pct}%</b></span>`:'')
+    +(r.deepest>r.depth+0.01?`<span>가장 깊었던 곳 <b>${r.deepest.toFixed(2)}</b></span>`:'')+waveText(r)+`</div></div>`}
+function sumHtml(rows){const c={z1:0,z2:0,z3:0,z4:0};rows.filter(r=>r.stage==='눌림').forEach(r=>c[zone(r.depth).k]++);
+  return [['z1','얕음'],['z2','0.382~0.5'],['z3','0.5~0.618'],['z4','깊음']].map(([k,l])=>`<span class="${k}">${l} ${c[k]}</span>`).join('')}
 function listHtml(rows,again,empty){return rows.length?rows.map(r=>rowHtml(r,again)).join(''):`<span class="mut">${esc(empty)}</span>`}
 // ── 순수 함수 끝 ──
 let PB=false;
@@ -81,6 +104,7 @@ async function loadPullback(){if(PB)return;PB=true;try{const r=await fetch('/api
   const s=j.snapshot;if(!s){$('pbToday').textContent='아직 기록이 없어 — 장 마감(20:10) 뒤 처음 만들어져.';$('pbRows').textContent='';return}
   $('pbDay').textContent=String(s.day).slice(5)+' 종가 · '+(s.meta.universe==='mcap1000'?'시총 1,000억↑':'⚠ 시총 목록을 못 받아 테마 종목 전부')+' '+s.meta.n+'종목';
   const ev=s.rows.filter(x=>x.today&&x.today.length),rest=s.rows.filter(x=>!(x.today&&x.today.length)&&x.stage==='눌림');
+  $('pbSum').innerHTML=sumHtml(s.rows);
   $('pbToday').className='';$('pbToday').innerHTML=listHtml(ev,j.again,'오늘은 없어');
   $('pbRows').className='';$('pbRows').innerHTML=listHtml(rest,j.again,'없어')}catch(e){PB=false;$('pbToday').innerHTML='<span class="warn">못 불러왔어 — '+esc(e.message)+'</span>';$('pbRows').textContent=''}}
 function show(){const t=tabOf(location.hash);document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.t===t));
