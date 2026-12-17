@@ -25,6 +25,8 @@ def _isolate_lowpoint_watch_store(tmp_path, monkeypatch):
     if app is not None and hasattr(app, "LP_FLOOR_PATH"):   # v5.365 저점관리 — 관찰 작업 끝에 같이 돈다: 경로 격리 + 네트워크 차단
         monkeypatch.setattr(app, "LP_FLOOR_PATH", str(tmp_path / "lowpoint_floor.json"))
         monkeypatch.setattr(app._lp_floor_mod(), "fetch_daily", lambda items, today: {})
+    if app is not None and hasattr(app, "MOCK_PATH"):   # v5.469 모의투자 — 되돌릴 수 없는 전방 기록이라 테스트가 실제 경로에 쓰면 안 된다
+        monkeypatch.setattr(app, "MOCK_PATH", str(tmp_path / "mock_invest.json"))
     if app is not None and hasattr(app, "LP_RANK_PATH"):   # v5.341 순위
         monkeypatch.setattr(app, "LP_RANK_PATH", str(tmp_path / "lowpoint_rankings.json"))
         monkeypatch.setattr(app, "LP_RANK_DELETE_LOG_PATH", str(tmp_path / "lowpoint_rankings_deletions.log"))
