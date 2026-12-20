@@ -5,6 +5,13 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.473 [조건검색 /screen — 스캘핑·단타(국장) — 사용자 2026-12-20 "조건검색식을 홈에 만들어줘. 스캘핑단타, 스윙, 장투 세 카테고리고
+        일단 스켈핑조건부터 보냇어. 공부하고 활용해서 만들어" (책 4.2 · Figure 94.1~94.6).
+        scalp_screen.py(순수): B 1분 +0.5% · G 1분 거래량 2배 · C 일 +3% · D 오늘 거래량 ≥ 앞 3일 평균 1.5배(책 "50% 이상"을 G와 같은 읽기로 —
+        해석) · H 단순 5>20>60(화면 토글) · J 예상체결금액은 자료 없어 뺌. app._scalp_loop: KR 거래일 09:00~15:30 1분마다 전 종목 시세 →
+        C → (일봉 하루 한 번, 한 번에 300개) D → 거래대금 큰 순 최대 120개 1분봉 → B·G(진행 중 봉 + 직전 완성봉 쌍). 걸린 종목은
+        scalp_hits.json에 그날 내내 쌓임(10일). GET /api/scalp. 화면에 "걸린 뒤 읽는 법"(책 p.252~263). 스윙·장투 탭은 자리만.
+        replay_rules.json에 책 Figure 97~101 규칙 3개(장초 윗꼬리·아랫꼬리 / 시가 이탈→회복 / 떨어지는 칼날). 표시 전용 · 측정 전.]
 v5.472 [종목 이름 = 차트, 옆 "종목" 칩 = 종목 페이지 — 모든 화면 — 사용자 2026-12-20 "여기서 종목을 누르면 종목검색? 거기로가는데, 버튼을 하나 더 만들어줘.
         차트랑 종목 이렇게. 차트만 보고싶을때가 더 많은데 많은 링크가 종목검색으로 연결되서 시간이 더 오래걸리고 버튼을 두번 눌러야돼."
         static/ui.js nameLinks(): 이름이 /company?q=코드 인 링크를 트레이딩뷰(새 탭)로 바꾸고 옆에 "종목" 칩을 붙인다 — 돌파 후보·테마 돈·주도 섹터·
@@ -9671,7 +9678,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.472"
+VERSION = "v5.473"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14101,6 +14108,7 @@ async def _start_scheduler():
         print(f"[lowpoint-evals] ⚠️ 희석 방향 이관 실패: {type(e).__name__}: {e}", flush=True)
     asyncio.create_task(_lp_floor_catchup())   # v5.367: 저점관리 결과 파일이 아직 없으면 시작 직후 1회
     asyncio.create_task(_scheduler_loop())
+    asyncio.create_task(_scalp_loop())   # v5.473: 조건검색 스캘핑/단타(정규장 1분마다)
     asyncio.create_task(_close_auction_loop())   # v5.448: 장 마감 동시호가 스냅샷(15:20~15:40만 일한다)
 
 
@@ -23798,6 +23806,133 @@ async def close_auction_api(day: str = "", min_mil: float = 1000):
 @app.get("/auction")
 async def auction_page():
     return FileResponse("static/auction.html", headers=_NO_CACHE_HEADERS)
+
+
+# ── v5.473 조건검색 · 스캘핑/단타(국장) — scalp_screen.py ─────────────────────────────────
+# 사용자 2026-12-20 "조건검색식을 홈에 만들어줘. 스캘핑단타, 스윙, 장투 세 카테고리고 일단 스켈핑조건부터 보냇어. 공부하고 활용해서 만들어"
+# 정규장 동안 1분마다: 전 종목 시세(naver marketValue) → C(+3%)·D(앞 3일 평균 거래량 1.5배) → 남은 종목 1분봉 → B·G. 걸리면 그날 내내 쌓는다.
+SCALP_PATH = _resolve_persistent_path("scalp_hits.json")
+SCALP_KEEP_DAYS = 10
+_SCALP_LOCK = _threading.RLock()
+_scalp_daily = {"day": None, "ctx": {}}          # 그날 종목별 앞 3일 평균 거래량·이평용 종가(일봉은 하루 한 번만 받는다)
+_scalp_state = {"status": "대기", "detail": "", "at": None}
+SCALP_DAILY_BUDGET = 300                          # 한 번에 새로 받는 일봉 수(AI 어림값 — 장 시작 직후 후보가 몰릴 때 요청 수 제한)
+
+
+def _scalp_load() -> dict:
+    try:
+        with open(SCALP_PATH, encoding="utf-8") as f:
+            d = _json.load(f)
+        return d if isinstance(d, dict) and isinstance(d.get("days"), dict) else {"days": {}}
+    except FileNotFoundError:
+        return {"days": {}}
+
+
+def _scalp_daily_rows(ticker: str):
+    df = naver_kr.fetch_history(ticker, days=130)
+    if df is None or df.empty:
+        return None
+    df = _downcast(df)
+    return [(ts.strftime("%Y-%m-%d"), float(r["Close"]), float(r["Volume"])) for ts, r in df.iterrows()]
+
+
+def _scalp_tick_blocking(now) -> str:
+    import scalp_screen as ss
+    from concurrent.futures import ThreadPoolExecutor
+    lw = _lp_watch_mod()
+    day, hm = now.strftime("%Y-%m-%d"), now.strftime("%H%M")
+    pages, st = naver_kr.fetch_market_pages()
+    live = ss.parse_live(pages)
+    if not live:
+        _scalp_state.update(status="오류", detail=f"전 종목 시세 0건({st})", at=now.isoformat())
+        return f"⚠️ 전 종목 시세 0건 — naver marketValue 실패({st})"
+    with _SCALP_LOCK:
+        if _scalp_daily["day"] != day:
+            _scalp_daily.update(day=day, ctx={})
+        ctx = _scalp_daily["ctx"]
+    cands = [c for c, r in live.items() if r["chg_pct"] >= ss.C_MIN_PCT]
+    need = [c for c in sorted(cands, key=lambda c: -live[c]["value_eok"]) if c not in ctx][:SCALP_DAILY_BUDGET]
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        got = list(ex.map(lambda c: (c, _scalp_daily_rows(live[c]["ticker"])), need))
+    n_fail = 0
+    for c, rows in got:
+        if rows is None:
+            n_fail += 1
+            continue
+        ctx[c] = ss.daily_ctx(rows, day)          # None = 앞 3거래일 없음(신규상장)
+    checks = {c: ss.day_check(live[c], ctx.get(c)) for c in cands}
+    targets, n_cd = ss.pick_minute_targets(live, checks)
+    d0 = datetime.strptime(day, "%Y-%m-%d").date()
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        mins = list(ex.map(lambda c: (c, lw.fetch_minutes(c, d0)), targets))
+    import minute_bank as mb
+    data = _scalp_load()
+    hits = data["days"].setdefault(day, {"hits": {}})["hits"]
+    new, m_fail = [], 0
+    for c, raw in mins:
+        if raw is None:
+            m_fail += 1
+            continue
+        for pair in ss.minute_pairs(mb.compact(raw, day)):
+            if pair["ok"]:
+                first = c not in hits
+                ss.merge_hits(hits, c, live[c], checks[c], pair, hm)
+                if first:
+                    new.append(live[c]["name"])
+    stat = {"at": now.strftime("%H:%M"), "stocks": len(live), "c": len(cands), "cd": n_cd, "minute": len(targets),
+            "daily_pending": len([c for c in cands if c not in ctx]), "daily_fail": n_fail, "minute_fail": m_fail,
+            "failed_pages": st.get("failed_pages", 0)}
+    data["days"][day]["stat"] = stat
+    for old in sorted(data["days"])[:-SCALP_KEEP_DAYS]:
+        data["days"].pop(old, None)
+    with _SCALP_LOCK:
+        _save_json_atomic(SCALP_PATH, data)
+    _scalp_state.update(status="동작 중", detail="", at=now.isoformat())
+    return (f"{day} {stat['at']} 전 종목 {len(live)} · +3% {len(cands)} · 거래량 1.5배 {n_cd} · 1분봉 {len(targets)}"
+            f"(실패 {m_fail}) · 오늘 걸림 {len(hits)}" + (f" · 새로 {', '.join(new[:8])}" if new else "")
+            + (f" · 일봉 실패 {n_fail}" if n_fail else ""))
+
+
+async def _scalp_loop():
+    """KR 거래일 09:00~15:30(KST) 동안 1분마다. 그 밖엔 시각만 보고 잔다."""
+    import scalp_screen as ss
+    await asyncio.sleep(60)
+    while True:
+        try:
+            now = datetime.now(KST)
+            if is_trading_day("kr", now) and ss.REGULAR[0] <= now.strftime("%H%M") <= ss.REGULAR[1]:
+                t0 = time.time()
+                msg = await asyncio.get_event_loop().run_in_executor(None, _scalp_tick_blocking, now)
+                if msg:
+                    print(f"[scalp] {msg} · {time.time() - t0:.0f}초", flush=True)
+                await asyncio.sleep(max(5.0, 60 - (time.time() - t0)))
+                continue
+        except Exception as e:
+            _scalp_state.update(status="오류", detail=f"{type(e).__name__}: {e}")
+            print(f"[scalp] ⚠️ {type(e).__name__}: {e}", flush=True)
+        await asyncio.sleep(30)
+
+
+@app.get("/api/scalp")
+async def scalp_api(day: str = ""):
+    """조건검색 · 스캘핑/단타 그날 걸린 종목(GET·읽기 전용). day 없으면 마지막 기록일."""
+    import scalp_screen as ss
+    try:
+        data = _scalp_load()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+    days = sorted(data["days"])
+    d = day if day in data["days"] else (days[-1] if days else None)
+    rec = data["days"].get(d) or {}
+    hits = sorted((rec.get("hits") or {}).values(), key=lambda h: h["first_at"], reverse=True)
+    return JSONResponse(_clean_nan({"ok": True, "day": d, "days": days, "hits": hits, "stat": rec.get("stat"), "state": _scalp_state,
+                                    "rule": {"b": ss.B_MIN_PCT, "g": ss.G_MIN_X, "c": ss.C_MIN_PCT, "d": ss.D_MIN_X, "d_days": ss.D_AVG_DAYS,
+                                             "ma": list(ss.MA), "budget": ss.MINUTE_BUDGET, "hours": list(ss.REGULAR)}}))
+
+
+@app.get("/screen")
+async def screen_page():
+    return FileResponse("static/screen.html", headers=_NO_CACHE_HEADERS)
 
 
 # ── v5.406 주도 섹터 판 — leaders.py ────────────────────────────────────────────────
