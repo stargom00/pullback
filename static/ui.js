@@ -82,6 +82,34 @@ a.ui-co:hover{opacity:1}`;
     return m ? m[1].toUpperCase() : null;
   }
   window.uiKrCode = krCode;
+  // v5.472 종목 이름 → 차트로 바로 — 사용자 2026-12-20 "버튼을 하나 더 만들어줘. 차트랑 종목 이렇게. 차트만 보고싶을때가 더 많은데
+  // 많은 링크가 종목검색으로 연결되서 시간이 더 오래걸리고 버튼을 두번 눌러야돼." 페이지마다 고치지 않고 여기 한 곳에서:
+  // 이름이 /company?q=코드 로 가는 링크는 이름 = 트레이딩뷰, 옆 "종목" 칩 = 종목 페이지로 바꾼다(새 페이지도 자동으로 따른다).
+  // "종목"·"정보"·"종목 정보 ›"처럼 이름이 아닌 버튼은 그대로 둔다.
+  function coToChart(href, text) {
+    const m = /^\/company\?q=([0-9][0-9A-Za-z]{5})(?:\.K[SQ])?$/.exec(href || '');
+    const t = (text || '').trim();
+    if (!m || !t || /^(종목|정보)(\s|$)|^종목 정보/.test(t)) return null;
+    const code = m[1].toUpperCase();
+    return { code, chart: 'https://www.tradingview.com/chart/?symbol=KRX:' + code };
+  }
+  window.uiCoToChart = coToChart;
+  function nameLinks(root) {
+    if (location.pathname === '/company') return;
+    (root || document).querySelectorAll('a[href^="/company?q="]').forEach(a => {
+      if (a.dataset.uiCo || a.classList.contains('ui-co')) return;
+      a.dataset.uiCo = '1';
+      const r = coToChart(a.getAttribute('href'), a.textContent);
+      if (!r) return;
+      a.href = r.chart; a.target = '_blank'; a.rel = 'noopener';
+      a.title = '트레이딩뷰 차트';
+      const c = document.createElement('a');
+      c.className = 'ui-co'; c.href = '/company?q=' + r.code; c.textContent = '종목';
+      c.title = '종목 페이지 — 지지·저항·실적·섹터';
+      c.addEventListener('click', e => e.stopPropagation());
+      a.insertAdjacentElement('afterend', c);
+    });
+  }
   function chips(root) {
     if (location.pathname === '/company') return;
     (root || document).querySelectorAll('a[href*="symbol=KRX"]').forEach(a => {
@@ -105,12 +133,13 @@ a.ui-co:hover{opacity:1}`;
     if (embed) { const base = document.createElement('base'); base.target = '_top'; document.head.appendChild(base); }
     else tabbar();
     helpToggle();
+    nameLinks();
     chips();
     let pend = false;
     new MutationObserver(() => {
       if (pend) return;
       pend = true;
-      requestAnimationFrame(() => { pend = false; chips(); });
+      requestAnimationFrame(() => { pend = false; nameLinks(); chips(); });
     }).observe(document.body, { childList: true, subtree: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

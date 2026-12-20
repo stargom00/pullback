@@ -72,5 +72,5 @@ function paint(){if(!SNAP)return;const all=SNAP.near;
   const n=SNAP.near||[];$('sub').textContent=`${SNAP.day} 종가 기준 · 저항 밑 ${n.filter(r=>r.status==='near').length}종목 · 오늘 넘음 ${n.filter(r=>r.status==='broke').length}종목 · 여기서 골라 선을 긋고 알림을 건다`;paint()
 }catch(e){$('sub').textContent='못 불러왔어 — '+e.message}})();
 </script>
-<script src="/static/ui.js?v=5.460" defer></script>
+<script src="/static/ui.js?v=5.472" defer></script>
 </body></html>

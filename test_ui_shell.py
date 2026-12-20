@@ -257,3 +257,27 @@ SABOTAGE = """
 8. _tabHashTabs를 전체 textContent로 되돌리기       → test_tab_hash_label_ignores_badge_browser FAIL
 9. _ADD_AT_LOAD를 restoreTabFromHash 뒤로 옮기기   → test_index_hashchange_and_add_order FAIL
 """
+
+
+def test_name_links_go_to_chart_v5472():
+    """사용자 2026-12-20 "차트랑 종목 이렇게 … 차트만 보고싶을때가 더 많은데" — 이름 링크 = 차트, 칩 = 종목 페이지(ui.js 한 곳)."""
+    import json as _j, os as _o, shutil, subprocess
+    import pytest
+    src = open(_o.path.join(_o.path.dirname(_o.path.abspath(__file__)), "static", "ui.js"), encoding="utf-8").read()
+    assert src.count("nameLinks();") == 2                       # 처음 + 화면이 바뀔 때마다
+    assert src.index("nameLinks();") < src.index("    chips();")  # 칩(TradingView 링크용)보다 먼저 — 바꾼 링크에 칩이 두 번 안 붙게
+    if not shutil.which("node"):
+        pytest.skip("node 없음")
+    i = src.index("function coToChart("); j = src.index("{", i); d = 0
+    for k in range(j, len(src)):
+        d += (src[k] == "{") - (src[k] == "}")
+        if d == 0:
+            fn = src[i:k + 1]; break
+    js = fn + """
+console.log(JSON.stringify([coToChart('/company?q=053300','한국정보인증'), coToChart('/company?q=0013v0.KQ','삼진식품'),
+  coToChart('/company?q=053300','종목'), coToChart('/company?q=053300','정보'), coToChart('/company?q=053300','종목 정보 ›'),
+  coToChart('/company?q=%ED%95%9C','한'), coToChart('/company','x'), coToChart('/company?q=053300','  ')]))"""
+    out = _j.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out[0] == {"code": "053300", "chart": "https://www.tradingview.com/chart/?symbol=KRX:053300"}
+    assert out[1]["code"] == "0013V0"
+    assert out[2:] == [None] * 6

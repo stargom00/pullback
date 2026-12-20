@@ -70,5 +70,5 @@ function paint(){if(!D)return;const f=document.querySelector('input[name=f]:chec
   $('tk').innerHTML='<tr><th>+100% 도달일</th><th>종목</th><th>저점 대비 최고</th><th>도달 뒤</th><th>끝</th><th>깊은 눌림</th></tr>'+D.stock_top.map(e=>`<tr><td>${esc(e.date)}</td><td>${esc(e.name)}</td><td>${pc(e.peak_vs_low,1)}</td><td>${pc(e.peak_vs_p0,1)}</td><td class="mut">${e.end_date?esc(e.end_date.slice(0,7)):'진행 중'}</td><td>${pc(-e.max_pullback)}</td></tr>`).join('');
   paint()}catch(e){$('sub').textContent='못 불러왔어 — '+e.message}})();
 </script>
-<script src="/static/ui.js?v=5.460" defer></script>
+<script src="/static/ui.js?v=5.472" defer></script>
 </body></html>
