@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.474 [조건검색 스윙·장투 탭 — 사용자 2026-12-20 책 4.3 스윙(단기, Figure 104.1~104.4)·4.4 장투(중장기, Figure 108.1~108.6) 사진.
+        swing_screen.py: 거래량 이평 5>20>60 · 최근 5봉 안 20봉 신고거래량 · 20봉 전 대비 +5%(화면 토글) · 종가 5일선 ±2% + 기준봉 정보
+        (머리·절반·발바닥·눌림 거래량 ½·윗꼬리·230선, 표시 전용). long_screen.py: 5봉 전 60>120>240 · 99봉 전 120<240<500 · 5·20일선 5% ·
+        60·120일선 10%(토글) · 299봉 안 전봉 5배 거래량 5번(해석) · 종가 1,500원↑, 스팩 제외 + 230선·1년 최대 거래량 봉 정보.
+        app._maybe_build_screen_daily: KR 종가 확정 뒤 하루 한 번 전 종목 일봉 1000일을 한 번 받아 두 판정 → screen_daily.json(20일), GET /api/screen-daily.
+        static/screen.html 스윙·장투 탭(결과·조건식·책 읽는 법). 표시 전용 · 측정 전.]
 v5.473 [조건검색 /screen — 스캘핑·단타(국장) — 사용자 2026-12-20 "조건검색식을 홈에 만들어줘. 스캘핑단타, 스윙, 장투 세 카테고리고
         일단 스켈핑조건부터 보냇어. 공부하고 활용해서 만들어" (책 4.2 · Figure 94.1~94.6).
         scalp_screen.py(순수): B 1분 +0.5% · G 1분 거래량 2배 · C 일 +3% · D 오늘 거래량 ≥ 앞 3일 평균 1.5배(책 "50% 이상"을 G와 같은 읽기로 —
@@ -9678,7 +9684,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.473"
+VERSION = "v5.474"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14019,6 +14025,7 @@ async def _scheduler_loop():
                 await _maybe_run_weekly_money_flow()
             await _maybe_record_turnover_rank()   # v5.403: 거래대금 상위 순위 하루 1회(KR 종가 확정 뒤)
             await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
+            await _maybe_build_screen_daily()   # v5.474: 조건검색 스윙·장투 하루 1회(KR 종가 확정 뒤)
             await _maybe_build_theme_wide()   # v5.451: 네이버 테마 전체 쏠림 기록 하루 1회(새로 뜬 테마)
             await _maybe_build_sector_flow()   # v5.413: 섹터 수급(외국인·기관) 하루 1회(그날 값이 나온 뒤)
             await _maybe_collect_minute_bank()   # v5.417: 1분봉 훈련 자료(최근 6거래일 · 오늘은 종가 확정 뒤)
@@ -23933,6 +23940,145 @@ async def scalp_api(day: str = ""):
 @app.get("/screen")
 async def screen_page():
     return FileResponse("static/screen.html", headers=_NO_CACHE_HEADERS)
+
+
+# ── v5.474 조건검색 · 스윙(단기) · 장투(중장기) — swing_screen.py · long_screen.py ─────────────
+# 사용자 2026-12-20 책 4.3 스윙(Figure 104) · 4.4 장투(Figure 108) 사진. 둘 다 일봉 검색기라 KR 종가 확정(20:10) 뒤 하루 한 번,
+# 전 종목 일봉을 한 번 받아(1000일 ≈ 680봉 — 장투 C가 99봉전 500일선을 본다) 두 판정을 같이 한다.
+SCREEN_DAILY_PATH = _resolve_persistent_path("screen_daily.json")
+SCREEN_DAILY_KEEP = 20
+SCREEN_DAILY_DAYS = 1000
+_screen_daily_running = False
+_screen_daily_state = {"error": None, "at": None}
+
+
+def _screen_daily_load() -> dict:
+    try:
+        with open(SCREEN_DAILY_PATH, encoding="utf-8") as f:
+            d = _json.load(f)
+        return d if isinstance(d, dict) and isinstance(d.get("days"), dict) else {"days": {}}
+    except FileNotFoundError:
+        return {"days": {}}
+
+
+def _screen_daily_one(ticker: str, day: str):
+    """한 종목 → (스윙 판정, 장투 판정) · 실패 None · 그날 봉 없음 "stale"."""
+    import pandas as pd
+    import swing_screen as sw
+    import long_screen as lg
+    df = naver_kr.fetch_history(ticker, days=SCREEN_DAILY_DAYS)
+    if df is None or df.empty:
+        return None
+    df = _downcast(df)
+    df = df[df.index <= pd.Timestamp(day)]
+    bars = [(ts.strftime("%Y-%m-%d"), float(r["Open"]), float(r["High"]), float(r["Low"]), float(r["Close"]), float(r["Volume"]))
+            for ts, r in df.iterrows()]
+    if not bars or bars[-1][0] != day:
+        return "stale"
+    return sw.check(bars), lg.check(bars)
+
+
+def _screen_daily_build_blocking(day: str) -> str:
+    import scalp_screen as ss
+    from concurrent.futures import ThreadPoolExecutor
+    pages, st = naver_kr.fetch_market_pages()
+    targets = {}
+    for market, s in pages:
+        if s.get("itemCode") and ss.is_target(s):
+            targets[str(s["itemCode"])] = (f"{s['itemCode']}.{'KS' if market == 'KOSPI' else 'KQ'}", str(s["stockName"]))
+    if not targets:
+        raise RuntimeError(f"전 종목 시세 0건 — naver marketValue 실패({st})")
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        res = list(ex.map(lambda kv: (kv[0], _screen_daily_one(kv[1][0], day)), targets.items()))
+    sw_hits, lg_hits = [], []
+    n = {"fail": 0, "stale": 0, "sw_short": 0, "lg_short": 0, "spac": 0}
+    cs = {k: 0 for k in ("b", "f", "h", "g")}
+    cl = {k: 0 for k in ("a", "c", "e", "f", "l", "g")}
+    for code, r in res:
+        if r is None:
+            n["fail"] += 1
+            continue
+        if r == "stale":
+            n["stale"] += 1
+            continue
+        tk, name = targets[code]
+        s_r, l_r = r
+        if s_r is None:
+            n["sw_short"] += 1
+        else:
+            for k in cs:
+                cs[k] += bool(s_r[k])
+            if s_r["ok"]:
+                sw_hits.append({"code": code, "ticker": tk, "name": name, **s_r})
+        if "스팩" in name:                                  # 책 장투 대상에서 SPAC 제외
+            n["spac"] += 1
+        elif l_r is None:
+            n["lg_short"] += 1
+        else:
+            for k in cl:
+                cl[k] += bool(l_r[k])
+            if l_r["ok"]:
+                lg_hits.append({"code": code, "ticker": tk, "name": name, **l_r})
+    if n["fail"] > len(targets) * 0.2:
+        raise RuntimeError(f"일봉 실패 {n['fail']}/{len(targets)} — 저장 안 함")
+    sw_hits.sort(key=lambda x: (x["base"] or {}).get("ago", 9))
+    lg_hits.sort(key=lambda x: x["base"]["ago"])
+    stat = {"stocks": len(targets), **n, "swing": {**cs, "ok": len(sw_hits), "ok_g": sum(1 for x in sw_hits if x["ok_g"])},
+            "long": {**cl, "ok": len(lg_hits), "ok_f": sum(1 for x in lg_hits if x["ok_f"])}}
+    data = _screen_daily_load()
+    data["days"][day] = {"swing": sw_hits, "long": lg_hits, "stat": stat, "at": datetime.now(KST).isoformat(timespec="seconds")}
+    for old in sorted(data["days"])[:-SCREEN_DAILY_KEEP]:
+        data["days"].pop(old, None)
+    _save_json_atomic(SCREEN_DAILY_PATH, data)
+    return (f"{day} 전 종목 {len(targets)} · 일봉 실패 {n['fail']} · 그날 봉 없음 {n['stale']} | 스윙 거래량 정배열 {cs['b']} · 신고거래량 {cs['f']} · "
+            f"5일선 근접 {cs['h']} → {len(sw_hits)}(+5%까지 {stat['swing']['ok_g']}) | 장투 정배열 {cl['a']} · 과거 역배열 {cl['c']} · 5·20 근접 {cl['e']} · "
+            f"거래량 5배 5회 {cl['l']} · 1,500원↑ {cl['g']} → {len(lg_hits)}(60·120 근접까지 {stat['long']['ok_f']}) · 봉 부족 {n['lg_short']}")
+
+
+async def _maybe_build_screen_daily():
+    """스케줄러(4분마다) — 마지막 확정 거래일의 스윙·장투 검색 기록이 없으면 만든다(전 종목 일봉 · 몇 분). 유료 API 아님(naver)."""
+    global _screen_daily_running
+    if _screen_daily_running:
+        return
+    thru = _lp_watch_mod().confirmed_through("KR", datetime.now(KST).isoformat())
+    if not thru:
+        return
+    day = _last_kr_trading_day(thru)
+    try:
+        if day in _screen_daily_load()["days"]:
+            return
+    except (OSError, ValueError) as e:
+        print(f"[screen-daily] 파일 읽기 실패: {e}", flush=True)
+        return
+    _screen_daily_running = True
+    try:
+        t0 = time.time()
+        msg = await asyncio.get_event_loop().run_in_executor(_executor, _screen_daily_build_blocking, day)
+        _screen_daily_state.update(error=None, at=datetime.now(KST).isoformat(timespec="seconds"))
+        print(f"[screen-daily] {msg} · {time.time() - t0:.0f}초", flush=True)
+    except Exception as e:
+        _screen_daily_state.update(error=f"{type(e).__name__}: {e}", at=datetime.now(KST).isoformat(timespec="seconds"))
+        print(f"[screen-daily] ⚠️ 만들기 실패: {type(e).__name__}: {e}", flush=True)
+    finally:
+        _screen_daily_running = False
+
+
+@app.get("/api/screen-daily")
+async def screen_daily_api(day: str = ""):
+    """조건검색 · 스윙(단기)·장투(중장기) 그날 걸린 종목(GET·읽기 전용). day 없으면 마지막 기록일."""
+    import swing_screen as sw
+    import long_screen as lg
+    try:
+        data = _screen_daily_load()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+    days = sorted(data["days"])
+    d = day if day in data["days"] else (days[-1] if days else None)
+    rec = data["days"].get(d) or {}
+    return JSONResponse(_clean_nan({"ok": True, "day": d, "days": days, "swing": rec.get("swing") or [], "long": rec.get("long") or [],
+                                    "stat": rec.get("stat"), "state": _screen_daily_state,
+                                    "rule": {"swing": {"g": sw.G_MIN_PCT, "near": sw.NEAR_PCT, "pull": sw.PULL_VOL_MAX},
+                                             "long": {"e": lg.E_PCT, "f": lg.F_PCT, "l_x": lg.L_X, "l_times": lg.L_TIMES, "price": lg.G_MIN_CLOSE}}}))
 
 
 # ── v5.406 주도 섹터 판 — leaders.py ────────────────────────────────────────────────

@@ -91,8 +91,78 @@ ol.how{margin:0;padding-left:20px}ol.how li{margin:3px 0}
   </div>
 </section>
 
-<section id="p-swing" hidden><div class="box empty">스윙 조건식은 아직 없어 — 책 사진을 보내 주면 여기 채운다.</div></section>
-<section id="p-long" hidden><div class="box empty">장투 조건식은 아직 없어 — 책 사진을 보내 주면 여기 채운다.</div></section>
+<section id="p-swing" hidden>
+  <div class="box">
+    <h2>기준봉 뒤 5일선 근접 <span class="mut" id="sCnt"></span></h2>
+    <div class="bar" style="margin-bottom:6px">
+      <select class="dday" onchange="loadDaily(this.value)"></select>
+      <label><input type="checkbox" id="sG" checked onchange="paintDaily()"> 20일 +5%(G) 조건</label>
+      <label><input type="checkbox" id="sPull" onchange="paintDaily()"> 눌림 거래량 ½ 이하만</label>
+    </div>
+    <div class="mut" id="sStat"></div>
+    <div id="sList" style="margin-top:6px"><div class="empty">불러오는 중…</div></div>
+  </div>
+  <div class="box">
+    <h2>조건식 <span class="mut">책 4.3 스윙(단기) · B and F and G and H · 일봉</span></h2>
+    <table class="cond">
+      <tr><td>B</td><td>거래량 이평 5 &gt; 20 &gt; 60 — 거래량이 꾸준한 종목</td><td class="mut">그대로</td></tr>
+      <tr><td>F</td><td>최근 5봉 안에 <b>20봉 신고거래량</b> — 기준봉 후보</td><td class="mut">그대로</td></tr>
+      <tr><td>G</td><td>20봉 전 종가보다 <b>+5%</b> 이상 — 위 매물대가 없는 자리</td><td class="mut">켜고 끄기</td></tr>
+      <tr><td>H</td><td>종가가 <b>5일선 ±2%</b> 안 — 검색기의 핵심</td><td class="mut">그대로</td></tr>
+    </table>
+    <p class="mut help" style="margin:8px 0 0">장이 안 열려도 되는 검색기라 서버가 KR 종가 확정(20:10) 뒤 하루 한 번 전 종목을 본다. 기준봉 = 최근 5봉 안 20봉 신고거래량 봉 중 가장 최근 것(음봉이면 칩으로 알려 준다). 머리 = 고가, 발바닥 = 시가, 절반 = (시가+종가)/2. 측정 전.</p>
+  </div>
+  <div class="box">
+    <h2>읽는 법 <span class="mut">책 p.267~272</span></h2>
+    <ol class="how">
+      <li><b>장대 양봉(기준봉)은 바로 잡지 않는다</b> — 양봉을 피하고 음봉을 가까이. 지그시 눌리기를 기다린다.</li>
+      <li>눌릴 때 캔들 변동성은 작고, <b>거래량은 기준봉의 ½ 이하</b>로 바짝 말라야 좋다.</li>
+      <li>5일 안팎 기다리면 5일선이 올라온다 → 캔들이 <b>5일선 밑으로 쏙 들어오는 때가 1차 진입(공격)</b>. 대개 기준봉 몸통 절반 높이 — 거기 앞선 지지가 있으면 더 정교하다.</li>
+      <li><b>기준봉 발바닥(시가)까지 기다렸다 잡는 게 방어적 진입</b>(N자). 공격으로 잡았으면 발바닥에서 분할로 평단을 낮춘다.</li>
+      <li>1차 목표 = <b>기준봉 머리</b>. 손절 = 몸통 절반 또는 가까운 지지 이탈. <b>발바닥까지 깨지면 단기는 어렵다.</b></li>
+      <li>머리에서 윗꼬리+거래량이 아니라 기준봉에 준하는 캔들이 나오면 돌파 — 분봉과 같이 읽는다. 저항이 하나씩 뚫리면 매도도 분할.</li>
+      <li>기준봉에 <b>윗꼬리가 남는 모호한 모양</b>이면 5일선에서 바로 잡지 말고 발바닥까지 기다린다. 발바닥이 깨졌다 바로 회복하면 다시 본다.</li>
+      <li>기준봉 뒤 장대 음봉·윗꼬리에 압도적 거래량 = 힘을 쓴 것. 반등이 있어도 오래 못 간다(발바닥에서 잡으면 머리가 상한).</li>
+      <li>기준봉이 <b>230일선을 넘으며</b> 이런 흐름이 이어지면 장투(중장기) 쪽으로 본다.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="p-long" hidden>
+  <div class="box">
+    <h2>장기 추세 전환 자리 <span class="mut" id="lCnt"></span></h2>
+    <div class="bar" style="margin-bottom:6px">
+      <select class="dday" onchange="loadDaily(this.value)"></select>
+      <label><input type="checkbox" id="lF" checked onchange="paintDaily()"> 60·120일선 10%(F) 조건</label>
+      <label><input type="checkbox" id="l230" onchange="paintDaily()"> 230일선 위만</label>
+    </div>
+    <div class="mut" id="lStat"></div>
+    <div id="lList" style="margin-top:6px"><div class="empty">불러오는 중…</div></div>
+  </div>
+  <div class="box">
+    <h2>조건식 <span class="mut">책 4.4 장투(중장기) · A and C and E and F and L and G · 일봉</span></h2>
+    <table class="cond">
+      <tr><td>A</td><td>5봉 전 이평 <b>60 &gt; 120 &gt; 240</b> (정배열) — 장차 추세를 만들어 가야</td><td class="mut">그대로</td></tr>
+      <tr><td>C</td><td>99봉 전 이평 <b>500 &gt; 240 &gt; 120</b> (역배열) — 가장 기본이자 핵심</td><td class="mut">그대로</td></tr>
+      <tr><td>E</td><td>5일선·20일선이 <b>5%</b> 안으로 붙어 있음 — 단기 변동성이 작게</td><td class="mut">그대로</td></tr>
+      <tr><td>F</td><td>60일선·120일선이 <b>10%</b> 안</td><td class="mut">켜고 끄기</td></tr>
+      <tr><td>L</td><td>299봉 안에 거래량이 <b>전봉의 5배</b> 이상인 날 <b>5번</b> 이상 — 바닥에 돈이 들어온 흔적</td><td class="mut">해석 ⓘ</td></tr>
+      <tr><td>G</td><td>종가 <b>1,500원</b> 이상 — 동전주 거르기</td><td class="mut">그대로</td></tr>
+    </table>
+    <p class="mut help" style="margin:8px 0 0">L: 책 그림은 "전봉거래량대비 500% 이상". 전봉의 5배로 읽었다(증가율로 읽으면 6배). 대상에서 스팩도 뺐다(불성실공시·정리매매는 표시가 없어 못 뺀다). 99봉 전 500일선이 필요해서 약 600거래일(2년 반)이 안 된 종목은 판단하지 않는다. 기준봉 = 최근 1년(250봉) 최대 거래량 봉. 측정 전.</p>
+  </div>
+  <div class="box">
+    <h2>읽는 법 <span class="mut">책 p.276~277</span></h2>
+    <ol class="how">
+      <li>이 검색기는 이평선이 <b>역배열 → 정배열로 막 바뀐 때</b> 전후를 추려 준다.</li>
+      <li>캔들이 <b>230일선 아래에 머물다 뚫는 때</b>에 주목. 최근 1년 대비 기록적인 거래량 + <b>꼬리보다 몸통이 긴</b> 강한 기준봉이면 함박 미소.</li>
+      <li>돌파 뒤 바로 쏘지 않고 대개 1~2번 눌리며 추세를 만든다 — 어디까지? <b>그 기준봉의 발바닥 지지</b>까지. 장기 이평을 뚫으며 추세를 돌린 지지는 깨지기 몹시 어렵다.</li>
+      <li>눌림목을 기다렸다 잡는 게 편하다(먼저 들어갔으면 발바닥이 분할 매수 자리).</li>
+      <li>새 기준봉이 나오면 <b>두 기준봉 사이 간격</b>을 본다 — 한 달 간격이면 추세도 한 달쯤 더 갈 수 있다. 새 기준봉 거래량은 첫 기준봉에 육박해야.</li>
+      <li>전환됐다고 무조건 오르진 않는다 — 상향 하단을 이탈해 <b>지루한 박스 횡보</b>가 될 수 있다. 그땐 박스 지지에서 잡고 저항에서 놓는 스윙으로, 아래 지지에서 분할 매수로 대응.</li>
+    </ol>
+  </div>
+</section>
 </div>
 <script>
 // v5.473 조건검색 — 사용자 2026-12-20 "조건검색식을 홈에 만들어줘. 스캘핑단타, 스윙, 장투 세 카테고리고 일단 스켈핑조건부터"
@@ -113,9 +183,41 @@ function hitHtml(h){const move=h.first_px>0?(h.px/h.first_px-1)*100:null;
     `<span class="chip">1분 ${sgn(h.b_pct)}% · 거래량 ${h.g_x==null?'∞':h.g_x+'배'}</span><span class="chip">일 거래량 ${h.d_x==null?'-':h.d_x+'배'}</span>`+
     `<span class="chip">${(+h.value_eok||0).toLocaleString('en-US')}억</span>${h.count>1?`<span class="chip">${h.count}번 · 마지막 ${hm(h.last_at)}</span>`:''}`+
     `${move==null?'':`<span class="chip ${move>=0?'good':''}">걸린 뒤 ${sgn(move)}%</span>`}</span></div>`}
+function won(v){return v==null||!isFinite(v)?'-':Math.round(+v).toLocaleString('en-US')}
+function md(d){return String(d||'').slice(5)}
+function swingKeep(h,o){return (!o.g||h.ok_g)&&(!o.pull||h.base&&h.base.pull_ok===true)}
+function longKeep(h,o){return (!o.f||h.ok_f)&&(!o.above||h.now&&h.now.above_230===true)}
+function swingHtml(h){const b=h.base||{},n=h.now||{};
+  return `<div class="hit"><span class="t">${md(b.date)}</span><span class="nm"><a href="/company?q=${esc(h.code)}">${esc(h.name)}</a></span>`+
+    `<span class="r">${won(n.close)}</span><span class="facts">`+
+    `<span class="chip ${b.bull?'good':'warn'}">기준봉 ${b.ago===0?'오늘':b.ago+'일 전'} · ${b.bull?'양봉':'음봉'}${b.chg_pct==null?'':' '+sgn(b.chg_pct)+'%'}</span>`+
+    `${b.upper_wick>=0.3?'<span class="chip warn">윗꼬리 → 발바닥까지</span>':''}`+
+    `${b.pull_vol_x==null?'':`<span class="chip ${b.pull_ok?'good':''}">눌림 거래량 ${b.pull_vol_x}배</span>`}`+
+    `<span class="chip ${n.zone==='발바닥 아래'?'warn':''}">${esc(n.zone||'')}</span><span class="chip">5일선 ${sgn(h.near_pct,2)}%</span>`+
+    `<span class="chip">20일 ${sgn(h.g_pct)}%</span>${n.above_230?'<span class="chip good">230선 위</span>':''}`+
+    `<span class="chip">머리 ${won(b.high)} · 절반 ${won(b.half)} · 발바닥 ${won(b.open)}</span></span></div>`}
+function longHtml(h){const b=h.base||{},n=h.now||{};
+  return `<div class="hit"><span class="t">${md(b.date)}</span><span class="nm"><a href="/company?q=${esc(h.code)}">${esc(h.name)}</a></span>`+
+    `<span class="r">${won(n.close)}</span><span class="facts">`+
+    `<span class="chip ${n.above_230?'good':''}">230선 ${n.above_230==null?'-':n.above_230?'위':'아래'}</span>`+
+    `<span class="chip">1년 최대 거래량 ${b.ago}일 전 · ${b.bull?'양봉':'음봉'}${b.body_gt_wick?' · 몸통>꼬리':''}</span>`+
+    `${b.crossed_230?'<span class="chip good">그날 230선 돌파</span>':''}<span class="chip">발바닥 ${won(b.open)} 대비 ${sgn(n.vs_base_open_pct)}%</span>`+
+    `<span class="chip">5·20 ${h.e_pct}%</span><span class="chip">60·120 ${h.f_pct}%</span><span class="chip">거래량 5배 ${h.spikes}번</span></span></div>`}
+function dailyStat(j,k){const s=j&&j.stat;if(!j||!j.day)return '아직 기록이 없어 — KR 종가 확정(20:10) 뒤 하루 한 번 만든다.';if(!s)return j.day;const x=s[k]||{};
+  return k==='swing'?`${j.day} 종가 기준 · 전 종목 ${s.stocks.toLocaleString('en-US')} → 거래량 정배열 ${x.b} · 신고거래량 ${x.f} · 5일선 근접 ${x.h} → 셋 다 ${x.ok} (G까지 ${x.ok_g})`+(s.fail?` · 일봉 실패 ${s.fail}`:'')
+    :`${j.day} 종가 기준 · 전 종목 ${s.stocks.toLocaleString('en-US')} → 정배열 ${x.a} · 과거 역배열 ${x.c} · 5·20 근접 ${x.e} · 거래량 흔적 ${x.l} → 다 ${x.ok} (F까지 ${x.ok_f}) · 2년 반 미만 ${s.lg_short}`}
 // ── 화면 ──
 const $=id=>document.getElementById(id);let J=null;
-function tab(t){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));['scalp','swing','long'].forEach(k=>$('p-'+k).hidden=k!==t);try{history.replaceState(null,'','#'+t)}catch(e){}}
+function tab(t){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));['scalp','swing','long'].forEach(k=>$('p-'+k).hidden=k!==t);try{history.replaceState(null,'','#'+t)}catch(e){}if(t!=='scalp'&&!D)loadDaily('')}
+let D=null;
+function paintDaily(){if(!D)return;const sw=(D.swing||[]).filter(h=>swingKeep(h,{g:$('sG').checked,pull:$('sPull').checked})),lg=(D.long||[]).filter(h=>longKeep(h,{f:$('lF').checked,above:$('l230').checked}));
+  $('sCnt').textContent=`${sw.length} / ${(D.swing||[]).length}종목`;$('lCnt').textContent=`${lg.length} / ${(D.long||[]).length}종목`;
+  $('sStat').textContent=dailyStat(D,'swing');$('lStat').textContent=dailyStat(D,'long');
+  $('sList').innerHTML=sw.length?sw.map(swingHtml).join(''):'<div class="empty">조건에 맞는 종목이 없어</div>';
+  $('lList').innerHTML=lg.length?lg.map(longHtml).join(''):'<div class="empty">조건에 맞는 종목이 없어</div>'}
+async function loadDaily(day){try{const r=await fetch('/api/screen-daily'+(day?'?day='+encodeURIComponent(day):''),{cache:'no-store'});D=await r.json();if(!D.ok)throw new Error(D.error||r.status);
+  const opts=(D.days||[]).slice().reverse().map(d=>`<option${d===D.day?' selected':''}>${d}</option>`).join('')||'<option>기록 없음</option>';document.querySelectorAll('.dday').forEach(s=>s.innerHTML=opts);paintDaily()}
+  catch(e){['sList','lList'].forEach(id=>$(id).innerHTML='<div class="empty">못 불러왔어 — '+esc(e.message)+'</div>')}}
 function paint(){if(!J)return;const o={onlyH:$('onlyH').checked,hideEarly:$('hideEarly').checked};const rows=(J.hits||[]).filter(h=>keep(h,o));
   $('cnt').textContent=(J.hits||[]).length?`${rows.length} / ${(J.hits||[]).length}종목`:'';$('stat').textContent=statText(J);
   $('list').innerHTML=rows.length?rows.map(hitHtml).join(''):`<div class="empty">${(J.hits||[]).length?'필터에 맞는 종목이 없어':'아직 걸린 종목이 없어'}</div>`}
