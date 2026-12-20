@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.471 [관찰종목 페이지 /watch — 사용자 2026-12-20 "관찰종목 6종목있지. 그거 클릭하면 종목 보이고 수정이나 삭제 가능하게 페이지 연결해줘"
+        static/watch.html: 목록(이름 = 트레이딩뷰 · 종목 칩 = /company · 추가일·추가 때 가격) + 메모 수정 · 삭제(확인 창) · 위 칸에서 추가(이름은 /api/resolve로 코드 찾음).
+        쓰기는 기존 한 종목 단위 POST /api/watch-list/upsert·/remove 그대로(새 쓰기 경로 없음). 홈의 관찰종목 타일·줄이 /watch로 간다.]
 v5.470 [모의투자를 플스포 돌려차기로 교체 — 사용자 2026-12-17 "아니 rsi30아래 이거 하지마. 그 매매는 안해이제. 플스포 매매법으로할꺼야"]
   · 사용자 선택: 종목 "셋다 각 탭으로"(L 테마 대장주 · P 눌림 추적 전체 · W 내 관찰종목) · 매수 "0.382·0.5·0.618 3분할" ·
     매도 "전고점 절반 + 5일선 이탈" · 손절 = 상승 시작점 종가 이탈 전량 · 기존 저점 계좌 "지우기"(mock_invest.json 삭제).
@@ -9664,7 +9667,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.470"
+VERSION = "v5.471"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -24657,6 +24660,12 @@ async def _ab_startup_repair():
             print(f"[{name}] {await loop.run_in_executor(_executor, fn)}", flush=True)
         except Exception as e:
             print(f"[{name}] 실패: {type(e).__name__}: {e}", flush=True)
+
+
+@app.get("/watch")
+async def watch_page():
+    """v5.471 관찰종목 보기·메모 수정·삭제(쓰기는 /api/watch-list/upsert·/remove 한 종목 단위)."""
+    return FileResponse("static/watch.html", headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/board")

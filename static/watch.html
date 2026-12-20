@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>관찰종목</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--up:#c8402f;--dn:#2f62c8}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--up:#ef6f5e;--dn:#6f9bf0;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.5}
+.wrap{max-width:720px;margin:0 auto;padding:18px max(16px,env(safe-area-inset-left)) 96px}
+h1{font-size:20px;margin:0 0 12px;display:flex;align-items:baseline;gap:8px}h1 em{font-style:normal;font-size:13px;color:var(--n-muted);font-weight:500}
+form.add{display:flex;gap:6px;background:var(--n-panel);border:1px solid var(--n-line2);border-radius:12px;padding:8px 10px;flex-wrap:wrap}
+form.add input{font:inherit;font-size:16px;border:0;outline:0;background:transparent;color:var(--n-text);min-width:0}
+form.add #aq{flex:1 1 140px}form.add #am{flex:2 1 180px;border-left:1px solid var(--n-line);padding-left:8px}
+button{font:inherit;font-size:13px;border:1px solid var(--n-line2);background:var(--n-panel);color:var(--n-text);border-radius:9px;padding:6px 11px;cursor:pointer;white-space:nowrap}
+button.pri{background:var(--n-accent);border-color:var(--n-accent);color:#fff;font-weight:600}
+button.del{color:var(--up)}
+#msg{font-size:12px;color:var(--n-muted);min-height:18px;margin:4px 4px 0}
+.list{margin-top:10px;background:var(--n-panel);border:1px solid var(--n-line);border-radius:14px;overflow:hidden}
+.it{padding:11px 14px;border-top:1px solid var(--n-line)}.it:first-child{border-top:0}
+.top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.top a.nm{color:var(--n-text);font-weight:700;font-size:15px;text-decoration:none}.top a.nm:hover{text-decoration:underline}
+.top a.co{font-size:11px;color:var(--n-accent);text-decoration:none;border:1px solid var(--n-line2);border-radius:6px;padding:0 6px}
+.mut{color:var(--n-muted);font-size:12px}.mono{font-family:'IBM Plex Mono',monospace}
+.top .sp{flex:1}
+.memo{margin-top:4px;font-size:13px;white-space:pre-wrap;word-break:break-word}.memo.none{color:var(--n-muted)}
+.ed{display:flex;gap:6px;margin-top:6px}.ed textarea{flex:1;font:inherit;font-size:16px;border:1px solid var(--n-line2);border-radius:8px;padding:6px 8px;background:var(--n-bg);color:var(--n-text);resize:vertical;min-height:38px}
+.acts{display:flex;gap:6px}
+.empty{padding:22px;text-align:center;color:var(--n-muted)}
+</style></head>
+<body><div class="wrap">
+<h1>👀 관찰종목 <em id="cnt"></em></h1>
+<form class="add" onsubmit="return addIt(event)">
+  <input id="aq" placeholder="종목 이름·코드·미국 티커" autocomplete="off" enterkeyhint="next">
+  <input id="am" placeholder="메모(선택)" autocomplete="off" enterkeyhint="done">
+  <button class="pri" type="submit">추가</button>
+</form>
+<div id="msg"></div>
+<div class="list" id="list"><div class="empty">불러오는 중…</div></div>
+<p class="mut" style="margin:10px 4px">이름 = 트레이딩뷰 차트 · <b>종목</b> = 종목 페이지. 봇의 <code>관찰종목</code>·<code>+이름</code>과 같은 목록이야(봇 07:00 알림도 이걸 읽음).</p>
+</div>
+<script>
+// v5.471 관찰종목 보기·메모 수정·삭제 — 사용자 2026-12-20 "관찰종목 6종목있지. 그거 클릭하면 종목 보이고 수정이나 삭제 가능하게 페이지 연결해줘"
+// 쓰기는 기존 한 종목 단위 POST(/api/watch-list/upsert · /remove) 그대로 — 목록 통째 저장 경로 없음.
+// ── 순수 함수(test_watch_page.py가 node로 실행) ──
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function isKr(t){return /^[0-9][0-9A-Z]{5}$/.test(String(t||''))}
+function tvUrl(t){return 'https://www.tradingview.com/chart/?symbol='+encodeURIComponent(isKr(t)?'KRX:'+t:t)}
+function fmtPx(p,t){if(p==null||p==='')return '';const n=+p;if(!isFinite(n))return '';return isKr(t)?Math.round(n).toLocaleString('en-US')+'원':'$'+n.toFixed(2)}
+function addTarget(q){q=(q||'').trim();if(!q)return null;if(isKr(q.toUpperCase()))return{ticker:q.toUpperCase()};if(/^[A-Za-z][A-Za-z.\-]{0,5}$/.test(q))return{ticker:q.toUpperCase()};return{lookup:q}}
+function rowHtml(it,i){const t=it.ticker,memo=it.memo||'';
+  return `<div class="it" id="it${i}"><div class="top"><a class="nm" data-ui-co="1" href="${tvUrl(t)}" target="_blank" rel="noopener">${esc(it.name||t)}</a>${isKr(t)?`<a class="co" href="/company?q=${encodeURIComponent(t)}">종목</a>`:''}<span class="mut mono">${esc(t)}</span><span class="sp"></span><span class="mut">${esc((it.added||'').slice(5))} 추가${it.price_at_add?' · '+esc(fmtPx(it.price_at_add,t)):''}</span></div>
+  <div class="memo${memo?'':' none'}" id="mm${i}">${memo?esc(memo):'메모 없음'}</div>
+  <div class="ed" id="ed${i}" hidden><textarea id="ta${i}" maxlength="200">${esc(memo)}</textarea><div class="acts" style="flex-direction:column"><button class="pri" onclick="saveMemo(${i})">저장</button><button onclick="edit(${i},false)">취소</button></div></div>
+  <div class="acts" style="margin-top:6px" id="ac${i}"><button onclick="edit(${i},true)">메모 수정</button><button class="del" onclick="del(${i})">삭제</button></div></div>`}
+// ── 화면 ──
+let ITEMS=[];
+const $=id=>document.getElementById(id);
+function say(t){$('msg').textContent=t||''}
+async function post(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)throw new Error(j.error||('HTTP '+r.status));return j}
+function render(){$('cnt').textContent=ITEMS.length+'종목';$('list').innerHTML=ITEMS.length?ITEMS.map(rowHtml).join(''):'<div class="empty">아직 없어 — 위에서 추가해</div>'}
+async function load(){try{const r=await fetch('/api/watch-list',{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.error||r.status);ITEMS=j.items||[];render()}catch(e){$('list').innerHTML='<div class="empty">못 불러왔어 — '+esc(e.message)+'</div>'}}
+function edit(i,on){$('ed'+i).hidden=!on;$('ac'+i).hidden=on;$('mm'+i).hidden=on;if(on)$('ta'+i).focus()}
+async function saveMemo(i){const it=ITEMS[i],memo=$('ta'+i).value.trim();try{const j=await post('/api/watch-list/upsert',{ticker:it.ticker,memo});ITEMS[i]=j.item;render();say(`${it.name} 메모 저장`)}catch(e){say('저장 실패 — '+e.message)}}
+async function del(i){const it=ITEMS[i];if(!confirm(`${it.name||it.ticker} 관찰에서 뺄까?`))return;try{await post('/api/watch-list/remove',{ticker:it.ticker});ITEMS.splice(i,1);render();say(`${it.name} 뺌`)}catch(e){say('삭제 실패 — '+e.message)}}
+async function addIt(e){e.preventDefault();const t=addTarget($('aq').value),memo=$('am').value.trim();if(!t)return false;
+  try{let ticker=t.ticker,name;if(t.lookup){say('찾는 중…');const r=await fetch('/api/resolve?q='+encodeURIComponent(t.lookup));const j=await r.json();if(!j.ok){say(j.error||'못 찾았어');return false}ticker=j.code;name=j.name}
+    const body={ticker,memo,source:'web'};if(name)body.name=name;const j=await post('/api/watch-list/upsert',body);
+    say(j.created?`${j.item.name} 추가`:`${j.item.name} — 이미 있어서 메모만 바꿈`);$('aq').value='';$('am').value='';await load()}catch(err){say('추가 실패 — '+err.message)}return false}
+load();
+</script>
+<script src="/static/ui.js?v=5.460" defer></script>
+</body></html>
