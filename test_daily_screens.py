@@ -109,6 +109,11 @@ def test_build_end_to_end(monkeypatch, tmp_path):
     targets = 5                                                        # 픽스처 11줄 중 ETF 6개 빠짐
     assert data["stat"]["stocks"] == targets and data["stat"]["fail"] == 0
     assert len(data["swing"]) == targets and all(h["ok"] for h in data["swing"]), msg   # 다 두산 일봉이라 다 걸린다
+    # v5.481 내일 후보 — 같은 일봉으로 같이 판정(5종목 다 같은 두산이라 걸리면 5, 안 걸리면 0)
+    import tomorrow_screen as tm
+    t = tm.check(B[:[b[0] for b in B].index(hit_day) + 1])
+    assert data["stat"]["tomorrow"]["ok"] == (targets if t["ok"] else 0) and len(data["tomorrow"]) == data["stat"]["tomorrow"]["ok"]
+    assert data["stat"]["tomorrow"]["near"] == (targets if t["near"] else 0) and "내일 후보" in msg
     c = TestClient(app.app)
     monkeypatch.setattr(app, "_auth_gate", None, raising=False)
     r = c.get("/api/screen-daily", headers={"X-API-Token": os.environ.get("API_READ_TOKEN", "")})

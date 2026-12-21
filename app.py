@@ -5,6 +5,13 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.481 [내일 후보 — 사용자 2026-12-22 책 저자 단타 재료 4종목 차트 + "내가 어려운게 신규진입할 종목을 찾는일인데, 전날 내가 해야될일이
+  뭔지 알려줘" → Claude 제안 "스캐너가 매일 밤 자동으로 걸러서 '내일 후보' 목록과 봇 알림으로" → "응".
+  tomorrow_screen.py(순수): ① 박스 위쪽 띠(앞 20봉 종가 최고~고가 최고) — 종가가 종가 최고 −5% 안 · 띠 위로는 아직 못 나감 ② 5>20>60 · 230선 위.
+  ★ = 거래량 ≥ 앞 50봉 평균(정렬). 위 매물(1년 중 띠 위 +30% 구간 거래 비중)·1년 고점 표시. 숫자 전부 Claude 어림값 — 예시 4종목을 보고
+  고른 정의(60봉 고가 최고는 0/4, 20봉 띠는 ①에 3/4)라 검증 아님. 기울어진 추세선(비나텍)은 못 잡는다.
+  스윙·장투와 같은 밤 일봉으로 같이 판정(_screen_daily_one 3번째 값) → screen_daily.json "tomorrow"(거래량 큰 순 40) · /screen "내일 후보" 탭 ·
+  /api/screen-daily를 봇 읽기에 추가(얼마냐봇 v3.32 밤 20:15~ 알림). 내일 후보가 없는 옛 판(12-21)은 한 번 다시 만든다. 측정 전.]
 v5.480 [S1 손절선에 여유 −3% — 사용자 2026-12-22 "너무 타이트하게 하면안될거같아 … +-3%정도 여유" → "응 스윙이면 내려야지. 여유있게하자".
   손절선 = max(몸통 절반 × 0.97, 발바닥)(발바닥 하한 = Claude 제안, 사용자 "응"). book_mock.S1_STOP "half3"·S1_BUF 0.03. v5.479 "half"(여유 없음)로
   바뀐 후보·주문·보유도 다음 처리 때 다시 계산. 오늘 밤 과거 검증(docs/book_mock_half.md)도 이 정의로 수정(실행 전).]
@@ -9504,6 +9511,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/fib-pullback",       # v5.460 눌림 추적(GET·읽기 전용)
     "/api/held-list",           # v5.462 보유 목록(토스 + 저점 기록 + 직접, GET)
     "/api/lynch",               # v5.476 피터린치 종목(GET·읽기 전용 — lynch_api 본문에 쓰기 없음, 일봉 조회만)
+    "/api/screen-daily",        # v5.481 조건검색 스윙·장투·내일 후보 기록(GET·읽기 전용 — screen_daily_api 본문은 파일 읽기만)
     "/api/lynch/news",          # v5.476 쌓인 주요 뉴스(GET·읽기 전용)
     "/api/mock",                # v5.469 모의투자 현황(GET·읽기 전용 — mock_api 본문에 쓰기 없음)
     "/api/watch-list",          # v5.410 관찰 종목 한 목록(봇 07:00·관찰종목 명령이 읽음)
@@ -9708,7 +9716,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.480"
+VERSION = "v5.481"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -24279,6 +24287,7 @@ async def screen_page():
 SCREEN_DAILY_PATH = _resolve_persistent_path("screen_daily.json")
 SCREEN_DAILY_KEEP = 20
 SCREEN_DAILY_DAYS = 1000
+TOMORROW_KEEP = 40          # v5.481 내일 후보 저장 수(거래량 배수 큰 순, 어림값)
 _screen_daily_running = False
 _screen_daily_state = {"error": None, "at": None}
 
@@ -24293,10 +24302,11 @@ def _screen_daily_load() -> dict:
 
 
 def _screen_daily_one(ticker: str, day: str):
-    """한 종목 → (스윙 판정, 장투 판정) · 실패 None · 그날 봉 없음 "stale"."""
+    """한 종목 → (스윙 판정, 장투 판정, 내일 후보 판정) · 실패 None · 그날 봉 없음 "stale"."""
     import pandas as pd
     import swing_screen as sw
     import long_screen as lg
+    import tomorrow_screen as tm
     df = naver_kr.fetch_history(ticker, days=SCREEN_DAILY_DAYS)
     if df is None or df.empty:
         return None
@@ -24306,7 +24316,7 @@ def _screen_daily_one(ticker: str, day: str):
             for ts, r in df.iterrows()]
     if not bars or bars[-1][0] != day:
         return "stale"
-    return sw.check(bars), lg.check(bars)
+    return sw.check(bars), lg.check(bars), tm.check(bars)
 
 
 def _screen_daily_build_blocking(day: str) -> str:
@@ -24321,8 +24331,9 @@ def _screen_daily_build_blocking(day: str) -> str:
         raise RuntimeError(f"전 종목 시세 0건 — naver marketValue 실패({st})")
     with ThreadPoolExecutor(max_workers=8) as ex:
         res = list(ex.map(lambda kv: (kv[0], _screen_daily_one(kv[1][0], day)), targets.items()))
-    sw_hits, lg_hits = [], []
+    sw_hits, lg_hits, tm_hits = [], [], []
     n = {"fail": 0, "stale": 0, "sw_short": 0, "lg_short": 0, "spac": 0}
+    ct = {"near": 0, "aligned": 0, "ok": 0, "ok_vol": 0}
     cs = {k: 0 for k in ("b", "f", "h", "g")}
     cl = {k: 0 for k in ("a", "c", "e", "f", "l", "g")}
     for code, r in res:
@@ -24333,7 +24344,14 @@ def _screen_daily_build_blocking(day: str) -> str:
             n["stale"] += 1
             continue
         tk, name = targets[code]
-        s_r, l_r = r
+        s_r, l_r, t_r = r
+        if t_r is not None:
+            ct["near"] += t_r["near"]
+            ct["aligned"] += t_r["aligned"]
+            if t_r["ok"]:
+                ct["ok"] += 1
+                ct["ok_vol"] += t_r["vol_ok"]
+                tm_hits.append({"code": code, "ticker": tk, "name": name, **t_r})
         if s_r is None:
             n["sw_short"] += 1
         else:
@@ -24354,16 +24372,19 @@ def _screen_daily_build_blocking(day: str) -> str:
         raise RuntimeError(f"일봉 실패 {n['fail']}/{len(targets)} — 저장 안 함")
     sw_hits.sort(key=lambda x: (x["base"] or {}).get("ago", 9))
     lg_hits.sort(key=lambda x: x["base"]["ago"])
-    stat = {"stocks": len(targets), **n, "swing": {**cs, "ok": len(sw_hits), "ok_g": sum(1 for x in sw_hits if x["ok_g"])},
+    tm_hits.sort(key=lambda x: -(x["vol_x"] or 0))
+    tm_hits = tm_hits[:TOMORROW_KEEP]
+    stat = {"stocks": len(targets), **n, "tomorrow": ct, "swing": {**cs, "ok": len(sw_hits), "ok_g": sum(1 for x in sw_hits if x["ok_g"])},
             "long": {**cl, "ok": len(lg_hits), "ok_f": sum(1 for x in lg_hits if x["ok_f"])}}
     data = _screen_daily_load()
-    data["days"][day] = {"swing": sw_hits, "long": lg_hits, "stat": stat, "at": datetime.now(KST).isoformat(timespec="seconds")}
+    data["days"][day] = {"swing": sw_hits, "long": lg_hits, "tomorrow": tm_hits, "stat": stat, "at": datetime.now(KST).isoformat(timespec="seconds")}
     for old in sorted(data["days"])[:-SCREEN_DAILY_KEEP]:
         data["days"].pop(old, None)
     _save_json_atomic(SCREEN_DAILY_PATH, data)
     return (f"{day} 전 종목 {len(targets)} · 일봉 실패 {n['fail']} · 그날 봉 없음 {n['stale']} | 스윙 거래량 정배열 {cs['b']} · 신고거래량 {cs['f']} · "
             f"5일선 근접 {cs['h']} → {len(sw_hits)}(+5%까지 {stat['swing']['ok_g']}) | 장투 정배열 {cl['a']} · 과거 역배열 {cl['c']} · 5·20 근접 {cl['e']} · "
-            f"거래량 5배 5회 {cl['l']} · 1,500원↑ {cl['g']} → {len(lg_hits)}(60·120 근접까지 {stat['long']['ok_f']}) · 봉 부족 {n['lg_short']}")
+            f"거래량 5배 5회 {cl['l']} · 1,500원↑ {cl['g']} → {len(lg_hits)}(60·120 근접까지 {stat['long']['ok_f']}) · 봉 부족 {n['lg_short']}"
+            f" | 내일 후보 박스 위쪽 근접 {ct['near']} · 정배열+230선 위 {ct['aligned']} → 둘 다 {ct['ok']}(거래량 평균↑ {ct['ok_vol']}) · 저장 {len(tm_hits)}")
 
 
 async def _maybe_build_screen_daily():
@@ -24376,7 +24397,8 @@ async def _maybe_build_screen_daily():
         return
     day = _last_kr_trading_day(thru)
     try:
-        if day in _screen_daily_load()["days"]:
+        rec = _screen_daily_load()["days"].get(day)
+        if rec is not None and "tomorrow" in rec:          # v5.481 전 기록(내일 후보 없음)은 한 번 다시 만든다
             return
     except (OSError, ValueError) as e:
         print(f"[screen-daily] 파일 읽기 실패: {e}", flush=True)
@@ -24406,10 +24428,14 @@ async def screen_daily_api(day: str = ""):
     days = sorted(data["days"])
     d = day if day in data["days"] else (days[-1] if days else None)
     rec = data["days"].get(d) or {}
+    import tomorrow_screen as tm
     return JSONResponse(_clean_nan({"ok": True, "day": d, "days": days, "swing": rec.get("swing") or [], "long": rec.get("long") or [],
+                                    "tomorrow": rec.get("tomorrow"),
                                     "stat": rec.get("stat"), "state": _screen_daily_state,
                                     "rule": {"swing": {"g": sw.G_MIN_PCT, "near": sw.NEAR_PCT, "pull": sw.PULL_VOL_MAX},
-                                             "long": {"e": lg.E_PCT, "f": lg.F_PCT, "l_x": lg.L_X, "l_times": lg.L_TIMES, "price": lg.G_MIN_CLOSE}}}))
+                                             "long": {"e": lg.E_PCT, "f": lg.F_PCT, "l_x": lg.L_X, "l_times": lg.L_TIMES, "price": lg.G_MIN_CLOSE},
+                                             "tomorrow": {"lookback": tm.RES_LOOKBACK, "near": tm.NEAR_PCT, "vol_x": tm.VOL_X, "vol_lookback": tm.VOL_LOOKBACK,
+                                                          "ma_long": tm.MA_LONG, "supply_band": tm.SUPPLY_BAND}}}))
 
 
 # ── v5.406 주도 섹터 판 — leaders.py ────────────────────────────────────────────────
