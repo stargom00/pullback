@@ -1,0 +1,184 @@
+{
+ "run_window": "KR 전용 측정 — KR 거래일엔 20:10 이후 ~ 다음 거래일 08:00 전",
+ "stamp": {
+  "run_at_local": "2026-12-22 00:47:58 ",
+  "run_at_kst": "2026-12-21 20:47:58 KST",
+  "local_tz_utc_offset_hours": 13.0,
+  "kr_last_bar_max": "2026-12-21",
+  "us_last_bar_max": null,
+  "kr_last_bar_mode": "2026-12-21",
+  "kr_tickers_with_older_last_bar": 0
+ },
+ "universe": 2546,
+ "fetch_fail": 0,
+ "dirty_excluded": 388,
+ "used": 2158,
+ "crosscheck": {
+  "n": 20,
+  "bad": 0
+ },
+ "period": [
+  "2024-06-03",
+  "2026-12-21"
+ ],
+ "swing_signals": 46929,
+ "dry_x": 0.5,
+ "z_need": 1.96,
+ "judge": {
+  "S1": {
+   "verdict": "기각",
+   "all": {
+    "n": 4707,
+    "mean": -0.351,
+    "median": -2.21,
+    "win_pct": 37.5,
+    "z": -1.06,
+    "median_days": 5.0,
+    "how": {
+     "stop": 2676,
+     "exit": 1583,
+     "time": 448
+    }
+   },
+   "a": {
+    "n": 2062,
+    "mean": -0.667,
+    "median": -2.34,
+    "win_pct": 36.4,
+    "z": -1.25,
+    "median_days": 5.0,
+    "how": {
+     "stop": 1182,
+     "exit": 658,
+     "time": 222
+    }
+   },
+   "b": {
+    "n": 2645,
+    "mean": -0.104,
+    "median": -2.08,
+    "win_pct": 38.4,
+    "z": -0.25,
+    "median_days": 5.0,
+    "how": {
+     "stop": 1494,
+     "exit": 925,
+     "time": 226
+    }
+   },
+   "halves_same": true,
+   "z_need": 1.96
+  },
+  "S2": {
+   "verdict": "기각",
+   "all": {
+    "n": 4019,
+    "mean": -0.187,
+    "median": -1.34,
+    "win_pct": 25.2,
+    "z": -0.88,
+    "median_days": 1.0,
+    "how": {
+     "stop": 3333,
+     "exit": 592,
+     "time": 94
+    }
+   },
+   "a": {
+    "n": 1712,
+    "mean": -0.417,
+    "median": -1.435,
+    "win_pct": 23.5,
+    "z": -1.26,
+    "median_days": 1.0,
+    "how": {
+     "stop": 1439,
+     "exit": 229,
+     "time": 44
+    }
+   },
+   "b": {
+    "n": 2307,
+    "mean": -0.016,
+    "median": -1.27,
+    "win_pct": 26.4,
+    "z": -0.06,
+    "median_days": 1.0,
+    "how": {
+     "stop": 1894,
+     "exit": 363,
+     "time": 50
+    }
+   },
+   "halves_same": true,
+   "z_need": 1.96
+  }
+ },
+ "plain": {
+  "S1": {
+   "n": 7790,
+   "mean": -0.36,
+   "median": -1.55,
+   "win_pct": 40.3,
+   "z": -1.22,
+   "median_days": 4.0,
+   "how": {
+    "stop": 4134,
+    "exit": 3104,
+    "time": 552
+   }
+  },
+  "S2": {
+   "n": 7519,
+   "mean": -0.163,
+   "median": -1.16,
+   "win_pct": 29.0,
+   "z": -0.88,
+   "median_days": 1.0,
+   "how": {
+    "stop": 5948,
+    "exit": 1445,
+    "time": 126
+   }
+  }
+ },
+ "open_left": {
+  "S1": 83,
+  "S2": 36
+ },
+ "account": {
+  "S1": {
+   "ret_pct": -27.79,
+   "mdd_pct": -51.41,
+   "bench_pct": -10.24,
+   "closed": 258,
+   "win_pct": 40,
+   "missed": {
+    "slots_full": 4450,
+    "below_stop": 736,
+    "broke": 3084,
+    "dry_fail": 3276,
+    "above_target": 1459,
+    "expired": 206,
+    "held": 44
+   }
+  },
+  "S2": {
+   "ret_pct": -51.96,
+   "mdd_pct": -58.51,
+   "bench_pct": -10.24,
+   "closed": 474,
+   "win_pct": 24,
+   "missed": {
+    "dry_fail": 3576,
+    "broke": 2342,
+    "slots_full": 3375,
+    "expired": 3665
+   }
+  }
+ },
+ "filtered_bases": {
+  "S1": 4142,
+  "S2": 3692
+ }
+}
