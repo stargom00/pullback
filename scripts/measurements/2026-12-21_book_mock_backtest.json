@@ -1,0 +1,207 @@
+{
+ "run_window": "KR 전용 측정 — KR 거래일엔 20:10 이후 ~ 다음 거래일 08:00 전",
+ "stamp": {
+  "run_at_local": "2026-12-22 00:35:01 ",
+  "run_at_kst": "2026-12-21 20:35:01 KST",
+  "local_tz_utc_offset_hours": 13.0,
+  "kr_last_bar_max": "2026-12-21",
+  "us_last_bar_max": null,
+  "kr_last_bar_mode": "2026-12-21",
+  "kr_tickers_with_older_last_bar": 0
+ },
+ "universe": 2546,
+ "fetch_fail": 0,
+ "dirty_excluded": 388,
+ "used": 2158,
+ "crosscheck": {
+  "n": 40,
+  "with_long": 32,
+  "bad": 0
+ },
+ "period": [
+  "2024-06-03",
+  "2026-12-21"
+ ],
+ "signals": {
+  "swing": 46929,
+  "long": 56323
+ },
+ "start": "2024-06-03",
+ "split": "2025-07-01",
+ "judge": {
+  "S1": {
+   "verdict": "기각",
+   "all": {
+    "n": 7790,
+    "mean": -0.36,
+    "median": -1.55,
+    "win_pct": 40.3,
+    "z": -1.22,
+    "median_days": 4.0,
+    "how": {
+     "stop": 4134,
+     "exit": 3104,
+     "time": 552
+    }
+   },
+   "a": {
+    "n": 3361,
+    "mean": -0.637,
+    "median": -1.69,
+    "win_pct": 39.5,
+    "z": -1.44,
+    "median_days": 4.0,
+    "how": {
+     "stop": 1771,
+     "exit": 1316,
+     "time": 274
+    }
+   },
+   "b": {
+    "n": 4429,
+    "mean": -0.15,
+    "median": -1.41,
+    "win_pct": 41.0,
+    "z": -0.38,
+    "median_days": 4.0,
+    "how": {
+     "stop": 2363,
+     "exit": 1788,
+     "time": 278
+    }
+   },
+   "halves_same": true,
+   "z_need": 2.13
+  },
+  "S2": {
+   "verdict": "기각",
+   "all": {
+    "n": 7519,
+    "mean": -0.163,
+    "median": -1.16,
+    "win_pct": 29.0,
+    "z": -0.88,
+    "median_days": 1.0,
+    "how": {
+     "stop": 5948,
+     "exit": 1445,
+     "time": 126
+    }
+   },
+   "a": {
+    "n": 3065,
+    "mean": -0.275,
+    "median": -1.23,
+    "win_pct": 27.1,
+    "z": -0.92,
+    "median_days": 1.0,
+    "how": {
+     "stop": 2454,
+     "exit": 554,
+     "time": 57
+    }
+   },
+   "b": {
+    "n": 4454,
+    "mean": -0.087,
+    "median": -1.1,
+    "win_pct": 30.2,
+    "z": -0.37,
+    "median_days": 1.0,
+    "how": {
+     "stop": 3494,
+     "exit": 891,
+     "time": 69
+    }
+   },
+   "halves_same": true,
+   "z_need": 2.13
+  },
+  "LT": {
+   "verdict": "기각",
+   "all": {
+    "n": 401,
+    "mean": -0.877,
+    "median": -1.51,
+    "win_pct": 16.0,
+    "z": -1.64,
+    "median_days": 1.0,
+    "how": {
+     "stop": 401
+    }
+   },
+   "a": {
+    "n": 138,
+    "mean": -1.721,
+    "median": -2.12,
+    "win_pct": 10.9,
+    "z": -1.54,
+    "median_days": 0.0,
+    "how": {
+     "stop": 138
+    }
+   },
+   "b": {
+    "n": 263,
+    "mean": -0.435,
+    "median": -1.32,
+    "win_pct": 18.6,
+    "z": -0.76,
+    "median_days": 1.0,
+    "how": {
+     "stop": 263
+    }
+   },
+   "halves_same": true,
+   "z_need": 2.13
+  }
+ },
+ "open_left": {
+  "S1": 118,
+  "S2": 64,
+  "LT": 9
+ },
+ "account": {
+  "S1": {
+   "ret_pct": -49.14,
+   "mdd_pct": -52.16,
+   "bench_pct": -10.24,
+   "closed": 285,
+   "win_pct": 42,
+   "missed": {
+    "slots_full": 7699,
+    "below_stop": 735,
+    "broke": 3082,
+    "held": 45,
+    "above_target": 1458,
+    "expired": 206,
+    "too_pricey": 1
+   }
+  },
+  "S2": {
+   "ret_pct": -15.91,
+   "mdd_pct": -39.58,
+   "bench_pct": -10.24,
+   "closed": 517,
+   "win_pct": 30,
+   "missed": {
+    "broke": 2343,
+    "slots_full": 6921,
+    "expired": 3663,
+    "too_pricey": 1
+   }
+  },
+  "LT": {
+   "ret_pct": 39.15,
+   "mdd_pct": -18.88,
+   "bench_pct": -10.24,
+   "closed": 55,
+   "win_pct": 16,
+   "missed": {
+    "broke": 235,
+    "slots_full": 309,
+    "expired": 185
+   }
+  }
+ }
+}
