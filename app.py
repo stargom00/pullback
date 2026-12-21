@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.477 [스캘핑 실시간 — 사용자 2026-12-21 "스켈핑은 내가 즉시 확인해서 진입해야되는거잖아. 이걸 실시간으로 내가 알수있게할수있어?"
+  12-21 첫날 로그: 12:03부터 후보가 1분봉 예산 120을 넘어 최대 99개를 못 봤다 → MINUTE_BUDGET 120 → 300, 1분봉 동시 요청 8 → 12.
+  알림은 얼마냐봇 v3.30(20초마다 /api/scalp, 걸린 지 3분 안의 것만). 화면 설명 갱신.]
 v5.476 [피터린치 종목 /lynch — 사용자 2026-12-21 플스포 37강 「관점 투자법」 + "기사를 보고 깔대기처럼 큰 덩어리에서 작은 덩어리, 즉 결국 종목으로 …
   그 다음날 주가가 어떻게 바뀌는지 추적관찰해서 데이터를 쌓으면 좋겠어 … 홈 화면에 핀터린치종목 페이지 … 1차상승(초반) 중반, 후반 … 현재 어느 위치".
   lynch.py(순수) · lynch_picks.json(Claude 훈련 기록, 레포) · GET /api/lynch(D1·D5·D20 코스닥 대비 + 지금 위치 + 섹터 단계·테마 신호) ·
@@ -9694,7 +9697,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.476"
+VERSION = "v5.477"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -24187,7 +24190,7 @@ def _scalp_tick_blocking(now) -> str:
     checks = {c: ss.day_check(live[c], ctx.get(c)) for c in cands}
     targets, n_cd = ss.pick_minute_targets(live, checks)
     d0 = datetime.strptime(day, "%Y-%m-%d").date()
-    with ThreadPoolExecutor(max_workers=8) as ex:
+    with ThreadPoolExecutor(max_workers=12) as ex:     # v5.477: 8 → 12 (1분봉 예산 300 — 한 번이 1분 안에 끝나게)
         mins = list(ex.map(lambda c: (c, lw.fetch_minutes(c, d0)), targets))
     import minute_bank as mb
     data = _scalp_load()
