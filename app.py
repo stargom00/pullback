@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.476 [피터린치 종목 /lynch — 사용자 2026-12-21 플스포 37강 「관점 투자법」 + "기사를 보고 깔대기처럼 큰 덩어리에서 작은 덩어리, 즉 결국 종목으로 …
+  그 다음날 주가가 어떻게 바뀌는지 추적관찰해서 데이터를 쌓으면 좋겠어 … 홈 화면에 핀터린치종목 페이지 … 1차상승(초반) 중반, 후반 … 현재 어느 위치".
+  lynch.py(순수) · lynch_picks.json(Claude 훈련 기록, 레포) · GET /api/lynch(D1·D5·D20 코스닥 대비 + 지금 위치 + 섹터 단계·테마 신호) ·
+  GET /api/lynch/news · 주요 뉴스 한 시간에 한 번 lynch_news.json(14일). 홈에 링크. 사전등록 docs/lynch_funnel.md. 첫 기록 6건(12종목).]
 v5.475 [책 기법 모의투자 — 사용자 2026-12-21 "모의투자하는거, 플스포 기법만 하지말고 책내가 보내준거로도 해봐. 여러가지 방법으로 검증단계"
   → 카드 답: 스윙 공격·스윙 방어·장투 230선·스캘핑 당일 / 스윙 매도 머리 절반 + 5일선 이탈 / 장투 발바닥 이탈만 손절 / 과거 검증 같이.
   book_mock.py(순수 엔진) · book_mock.json · GET /api/book-mock · 스케줄러 _maybe_run_book_mock(조건검색 스윙·장투 판 다음).
@@ -9485,6 +9489,8 @@ _BOT_READ_EXACT_PATHS = {
     "/api/theme-money",
     "/api/fib-pullback",       # v5.460 눌림 추적(GET·읽기 전용)
     "/api/held-list",           # v5.462 보유 목록(토스 + 저점 기록 + 직접, GET)
+    "/api/lynch",               # v5.476 피터린치 종목(GET·읽기 전용 — lynch_api 본문에 쓰기 없음, 일봉 조회만)
+    "/api/lynch/news",          # v5.476 쌓인 주요 뉴스(GET·읽기 전용)
     "/api/mock",                # v5.469 모의투자 현황(GET·읽기 전용 — mock_api 본문에 쓰기 없음)
     "/api/watch-list",          # v5.410 관찰 종목 한 목록(봇 07:00·관찰종목 명령이 읽음)
     # v5.406: 주도 섹터 판 읽기(GET·읽기 전용 — leaders_api 본문에 쓰기 없음).
@@ -9688,7 +9694,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.475"
+VERSION = "v5.476"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14031,6 +14037,7 @@ async def _scheduler_loop():
             await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
             await _maybe_build_screen_daily()   # v5.474: 조건검색 스윙·장투 하루 1회(KR 종가 확정 뒤)
             await _maybe_run_book_mock()   # v5.475: 책 기법 모의투자(그날 조건검색 판 뒤)
+            await _maybe_collect_lynch_news()   # v5.476: 피터린치 종목 훈련 재료(주요 뉴스, 한 시간에 한 번)
             await _maybe_build_theme_wide()   # v5.451: 네이버 테마 전체 쏠림 기록 하루 1회(새로 뜬 테마)
             await _maybe_build_sector_flow()   # v5.413: 섹터 수급(외국인·기관) 하루 1회(그날 값이 나온 뒤)
             await _maybe_collect_minute_bank()   # v5.417: 1분봉 훈련 자료(최근 6거래일 · 오늘은 종가 확정 뒤)
@@ -23679,6 +23686,188 @@ async def book_mock_api():
         return JSONResponse({"ok": True, "ready": False, "running": _book_mock_running,
                              "note": f"{BOOK_MOCK_START_AFTER} 다음 거래일 종가 확정(20:10) 뒤 첫 기록이 생긴다"})
     return JSONResponse(_clean_nan({"ok": True, "ready": True, "running": _book_mock_running, **bm.view(st)}))
+
+
+# ── 피터린치 종목 (v5.476) ─────────────────────────────────────────
+# 사용자 2026-12-21 플스포 37강 「관점 투자법」 + "기사를 보고 깔대기처럼 큰 덩어리에서 작은 덩어리, 즉 결국 종목으로 연결 … 그 다음날 주가가
+# 어떻게 바뀌는지 추적관찰해서 데이터를 쌓으면 좋겠어 … 홈 화면에 핀터린치종목 페이지 … 1차상승(초반) 중반, 후반 … 현재 어느 위치".
+# 깔때기 기록 = 레포 lynch_picks.json(Claude가 훈련 때 커밋), 추적·위치 = 여기서 계산(정의 lynch.py, 사전등록 docs/lynch_funnel.md).
+# 기사 모음 = naver 주요 뉴스를 한 시간에 한 번 lynch_news.json(14일)에 쌓는다 — 훈련 재료. 표시·기록 전용.
+LYNCH_PICKS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lynch_picks.json")
+LYNCH_NEWS_PATH = _resolve_persistent_path("lynch_news.json")
+LYNCH_NEWS_KEEP_DAYS = 14
+_LYNCH_CACHE = {"key": None, "at": 0.0, "res": None}
+_LYNCH_NEWS_LAST = {"at": 0.0}
+_LYNCH_LOCK = threading.Lock()
+
+
+def _lynch_picks_load() -> list:
+    if not os.path.exists(LYNCH_PICKS_PATH):
+        return []
+    with open(LYNCH_PICKS_PATH, encoding="utf-8") as f:
+        return (_json.load(f) or {}).get("records") or []
+
+
+def _lynch_news_load() -> dict:
+    if not os.path.exists(LYNCH_NEWS_PATH):
+        return {}
+    with open(LYNCH_NEWS_PATH, encoding="utf-8") as f:
+        return (_json.load(f) or {}).get("days") or {}
+
+
+def _lynch_news_fetch() -> list:
+    """naver 증권 주요 뉴스 2쪽(40건) — [{id, dt, src, title, sub, url}]."""
+    import requests
+    out = []
+    for page in (1, 2):
+        r = requests.get("https://m.stock.naver.com/api/news/list", params={"category": "mainnews", "pageSize": 20, "page": page},
+                         headers={"User-Agent": "Mozilla/5.0", "Referer": "https://m.stock.naver.com/"}, timeout=10)
+        r.raise_for_status()
+        for a in r.json() or []:
+            if not a.get("aid") or not a.get("tit"):
+                continue
+            out.append({"id": f"{a.get('oid')}-{a['aid']}", "dt": str(a.get("dt") or ""), "src": a.get("ohnm"), "title": a["tit"],
+                        "sub": (a.get("subcontent") or "")[:200],
+                        "url": f"https://n.news.naver.com/mnews/article/{a.get('oid')}/{a['aid']}"})
+    return out
+
+
+def _lynch_news_collect_blocking() -> dict:
+    items = _lynch_news_fetch()
+    with _LYNCH_LOCK:
+        days = _lynch_news_load()
+        added = 0
+        for it in items:
+            d = f"{it['dt'][:4]}-{it['dt'][4:6]}-{it['dt'][6:8]}" if len(it["dt"]) >= 8 else datetime.now(KST).strftime("%Y-%m-%d")
+            seen = {x["id"] for x in days.get(d, [])}
+            if it["id"] not in seen:
+                days.setdefault(d, []).append(it)
+                added += 1
+        days = {d: sorted(v, key=lambda x: x["dt"], reverse=True) for d, v in sorted(days.items())[-LYNCH_NEWS_KEEP_DAYS:]}
+        tmp = LYNCH_NEWS_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            _json.dump({"days": days}, f, ensure_ascii=False)
+        os.replace(tmp, LYNCH_NEWS_PATH)
+    return {"fetched": len(items), "added": added}
+
+
+async def _maybe_collect_lynch_news():
+    """한 시간에 한 번 주요 뉴스를 쌓는다(0건이어도 로그)."""
+    if time.time() - _LYNCH_NEWS_LAST["at"] < 3600:
+        return
+    _LYNCH_NEWS_LAST["at"] = time.time()
+    try:
+        res = await asyncio.get_event_loop().run_in_executor(_executor, _lynch_news_collect_blocking)
+        print(f"[lynch-news] 주요 뉴스 {res['fetched']}건 중 새 기사 {res['added']}건 저장", flush=True)
+    except Exception as e:
+        print(f"[lynch-news] ⚠️ 수집 실패: {type(e).__name__}: {e}", flush=True)
+
+
+def _lynch_blocking() -> dict:
+    import pandas as pd
+    import lynch as ly
+    import theme_money as tm
+    recs = _lynch_picks_load()
+    key = (os.path.getmtime(LYNCH_PICKS_PATH) if os.path.exists(LYNCH_PICKS_PATH) else 0, confirmed_through_kr())
+    with _LYNCH_LOCK:
+        if _LYNCH_CACHE["key"] == key and time.time() - _LYNCH_CACHE["at"] < 1200:
+            return _LYNCH_CACHE["res"]
+    through = confirmed_through_kr()
+    bad = [{"id": r.get("id"), "why": ly.invalid(r)} for r in recs if ly.invalid(r)]
+    recs = [r for r in recs if not ly.invalid(r)]
+    codes = sorted({p["code"] for r in recs for p in r["picks"]})
+    fp = _fib_mod()
+
+    def one(code):
+        try:
+            df = naver_kr.fetch_history(f"{code}.KS", days=400)
+            if df is None or df.empty:
+                return code, None
+            df = _downcast(df)
+            return code, df[pd.to_datetime(df.index).normalize() <= pd.Timestamp(through)]
+        except Exception:
+            return code, None
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        dfs = dict(ex.map(one, codes))
+    idx = naver_kr.fetch_index_history("KOSDAQ", days=400)
+    if idx is None or idx.empty:
+        raise RuntimeError("코스닥 지수 일봉을 못 받음")
+    idx = idx[pd.to_datetime(idx.index).normalize() <= pd.Timestamp(through)]
+    bench = {str(i.date()): float(x) for i, x in idx["Close"].items()}
+    baskets = _theme_baskets_load()
+    in_b = {}
+    for b in baskets:
+        for m in b.get("members") or []:
+            in_b.setdefault(str(m.get("ticker", "")).split(".")[0], []).append(b)
+    ld = _leaders_load()
+    snap = ld[max(ld)] if ld else {}
+    stage_of = {b["id"]: b.get("stage") for b in snap.get("baskets") or []}
+    sig_of = {}
+    for h in tm.signal_history(_theme_money_load(), 10):            # 최근 → 과거: 처음 본 것이 가장 최근 신호
+        for it in h["items"]:
+            sig_of.setdefault(it["id"], {"day": h["day"], "nth": it["nth"], "since": it.get("since")})
+    pos = {}
+    for code, df in dfs.items():
+        if df is None or len(df) < 61:
+            pos[code] = None
+            continue
+        d = df[["Close", "Volume"]].dropna()
+        c, v = d["Close"].to_numpy(dtype=float), d["Volume"].to_numpy(dtype=float)
+        st = ly.leg_now(fp.M.events(c, v), len(c)) if len(c) >= fp.NEED_BARS else None
+        fs = fp.state(df)
+        if st and fs:
+            st["depth"] = fs.get("depth")
+        ma20, ma60 = float(c[-20:].mean()), float(c[-60:].mean())
+        pos[code] = {**ly.phase(st, float(c[-1]), ma20, ma60), "close": float(c[-1]), "day": d.index[-1].strftime("%Y-%m-%d"),
+                     "off_high_pct": round((c[-1] / c[-250:].max() - 1) * 100, 1), "from_low_pct": round((c[-1] / c[-250:].min() - 1) * 100, 1)}
+    rows, out_recs = [], []
+    for r in sorted(recs, key=lambda x: x["made_at"], reverse=True):
+        picks = []
+        for p in r["picks"]:
+            df = dfs.get(p["code"])
+            closes = {i.strftime("%Y-%m-%d"): float(x) for i, x in df["Close"].items()} if df is not None else {}
+            oc = ly.outcome(r["made_at"], closes, bench, is_trading_day("kr", r["made_at"][:10])) if closes else None
+            bs = sorted(in_b.get(p["code"], []), key=lambda b: b["name"] not in (r.get("sector") or ""))   # 기록의 섹터와 같은 바구니가 앞
+            row = {**p, "dir": p.get("dir", "up"), "sector": r.get("sector") or (bs[0]["name"] if bs else None), "outcome": oc, "pos": pos.get(p["code"]),
+                   "baskets": [{"id": b["id"], "name": b["name"], "stage": stage_of.get(b["id"]), "signal": sig_of.get(b["id"])} for b in bs],
+                   "rec_id": r["id"]}
+            picks.append(row)
+            rows.append(row)
+        out_recs.append({**{k: r[k] for k in r if k != "picks"}, "picks": picks})
+    res = {"ok": True, "through": through, "records": out_recs, "summary": ly.summary(rows), "invalid": bad,
+           "fetch_fail": [c for c, d in dfs.items() if d is None], "leaders_day": snap.get("day"),
+           "doc": "docs/lynch_funnel.md", "horizons": list(ly.HORIZONS), "roles": list(ly.ROLES)}
+    with _LYNCH_LOCK:
+        _LYNCH_CACHE.update(key=key, at=time.time(), res=res)
+    return res
+
+
+@app.get("/api/lynch")
+async def lynch_api():
+    """v5.476 피터린치 종목 — 깔때기 기록 + 기준일 뒤 D1·D5·D20(코스닥 대비) + 지금 위치(초반·중반·후반). 봇 읽기 개방(GET·읽기 전용)."""
+    try:
+        res = await asyncio.get_event_loop().run_in_executor(_executor, _lynch_blocking)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
+    return JSONResponse(_clean_nan(res))
+
+
+@app.get("/api/lynch/news")
+async def lynch_news_api(days: int = 3):
+    """v5.476 쌓인 주요 뉴스(훈련 재료) — 최근 days일."""
+    try:
+        d = _lynch_news_load()
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
+    keep = sorted(d)[-max(1, min(days, LYNCH_NEWS_KEEP_DAYS)):]
+    return JSONResponse({"ok": True, "days": {k: d[k] for k in reversed(keep)}, "n_days": len(d)})
+
+
+@app.get("/lynch")
+async def lynch_page():
+    """v5.476 피터린치 종목."""
+    return FileResponse("static/lynch.html", headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/api/mock")

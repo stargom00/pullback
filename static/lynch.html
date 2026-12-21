@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>피터린치 종목</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--up:#c8402f;--dn:#2f62c8;--p1:#1d6b58;--p2:#b7791f;--p3:#c8402f}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--up:#ef6f5e;--dn:#6f9bf0;--p1:#5ec2a4;--p2:#e0b155;--p3:#ef6f5e;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.5}
+.wrap{max-width:760px;margin:0 auto;padding:18px max(16px,env(safe-area-inset-left)) 96px}
+h1{font-size:20px;margin:0 0 4px}.sub{color:var(--n-muted);font-size:13px;margin:0 0 10px}
+.box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:14px;padding:12px 14px;margin-top:12px}
+.box h2{font-size:15px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 5px;border-top:1px solid var(--n-line);text-align:left;vertical-align:top}th{color:var(--n-muted);font-weight:500;border-top:0;font-size:12px}
+.num{text-align:right;font-family:'IBM Plex Mono',monospace;white-space:nowrap}
+.up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--n-muted);font-size:12px}
+.fun{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0 8px;font-size:12px}
+.fun span{border:1px solid var(--n-line2);border-radius:8px;padding:2px 8px;background:var(--n-bg)}
+.fun i{font-style:normal;color:var(--n-muted)}
+.art a{color:var(--n-text);font-weight:700;text-decoration:none}.art a:hover{text-decoration:underline}
+.chip{display:inline-block;font-size:11px;padding:0 7px;border-radius:999px;border:1px solid var(--n-line2);white-space:nowrap;margin:1px 2px 1px 0}
+.ph1{color:var(--p1);border-color:var(--p1)}.ph2{color:var(--p2);border-color:var(--p2)}.ph3{color:var(--p3);border-color:var(--p3)}
+a.nm{color:var(--n-text);font-weight:600;text-decoration:none}
+.why{font-size:12px;color:var(--n-muted)}
+.note{font-size:12px;color:var(--n-muted);margin-top:6px}
+.news li{margin:3px 0;font-size:13px}.news a{color:var(--n-text);text-decoration:none}
+details summary{cursor:pointer;color:var(--n-accent);font-size:13px}
+.help{font-size:12px;color:var(--n-muted)}
+</style></head>
+<body data-ui-help="1">
+<div class="wrap">
+<h1>🔎 피터린치 종목</h1>
+<p class="sub">기사 → 큰 흐름 → 섹터 → 세부 → 종목. 기록한 뒤 주가가 어떻게 갔나(코스닥 대비)와 지금 위치.</p>
+<div class="box help">
+  <b>읽는 법</b> — 플스포 37강 「관점 투자법」 깔때기를 Claude가 매일 연습한 기록이에요. 기사에 이름이 나온 종목은 빼고, 깔때기로 <b>새로 찾은 종목만</b> 채점해요.
+  기준 = 기록한 날 종가(장 시작 전 기록이면 전날 종가) → D1·D5·D20 = 그 뒤 1·5·20번째 거래일 종가. 초과 = 종목 − 코스닥.
+  위치 = 눌림 추적의 급등 파동 번호(20거래일 안 +50% · 거래대금 3배 · 25% 되돌림으로 꼭지 확정): 1파동 초반 · 2파동 중반 · 3파동 이상 후반. 급등이 없으면 이평으로 상승 전/추세 위/하락.
+  섹터 단계는 테마 단계(/stage), 신호는 테마 돈 흐름의 몇 번째 신호(최근 10거래일). 숫자·정의 전부 어림값 · 기록 전용 · 매수 신호 아님.
+</div>
+<div id="sum" class="box"><span class="mut">불러오는 중…</span></div>
+<div id="recs"></div>
+<div class="box"><details><summary>📰 쌓이는 기사(훈련 재료 — 한 시간에 한 번 주요 뉴스)</summary><div id="news" class="news mut">불러오는 중…</div></details></div>
+</div>
+<script>
+// ── 순수 함수(test_lynch.py가 node로 실행) ─────────────────────────────
+function lyEsc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function lyPhaseClass(pos){if(!pos||!pos.wave)return'';return pos.wave===1?'ph1':pos.wave===2?'ph2':'ph3'}
+function lyPosText(pos){
+  if(!pos)return'자료 없음';
+  let t=pos.phase;
+  if(pos.wave&&pos.sub)t+=' · '+pos.sub;
+  if(pos.wave&&pos.sub==='눌림'&&pos.depth!=null)t+=' '+Math.round(pos.depth*100)+'%';
+  return t;
+}
+function lySigText(b){
+  if(!b)return'';
+  const parts=[];
+  if(b.stage)parts.push(b.stage);
+  if(b.signal)parts.push(b.signal.nth===1?'첫 신호 '+b.signal.day.slice(5):b.signal.nth+'번째 신호 '+b.signal.day.slice(5));
+  return parts.join(' · ');
+}
+function lyRet(o,dir){
+  if(!o)return{t:'—',c:''};
+  const ex=(dir==='down'?-1:1)*o.ex;
+  return{t:(o.ret>0?'+':'')+o.ret.toFixed(1)+'% ('+(o.ex>0?'+':'')+o.ex.toFixed(1)+')',c:ex>0?'up':ex<0?'dn':''};
+}
+function lyAgg(a){if(!a||!a.n)return'—';return(a.ex>0?'+':'')+a.ex.toFixed(2)+'%p · 맞힘 '+a.win_pct+'% · '+a.n+'건'}
+// ── 화면 ───────────────────────────────────────────────────────────
+function rowHTML(p){
+  const b=(p.baskets||[])[0];
+  const cells=['d1','d5','d20'].map(k=>{const r=lyRet(p.outcome&&p.outcome[k],p.dir);return`<td class="num ${r.c}">${lyEsc(r.t)}</td>`}).join('');
+  return`<tr><td><a class="nm" href="/company?q=${encodeURIComponent(p.code)}">${lyEsc(p.name)}</a>${p.dir==='down'?' <span class="chip">내림</span>':''}<div class="why">${lyEsc(p.role)} · ${lyEsc(p.why)}</div></td>
+  <td><span class="chip ${lyPhaseClass(p.pos)}">${lyEsc(lyPosText(p.pos))}</span>${b?`<div class="mut">${lyEsc(b.name)}${lySigText(b)?' · '+lyEsc(lySigText(b)):''}</div>`:''}</td>${cells}</tr>`;
+}
+function recHTML(r){
+  const a=r.article||{};
+  const base=(r.picks[0]&&r.picks[0].outcome&&r.picks[0].outcome.base)||'—';
+  return`<div class="box"><div class="art"><a href="${/^https:\/\//.test(a.url||'')?lyEsc(a.url):'#'}" target="_blank" rel="noopener">${lyEsc(a.title)}</a> <span class="mut">${lyEsc(a.source||'')} · 기록 ${lyEsc((r.made_at||'').slice(5,16).replace('T',' '))} · 기준 ${lyEsc(base)}</span></div>
+  <div class="fun">${(r.funnel||[]).map(f=>`<span>${lyEsc(f)}</span>`).join('<i>›</i>')}</div>
+  <table><tr><th>종목</th><th>지금 위치 · 섹터</th><th class="num">D1</th><th class="num">D5</th><th class="num">D20</th></tr>${r.picks.map(rowHTML).join('')}</table>
+  ${r.named&&r.named.length?`<div class="note">기사에 이미 나온 것(채점 안 함): ${lyEsc(r.named.join(', '))}</div>`:''}${r.note?`<div class="note">${lyEsc(r.note)}</div>`:''}</div>`;
+}
+async function load(){
+  try{
+    const j=await (await fetch('/api/lynch')).json();
+    if(!j.ok)throw new Error(j.error||'실패');
+    const s=j.summary;
+    document.getElementById('sum').innerHTML=`<h2>지금까지 (기록 ${j.records.length}건 · 종목 ${j.records.reduce((n,r)=>n+r.picks.length,0)}개)</h2>
+    <table><tr><th></th><th>코스닥 대비 평균 · 맞힌 비율</th></tr>${['d1','d5','d20'].map(k=>`<tr><td>${k.toUpperCase()}</td><td>${lyEsc(lyAgg(s[k]))}</td></tr>`).join('')}</table>
+    ${s.by_role&&s.by_role.length?`<div class="mut" style="margin-top:6px">연결 방식별 D5: ${s.by_role.map(x=>lyEsc(x.k)+' '+lyEsc(lyAgg(x.d5))).join(' / ')}</div>`:''}
+    <div class="mut">종가 확정 ${lyEsc(j.through)} 기준${j.fetch_fail&&j.fetch_fail.length?' · ⚠️ 일봉 못 받음 '+lyEsc(j.fetch_fail.join(', ')):''}${j.invalid&&j.invalid.length?' · ⚠️ 형식 오류 '+j.invalid.length+'건':''}</div>`;
+    document.getElementById('recs').innerHTML=j.records.map(recHTML).join('')||'<div class="box mut">아직 기록이 없어요.</div>';
+  }catch(e){document.getElementById('sum').innerHTML='<span class="mut">⚠️ '+lyEsc(e.message)+'</span>'}
+  try{
+    const n=await (await fetch('/api/lynch/news?days=2')).json();
+    const ds=Object.keys(n.days||{});
+    document.getElementById('news').innerHTML=ds.length?ds.map(d=>`<div style="margin-top:6px"><b>${lyEsc(d)}</b><ul>${n.days[d].map(a=>`<li><a href="${/^https:\/\//.test(a.url)?lyEsc(a.url):'#'}" target="_blank" rel="noopener">${lyEsc(a.title)}</a> <span class="mut">${lyEsc(a.src||'')} ${lyEsc((a.dt||'').slice(8,10))}:${lyEsc((a.dt||'').slice(10,12))}</span></li>`).join('')}</ul></div>`).join(''):'아직 쌓인 기사가 없어요(서버가 한 시간에 한 번 모아요).';
+  }catch(e){document.getElementById('news').textContent='⚠️ '+e.message}
+}
+load();
+</script>
+<script src="/static/ui.js?v=5.472" defer></script>
+</body></html>
