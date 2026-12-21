@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.475 [책 기법 모의투자 — 사용자 2026-12-21 "모의투자하는거, 플스포 기법만 하지말고 책내가 보내준거로도 해봐. 여러가지 방법으로 검증단계"
+  → 카드 답: 스윙 공격·스윙 방어·장투 230선·스캘핑 당일 / 스윙 매도 머리 절반 + 5일선 이탈 / 장투 발바닥 이탈만 손절 / 과거 검증 같이.
+  book_mock.py(순수 엔진) · book_mock.json · GET /api/book-mock · 스케줄러 _maybe_run_book_mock(조건검색 스윙·장투 판 다음).
+  /mock 위에 [플스포 | 책] 전환. 숫자 출처·사전등록 docs/book_mock.md, 과거 검증 scripts/measurements/2026-12-21_book_mock_backtest.py(등록, 미실행).]
 v5.474 [조건검색 스윙·장투 탭 — 사용자 2026-12-20 책 4.3 스윙(단기, Figure 104.1~104.4)·4.4 장투(중장기, Figure 108.1~108.6) 사진.
         swing_screen.py: 거래량 이평 5>20>60 · 최근 5봉 안 20봉 신고거래량 · 20봉 전 대비 +5%(화면 토글) · 종가 5일선 ±2% + 기준봉 정보
         (머리·절반·발바닥·눌림 거래량 ½·윗꼬리·230선, 표시 전용). long_screen.py: 5봉 전 60>120>240 · 99봉 전 120<240<500 · 5·20일선 5% ·
@@ -9684,7 +9688,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.474"
+VERSION = "v5.475"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14026,6 +14030,7 @@ async def _scheduler_loop():
             await _maybe_record_turnover_rank()   # v5.403: 거래대금 상위 순위 하루 1회(KR 종가 확정 뒤)
             await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
             await _maybe_build_screen_daily()   # v5.474: 조건검색 스윙·장투 하루 1회(KR 종가 확정 뒤)
+            await _maybe_run_book_mock()   # v5.475: 책 기법 모의투자(그날 조건검색 판 뒤)
             await _maybe_build_theme_wide()   # v5.451: 네이버 테마 전체 쏠림 기록 하루 1회(새로 뜬 테마)
             await _maybe_build_sector_flow()   # v5.413: 섹터 수급(외국인·기관) 하루 1회(그날 값이 나온 뒤)
             await _maybe_collect_minute_bank()   # v5.417: 1분봉 훈련 자료(최근 6거래일 · 오늘은 종가 확정 뒤)
@@ -23551,6 +23556,129 @@ async def _maybe_run_mock(force: bool = False):
         print(f"[mock] ⚠️ 실행 실패(상태 그대로): {type(e).__name__}: {e}", flush=True)
     finally:
         _mock_running = False
+
+
+# ── v5.475 책 기법 모의투자 — book_mock.py ─────────────────────────────────────────────────────
+# 사용자 2026-12-21 "모의투자하는거, 플스포 기법만 하지말고 책내가 보내준거로도 해봐. 여러가지 방법으로 검증단계" → 계좌 "스윙 공격·스윙 방어·
+# 장투 230선·스캘핑 당일" · 스윙 매도 "머리 절반 + 5일선 이탈" · 장투 매도 "발바닥 이탈만 손절". 후보 = 조건검색 기록(screen_daily.json ·
+# scalp_hits.json — 사본 없음). 정의 docs/book_mock.md. 실제 주문·쓰기 엔드포인트 없음.
+BOOK_MOCK_PATH = _resolve_persistent_path("book_mock.json")
+BOOK_MOCK_START_AFTER = "2026-12-18"     # 12-21 종가 신호부터(첫 체결 12-22). 소급 없음
+_book_mock_running = False
+_book_mock_last_try = 0.0
+
+
+def _book_mock_load() -> "dict | None":
+    if not os.path.exists(BOOK_MOCK_PATH):
+        return None
+    with open(BOOK_MOCK_PATH, encoding="utf-8") as f:
+        st = _json.load(f)
+    if not isinstance(st, dict) or "accounts" not in st:
+        raise ValueError("book_mock.json 모양이 다름")
+    return st
+
+
+def _book_mock_job_blocking(now: "datetime") -> str:
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import date
+    import book_mock as bm
+    import minute_bank as mb
+    w = _lp_watch_mod()
+    now_iso = now.isoformat(timespec="seconds")
+    state = _book_mock_load() or bm.new_state(BOOK_MOCK_START_AFTER, now_iso)
+    target = _mock_target_day(now)
+    span = (now.astimezone(KST).date() - date.fromisoformat(state["start_after"])).days + 30
+    idx = naver_kr.fetch_index_history("KOSDAQ", days=span)
+    if idx is None or idx.empty:
+        raise RuntimeError("코스닥 지수 일봉(거래일 달력)을 못 받음")
+    bench = {str(i.date()): float(c) for i, c in idx["Close"].items()}
+    days = [d for d in sorted(bench) if state["processed_through"] < d <= target]
+    if not days:
+        return f"할 일 없음(처리 {state['processed_through']})"
+    sd = _screen_daily_load()["days"]
+    sc = _scalp_load()["days"]
+    cands = {d: {"swing": (sd.get(d) or {}).get("swing") or [], "long": (sd.get(d) or {}).get("long") or []} for d in days}
+    missing = [d for d in days if d not in sd]
+    held = bm.needed_codes(state)
+    codes = sorted(set(held) | {h["code"] for d in days for k in ("swing", "long") for h in cands[d][k]})
+
+    def one(code):
+        try:
+            df = naver_kr.fetch_history(code, days=200)
+            if df is None or df.empty:
+                return None
+            df = _downcast(df)
+            return bm.make_bars([(ts.strftime("%Y-%m-%d"), r["Open"], r["High"], r["Low"], r["Close"]) for ts, r in df.iterrows()])
+        except Exception:
+            return None
+
+    with ThreadPoolExecutor(8) as ex:
+        bars = {c: b for c, b in zip(codes, ex.map(one, codes)) if b is not None}
+    held_failed = sorted(set(held) - set(bars))
+    if held_failed:
+        state["blocked"] = {"at": now_iso, "codes": held_failed, "why": "보유·후보 종목 일봉을 못 받아 그날을 처리하지 않음"}
+        _save_json_atomic(BOOK_MOCK_PATH, state)
+        return f"⚠️ 멈춤 — 일봉 실패 {', '.join(held_failed)} · 처리 {state['processed_through']}까지 그대로"
+    state["blocked"] = None
+    before = state["processed_through"]
+    n_sc = 0
+    for d in days:
+        bm.advance_day(state, d, bars, cands[d], bench.get(d))
+        hits = list(((sc.get(d) or {}).get("hits") or {}).values())
+        mins = {}
+        for h in hits:
+            raw = w.fetch_minutes(h["code"], date.fromisoformat(d))
+            if raw:
+                mins[h["code"]] = mb.compact(raw, d)
+        bm.scalp_day(state, d, hits, mins)
+        n_sc += len(hits)
+    _save_json_atomic(BOOK_MOCK_PATH, state)
+    a = state["accounts"]
+    return (f"처리 {before} → {state['processed_through']}({len(days)}일) · 후보 일봉 {len(bars)}/{len(codes)}"
+            + (f" · 조건검색 기록 없는 날 {', '.join(missing)}(후보 없이 진행)" if missing else "") + f" · 스캘핑 걸림 {n_sc} · "
+            + " · ".join(f"{k} 보유 {len(a[k]['pos'])}·대기 {len(a[k]['watch'])}·청산 {len(a[k]['closed'])}·평가 {a[k]['last_eq']:,}" for k in bm.ACCOUNTS))
+
+
+async def _maybe_run_book_mock():
+    """스케줄러(4분마다) — 그날 조건검색(스윙·장투) 판이 생긴 뒤, 처리 안 한 확정 거래일이 있을 때만. 유료 API 아님(naver)."""
+    global _book_mock_running, _book_mock_last_try
+    if _book_mock_running or time.time() - _book_mock_last_try < MOCK_RETRY_SEC:
+        return
+    now = datetime.now(KST)
+    try:
+        st = _book_mock_load()
+        target = _mock_target_day(now)
+        if st is not None and st["processed_through"] >= target:
+            return
+        if target not in _screen_daily_load()["days"] and target == now.strftime("%Y-%m-%d"):
+            return                                  # 오늘 판이 아직 — 기다린다(다음 날이 되면 판 없이도 진행)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"[book-mock] ⚠️ 상태 읽기 실패(실행 안 함): {type(e).__name__}: {e}", flush=True)
+        _book_mock_last_try = time.time()
+        return
+    _book_mock_running = True
+    _book_mock_last_try = time.time()
+    try:
+        msg = await asyncio.get_event_loop().run_in_executor(_executor, _book_mock_job_blocking, now)
+        print(f"[book-mock] {msg}", flush=True)
+    except Exception as e:
+        print(f"[book-mock] ⚠️ 실행 실패(상태 그대로): {type(e).__name__}: {e}", flush=True)
+    finally:
+        _book_mock_running = False
+
+
+@app.get("/api/book-mock")
+async def book_mock_api():
+    """책 기법 모의투자 현황(GET·읽기 전용). 쓰기 없음."""
+    import book_mock as bm
+    try:
+        st = _book_mock_load()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+    if st is None:
+        return JSONResponse({"ok": True, "ready": False, "running": _book_mock_running,
+                             "note": f"{BOOK_MOCK_START_AFTER} 다음 거래일 종가 확정(20:10) 뒤 첫 기록이 생긴다"})
+    return JSONResponse(_clean_nan({"ok": True, "ready": True, "running": _book_mock_running, **bm.view(st)}))
 
 
 @app.get("/api/mock")
