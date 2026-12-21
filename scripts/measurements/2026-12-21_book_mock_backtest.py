@@ -196,6 +196,7 @@ def main():
         rows[t] = [(ts.strftime("%Y-%m-%d"), float(r["Open"]), float(r["High"]), float(r["Low"]), float(r["Close"]), float(r["Volume"]))
                    for ts, r in d.iterrows()]
     import book_mock as bm
+    bm.S1_STOP = "foot"   # v5.479에서 S1 기본이 몸통 절반으로 바뀜 — 이 측정은 실행 당시 규칙(발바닥)으로 재현
     idx = naver_kr.fetch_index_history("KOSDAQ", days=DAYS)
     bench = {str(i.date()): float(x) for i, x in idx["Close"].items()}
     cal = [d for d in sorted(bench) if d >= START]

@@ -25,6 +25,12 @@ def _days(n):
     return out
 
 
+@pytest.fixture
+def foot_mode(monkeypatch):
+    """v5.475~478 S1 손절 = 발바닥 — 그 시절 규칙 테스트(v5.479부터 기본은 몸통 절반)."""
+    monkeypatch.setattr(bm, "S1_STOP", "foot")
+
+
 def _hit(code, base):
     return {"code": code, "name": code, "base": base}
 
@@ -34,7 +40,7 @@ def test_values_and_book_numbers():
     assert set(bm.ACCOUNTS) == {"S1", "S2", "LT", "SC"}
 
 
-def test_s1_buy_half_exit():
+def test_s1_buy_half_exit(foot_mode):
     D = _days(14)
     # 기준봉(D5) 시가 100 · 고가 130 · 종가 120 → 다음 날들 눌림
     o = [100] * 5 + [100, 118, 112, 108, 109, 125, 131, 126, 110]
@@ -79,7 +85,7 @@ def test_s2_limit_and_broke():
     assert list(st2["accounts"]["S2"]["missed"].values())[0]["why"] == "broke"
 
 
-def test_stop_on_close_below_foot():
+def test_stop_on_close_below_foot(foot_mode):
     D = _days(12)
     rows = [(D[i], 100, 101, 99, 100) for i in range(4)] + [
         (D[4], 100, 131, 99, 125), (D[5], 124, 126, 101, 103), (D[6], 103, 104, 101, 102),
@@ -172,7 +178,7 @@ console.log(JSON.stringify([bookTL({events:[{t:'buy',day:'2026-12-22',px:100,sh:
     assert src.count("onclick=\"group('B')\"") == 1 and src.count("fetch('/api/book-mock'") == 1
 
 
-def test_swing_time_exit_after_20_days():
+def test_swing_time_exit_after_20_days(foot_mode):
     D = _days(40)
     rows = [(D[i], 100, 101, 99, 100) for i in range(4)] + [(D[4], 100, 131, 99, 125), (D[5], 124, 125, 101, 103)] + \
         [(D[i], 104, 106, 103, 105) for i in range(6, 40)]
@@ -226,3 +232,65 @@ def test_ui_tv_app_mode_v5478():
     ui = open(os.path.join(os.path.dirname(__file__), "static", "ui.js"), encoding="utf-8").read()
     assert ui.count("tvAppClicks();") == 1 and "localStorage.getItem('uiTvApp') === '1'" in ui
     assert "Open link from clipboard" in ui and "ui-nochip" in ui
+
+
+# ── v5.479 S1 손절선 = 기준봉 몸통 절반(사용자 2026-12-22 "공격형만 바꾸자. 책에서 나온대로.") ──
+def _half_rows(D, after):
+    return [(D[i], 100, 101, 99, 100) for i in range(4)] + [(D[4], 100, 131, 99, 125)] + after
+
+
+def test_s1_half_stop_default_and_s2_keeps_foot():
+    assert bm.S1_STOP == "half"
+    D = _days(6)
+    rows = _half_rows(D, [(D[5], 124, 126, 121, 123)])
+    st = bm.new_state(D[0], "t")
+    base = {"date": D[4], "open": 100.0, "high": 131.0, "close": 125.0, "vol": 1e6, "bull": True}
+    for i, d in enumerate(D[1:], 1):
+        bm.advance_day(st, d, {"A": bm.make_bars(rows)}, {"swing": [_hit("A", base)] if i == 4 else []})
+    w1 = list(st["accounts"]["S1"]["watch"].values())[0]
+    w2 = list(st["accounts"]["S2"]["watch"].values())[0]
+    assert (w1["stop"], w1["stop_mode"]) == (112.5, "half") and w2["stop"] == 100.0
+
+
+def test_s1_stop_on_close_below_half():
+    D = _days(12)
+    # D8 종가 115 < 5일선 118.8(몸통 절반 112.5 위) → D9 시가 115 매수 · D9 종가 111 < 112.5 → D10 시가 110 손절(발바닥 100이었다면 안 팔림)
+    rows = _half_rows(D, [(D[5], 124, 126, 119, 120), (D[6], 120, 121, 117, 118), (D[7], 118, 119, 115, 116), (D[8], 116, 117, 114, 115),
+                          (D[9], 115, 116, 110, 111), (D[10], 110, 112, 109, 111), (D[11], 111, 112, 110, 111)])
+    st = bm.new_state(D[0], "t")
+    base = {"date": D[4], "open": 100.0, "high": 131.0, "close": 125.0, "vol": 1e6, "bull": True}
+    for i, d in enumerate(D[1:], 1):
+        bm.advance_day(st, d, {"A": bm.make_bars(rows)}, {"swing": [_hit("A", base)] if i == 4 else []})
+    c = st["accounts"]["S1"]["closed"]
+    assert len(c) == 1 and c[0]["how"] == "stop" and c[0]["entry_day"] == D[9] and c[0]["exit_day"] == D[10]
+    assert c[0]["events"][-1]["px"] == 110.0
+
+
+def test_s1_candidate_broken_below_half_not_bought():
+    D = _days(8)
+    # 걸린 다음 날 종가 108 < 몸통 절반 112.5 → 후보에서 지움(이미 깨짐) · 발바닥 기준이었다면 5일선 밑이라 샀을 자리
+    rows = _half_rows(D, [(D[5], 124, 126, 107, 108), (D[6], 108, 109, 106, 107), (D[7], 107, 108, 106, 107)])
+    st = bm.new_state(D[0], "t")
+    base = {"date": D[4], "open": 100.0, "high": 131.0, "close": 125.0, "vol": 1e6, "bull": True}
+    for i, d in enumerate(D[1:], 1):
+        bm.advance_day(st, d, {"A": bm.make_bars(rows)}, {"swing": [_hit("A", base)] if i == 4 else []})
+    a = st["accounts"]["S1"]
+    assert not a["pos"] and not a["closed"] and list(a["missed"].values())[0]["why"] == "broke"
+
+
+def test_s1_migrates_old_foot_entries():
+    D = _days(6)
+    rows = _half_rows(D, [(D[5], 124, 126, 121, 123)])
+    bars = {"A": bm.make_bars(rows), "B": bm.make_bars(rows[:4])}      # B는 기준봉 날 봉이 없음 → 발바닥 그대로
+    st = bm.new_state(D[0], "t")
+    st["processed_through"] = D[4]
+    a = st["accounts"]["S1"]
+    a["watch"]["A|" + D[4]] = {"code": "A", "name": "A", "stop": 100.0, "target": 131.0, "base_date": D[4], "from": D[4], "age": 0, "rank": 1}
+    a["orders"].append({"type": "buy", "code": "B", "name": "B", "stop": 100.0, "target": 131.0, "base_date": D[4], "made": D[4]})
+    bm._s1_migrate(st, bars)
+    assert (a["watch"]["A|" + D[4]]["stop"], a["watch"]["A|" + D[4]]["stop_mode"]) == (112.5, "half")
+    assert (a["orders"][0]["stop"], a["orders"][0]["stop_mode"]) == (100.0, "foot")
+    st2 = bm.new_state(D[0], "t")
+    st2["accounts"]["S2"]["watch"]["A|x"] = {"code": "A", "stop": 100.0, "base_date": D[4]}
+    bm._s1_migrate(st2, bars)
+    assert "stop_mode" not in st2["accounts"]["S2"]["watch"]["A|x"]

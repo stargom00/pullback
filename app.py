@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.479 [책 모의투자 스윙 공격(S1) 손절선 = 기준봉 몸통 절반 — 사용자 2026-12-22 "공격형만 바꾸자. 책에서 나온대로."
+  (책 4.3 "손절 = 몸통 절반"). book_mock.S1_STOP "half": 새 후보·주문·보유의 손절선 = (기준봉 시가+종가)/2, 종가가 그 밑이면 후보에서 지우고
+  보유는 다음 날 시가 손절. 이미 있던 S1 후보·주문·보유는 다음 처리 때 기준봉 봉을 다시 읽어 바꾼다(_s1_migrate, 봉 없으면 발바닥 그대로).
+  S2·LT는 발바닥 그대로. 12-21 과거 검증 두 스크립트는 bm.S1_STOP="foot"으로 실행 당시 규칙 재현. 과거 검증 docs/book_mock_half.md(등록, 오늘 밤 실행).]
 v5.478 [트레이딩뷰 연결 — 사용자 2026-12-21 "이거 종목 클릭하면 트뷰로 연결되게해줘. 그리고 내 맥에 트뷰 앱있는데 그걸로 연결도 가능해?"
   /mock 주문·기다리는 후보·못 산 주문 칩 → 트레이딩뷰, 보유·청산 줄에 "차트 ›". ui.js 아래 탭 줄에 "TV 웹/TV 앱" 전환 —
   맥 앱은 링크를 바로 못 받는다(TradingView 도움말: macOS·Linux 데스크톱 앱엔 in-app link handling 없음 → "Open link from clipboard"),
@@ -9701,7 +9705,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.478"
+VERSION = "v5.479"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
