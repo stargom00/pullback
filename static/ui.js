@@ -27,7 +27,11 @@ body[data-ui-help]:not(.ui-help-on) .help{display:none!important}
 body.ui-help-on .ui-help-btn{background:var(--n-accent,#1d6b58);color:var(--on,#fff);border-color:var(--n-accent,#1d6b58)}
 a.ui-co{display:inline-block;margin-left:4px;padding:0 5px;border-radius:5px;font-size:10px;line-height:15px;vertical-align:1px;
   text-decoration:none;color:var(--n-accent,var(--accent,#1d6b58));border:1px solid currentColor;font-weight:600;opacity:.85}
-a.ui-co:hover{opacity:1}`;
+a.ui-co:hover{opacity:1}
+.ui-tabbar a.ui-tvapp.on2{color:var(--n-accent,var(--accent,#1d6b58));font-weight:700}
+.ui-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom,0px));z-index:99;
+  background:#1b2320;color:#fff;font:13px/1.45 'IBM Plex Sans KR',-apple-system,sans-serif;padding:9px 14px;border-radius:10px;
+  max-width:90vw;box-shadow:0 4px 14px rgba(0,0,0,.25)}`;
 
   function current() {
     const p = location.pathname, h = decodeURIComponent(location.hash || '');
@@ -41,6 +45,21 @@ a.ui-co:hover{opacity:1}`;
     nav.setAttribute('aria-label', '아래 메뉴');
     nav.innerHTML = TABS.map(([href, lab, d]) =>
       `<a href="${href}" class="${href === cur ? 'on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${lab}</a>`).join('');
+    // v5.478 트레이딩뷰 맥 앱 — 사용자 2026-12-21 "내 맥에 트뷰 앱있는데 그걸로 연결도 가능해?" 맥 앱은 링크를 바로 받지 못한다
+    // (TradingView 도움말: macOS·Linux 데스크톱 앱엔 in-app link handling이 없고 "Open link from clipboard" 메뉴로 연다).
+    // 그래서 "앱" 모드면 트레이딩뷰 링크를 누를 때 열지 않고 주소를 복사해 두고 안내만 띄운다. 모드는 이 브라우저에 기억.
+    const tv = document.createElement('a');
+    tv.href = '#'; tv.className = 'ui-tvapp' + (tvAppOn() ? ' on2' : '');
+    tv.title = '트레이딩뷰 링크를 웹으로 열기 / 맥 앱용으로 복사하기';
+    const paint = () => { tv.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9M15 6h5v5"/></svg>${tvAppOn() ? 'TV 앱' : 'TV 웹'}`; tv.classList.toggle('on2', tvAppOn()); };
+    paint();
+    tv.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation();
+      try { localStorage.setItem('uiTvApp', tvAppOn() ? '0' : '1'); } catch (x) {}
+      paint();
+      toast(tvAppOn() ? '이제 차트 링크를 누르면 주소만 복사돼요 → 트레이딩뷰 앱 메뉴에서 Open link from clipboard' : '이제 차트 링크는 브라우저 새 탭으로 열려요');
+    });
+    nav.appendChild(tv);
     document.body.appendChild(nav);
     document.body.classList.add('ui-has-tabbar');
     // v5.412: 누르는 즉시 표시 — 서버가 스캔 중이면 다음 페이지가 1~2초 늦게 열려(로컬 실측) "안 눌렸다"로 보였다.
@@ -56,6 +75,25 @@ a.ui-co:hover{opacity:1}`;
       const c = current();
       nav.querySelectorAll('a').forEach(a => { a.classList.toggle('on', a.getAttribute('href') === c); a.classList.remove('busy'); });
     });
+  }
+  function tvAppOn() { try { return localStorage.getItem('uiTvApp') === '1'; } catch (e) { return false; } }
+  function toast(msg) {
+    const old = document.querySelector('.ui-toast'); if (old) old.remove();
+    const t = document.createElement('div'); t.className = 'ui-toast'; t.textContent = msg;
+    document.body.appendChild(t); setTimeout(() => t.remove(), 3500);
+  }
+  function isTvChart(href) { return /^https:\/\/(www\.)?tradingview\.com\/chart\//.test(href || ''); }
+  window.uiIsTvChart = isTvChart;
+  function tvAppClicks() {
+    document.addEventListener('click', e => {
+      if (!tvAppOn()) return;
+      const a = e.target.closest && e.target.closest('a[href]');
+      if (!a || !isTvChart(a.href)) return;
+      e.preventDefault();
+      const done = () => toast('주소 복사됨 → 트레이딩뷰 앱 메뉴에서 Open link from clipboard');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(a.href).then(done, () => { window.open(a.href, '_blank', 'noopener'); });
+      else window.open(a.href, '_blank', 'noopener');
+    }, true);
   }
   function helpToggle() {
     if (!document.body.hasAttribute('data-ui-help')) return;
@@ -113,7 +151,7 @@ a.ui-co:hover{opacity:1}`;
   function chips(root) {
     if (location.pathname === '/company') return;
     (root || document).querySelectorAll('a[href*="symbol=KRX"]').forEach(a => {
-      if (a.dataset.uiCo || a.classList.contains('ui-co') || a.classList.contains('mc')) return;
+      if (a.dataset.uiCo || a.classList.contains('ui-co') || a.classList.contains('mc') || a.classList.contains('ui-nochip')) return;
       const code = krCode(a.getAttribute('href'));
       a.dataset.uiCo = '1';
       if (!code || !a.textContent.trim() || /트레이딩뷰|차트|TradingView/i.test(a.textContent)) return;
@@ -133,6 +171,7 @@ a.ui-co:hover{opacity:1}`;
     if (embed) { const base = document.createElement('base'); base.target = '_top'; document.head.appendChild(base); }
     else tabbar();
     helpToggle();
+    tvAppClicks();
     nameLinks();
     chips();
     let pend = false;

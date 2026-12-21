@@ -199,3 +199,30 @@ def test_same_code_two_bases_same_day_buys_once():
     assert any(m["why"] == "held" for m in a["missed"].values())
     p = a["pos"]["X"]
     assert a["cash"] + p["paid"] == bm.SEED_KRW
+
+
+def test_mock_chips_link_tradingview_v5478():
+    """v5.478 사용자 "이거 종목 클릭하면 트뷰로 연결되게해줘" — 주문·후보·못 산 주문 칩과 보유 줄이 트레이딩뷰로."""
+    import os
+    import re
+    import shutil
+    import subprocess
+    import pytest
+    src = open(os.path.join(os.path.dirname(__file__), "static", "mock.html"), encoding="utf-8").read()
+    assert src.count("tvChip(") == 4                     # 정의 1 + 주문·후보·못 산 주문 3
+    if not shutil.which("node"):
+        pytest.skip("node 없음")
+    fn = re.search(r"^function tvChip\(.*$", src, re.M).group(0) + "\n" + re.search(r"^function coLink\(.*$", src, re.M).group(0)
+    out = subprocess.run(["node", "-e", fn + "\nconsole.log(JSON.stringify([tvChip('005930','a','삼성 매수'),tvChip('AAPL','','애플'),coLink('0013V0')]))"],
+                         capture_output=True, text=True, check=True).stdout
+    a, b, c = __import__("json").loads(out)
+    assert a.startswith('<a class="chip ui-nochip a" href="https://www.tradingview.com/chart/?symbol=KRX:005930"') and "삼성 매수" in a
+    assert b == '<span class="chip ">애플</span>'
+    assert "symbol=KRX:0013V0" in c and "/company?q=0013V0" in c
+
+
+def test_ui_tv_app_mode_v5478():
+    import os
+    ui = open(os.path.join(os.path.dirname(__file__), "static", "ui.js"), encoding="utf-8").read()
+    assert ui.count("tvAppClicks();") == 1 and "localStorage.getItem('uiTvApp') === '1'" in ui
+    assert "Open link from clipboard" in ui and "ui-nochip" in ui

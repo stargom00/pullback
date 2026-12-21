@@ -124,12 +124,14 @@ function orderText(o){return o.type==='buy'?o.name+' '+o.level+' 매수':o.name+
 const EVB={buy:'매수',half:'머리 절반',take:'1/3 익절',exit:'5일선 이탈 정리',stop:'손절',time:'기한 정리',close:'장 마감 전 청산'};
 function bookTL(p){return (p.events||[]).map(e=>({t:e.t==='buy'?'buy':e.t==='stop'?'add':'sell',day:e.day,label:(EVB[e.t]||e.t)+(e.at?' '+e.at.slice(0,2)+':'+e.at.slice(2):''),px:e.px,sh:e.sh,note:''}))}
 function bookOrderText(o){return o.type==='buy'?o.name+' 매수':o.name+' '+(EVB[o.kind]||o.kind)}
+// v5.478 칩 → 트레이딩뷰(사용자 "이거 종목 클릭하면 트뷰로 연결되게해줘"). 국장 코드만 — 미국·코드 없으면 그냥 글자
+function tvChip(code,cls,text){return /^[0-9][0-9A-Z]{5}$/.test(String(code||''))?`<a class="chip ui-nochip ${cls}" href="https://www.tradingview.com/chart/?symbol=KRX:${code}" target="_blank" rel="noopener">${text}</a>`:`<span class="chip ${cls}">${text}</span>`}
 function bookWatchText(w,key){return w.name+(key==='S1'?' · 5일선 밑 기다림':' · 발바닥 '+won(w.stop))}
 let PD=null,BD=null,G='P',D=null,K='L';
 try{K=localStorage.getItem('mockAcct2')||'L';G=localStorage.getItem('mockGroup')||'P'}catch(e){}
 function tlHTML(p){return '<ul class="tl">'+(G==='B'?bookTL(p):timeline(p)).map(e=>`<li class="${e.t}"><span>${esc(e.label)} <span class="mut">${md(e.day)}</span>${e.note?`<span class="w">${esc(e.note)}</span>`:''}</span><span class="mono">${won(e.px)}원${e.sh?' × '+e.sh+'주':''}</span></li>`).join('')+'</ul>'}
 function lvHTML(p){return '<div class="chips">'+levelMarks(p).map(x=>`<span class="chip ${x[1]?'a':''}">${x[0]} ${won(x[2])}${x[1]?' ✓':''}</span>`).join('')+(p.theme?`<span class="chip">#${esc(p.theme)}</span>`:'')+'</div>'}
-function coLink(code){return `<a class="lk" href="/company?q=${encodeURIComponent(code)}">종목 정보 ›</a>`}
+function coLink(code){return (/^[0-9][0-9A-Z]{5}$/.test(String(code||''))?`<a class="lk ui-nochip" href="https://www.tradingview.com/chart/?symbol=KRX:${code}" target="_blank" rel="noopener">차트 ›</a> · `:'')+`<a class="lk" href="/company?q=${encodeURIComponent(code)}">종목 정보 ›</a>`}
 function bookOpenHTML(p){
   return `<details class="c"><summary><span class="nm">${esc(p.name)}<small>${p.half_sold?'머리 절반 판 뒤':p.takes?p.takes+'번 익절':'보유'}</small></span><span class="r ${cls(p.ret_pct)}">${pct(p.ret_pct)}</span><span class="d">${p.tdays}일째</span></summary>
 <div class="in"><div class="kv"><div>손익<b class="${cls(p.pnl)}">${p.pnl>0?'+':''}${won(p.pnl)}원</b></div><div>${p.target?'머리':'평단'}<b class="mono">${won(p.target||p.avg_px)} <span class="mut">${p.target?pct(p.to_target_pct,1):''}</span></b></div><div>발바닥(손절)<b class="mono">${won(p.stop)} <span class="mut">${pct(p.to_stop_pct,1)}</span></b></div></div>
@@ -159,14 +161,14 @@ function render(){
 <div class="t"><div class="k">최대 낙폭</div><div class="v">${pct(s.mdd_pct,1)}</div><div class="s">실현 ${s.realized>0?'+':''}${won(s.realized)}원</div></div>
 <div class="t"><div class="k">자리 · 현금</div><div class="v">${s.slots}/${s.slots_max}</div><div class="s">현금 ${s.cash_pct==null?'—':s.cash_pct+'%'}</div></div>`;
   let h=`<div class="mut" style="margin-top:8px">${esc(a.desc)}</div>`;
-  if(a.orders.length)h+=`<div class="sec"><h2>내일 시가 주문 ${a.orders.length} <em>오늘 종가로 정해짐</em></h2><div class="pad"><div class="chips">${a.orders.map(o=>`<span class="chip ${o.type==='buy'?'a':'w'}">${esc(G==='B'?bookOrderText(o):orderText(o))}</span>`).join('')}</div></div></div>`;
-  if(G==='B'&&(a.watch||[]).length)h+=`<div class="sec"><h2>기다리는 후보 ${a.summary.watching} <em>${K==='S1'?'종가가 5일선 밑으로 오면 다음 날 산다':'저가가 발바닥에 닿으면 산다'}</em></h2><div class="pad"><div class="chips">${a.watch.map(w=>`<span class="chip">${esc(bookWatchText(w,K))}</span>`).join('')}</div></div></div>`;
+  if(a.orders.length)h+=`<div class="sec"><h2>내일 시가 주문 ${a.orders.length} <em>오늘 종가로 정해짐</em></h2><div class="pad"><div class="chips">${a.orders.map(o=>tvChip(o.code,o.type==='buy'?'a':'w',esc(G==='B'?bookOrderText(o):orderText(o)))).join('')}</div></div></div>`;
+  if(G==='B'&&(a.watch||[]).length)h+=`<div class="sec"><h2>기다리는 후보 ${a.summary.watching} <em>${K==='S1'?'종가가 5일선 밑으로 오면 다음 날 산다':'저가가 발바닥에 닿으면 산다'}</em></h2><div class="pad"><div class="chips">${a.watch.map(w=>tvChip(w.code,'',esc(bookWatchText(w,K)))).join('')}</div></div></div>`;
   const cp=curvePaths(a.curve,D.bench,D.seed,720,110);
   if(cp)h+=`<div class="sec"><h2>계좌 흐름 <em>시작 = 0%</em></h2><svg class="cv" viewBox="0 0 720 110" preserveAspectRatio="none"><line x1="0" x2="720" y1="${cp.zero}" y2="${cp.zero}" stroke="var(--n-line2)" stroke-dasharray="3 3"/><path d="${cp.b}" fill="none" stroke="var(--n-muted)" stroke-width="1.2" vector-effect="non-scaling-stroke"/><path d="${cp.a}" fill="none" stroke="var(--n-accent)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div class="lg"><span><i style="background:var(--n-accent)"></i>계좌</span><span><i style="background:var(--n-muted)"></i>코스닥</span></div></div>`;
   if(K!=='SC')h+=`<div class="sec"><h2>보유 ${a.open.length}</h2>${a.open.length?a.open.map(openHTML).join(''):`<div class="empty">보유 없음 — ${G==='B'?'후보가 조건에 닿으면 산다':'눌림이 0.382·0.5·0.618에 닿으면 다음 날 산다'}</div>`}</div>`;
   const wl=s.win_pct==null?'':`${s.wins}/${s.closed}건 수익 · 손절 ${s.stops}${s.avg_r==null?'':' · 평균 '+(s.avg_r>0?'+':'')+s.avg_r+'R'}`;
   h+=`<div class="sec"><h2>청산 ${s.closed} <em>${wl}</em></h2>${a.closed.length?a.closed.map(closedHTML).join(''):'<div class="empty">아직 없음</div>'}</div>`;
-  if(a.missed.length)h+=`<div class="sec"><h2>못 산 주문 ${a.missed.length}</h2><div class="pad"><div class="chips">${a.missed.map(m=>`<span class="chip ${m.why==='slots_full'?'w':''}">${esc(m.name)} · ${esc(D.miss_label[m.why]||m.why)}</span>`).join('')}</div></div></div>`;
+  if(a.missed.length)h+=`<div class="sec"><h2>못 산 주문 ${a.missed.length}</h2><div class="pad"><div class="chips">${a.missed.map(m=>tvChip(m.code,m.why==='slots_full'?'w':'',`${esc(m.name)} · ${esc(D.miss_label[m.why]||m.why)}`)).join('')}</div></div></div>`;
   $('out').innerHTML=h;
   $(G==='B'?'vrB':'vr').innerHTML=D.verdict_ready?'':`<b>${D.min_days_for_verdict}거래일(약 3개월) 전엔 결론을 내지 않는다</b> — 지금 ${D.days_done}일째.`;
 }
@@ -181,5 +183,5 @@ async function load(){
 }
 load();
 </script>
-<script src="/static/ui.js?v=5.472" defer></script>
+<script src="/static/ui.js?v=5.478" defer></script>
 </body></html>

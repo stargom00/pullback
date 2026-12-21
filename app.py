@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.478 [트레이딩뷰 연결 — 사용자 2026-12-21 "이거 종목 클릭하면 트뷰로 연결되게해줘. 그리고 내 맥에 트뷰 앱있는데 그걸로 연결도 가능해?"
+  /mock 주문·기다리는 후보·못 산 주문 칩 → 트레이딩뷰, 보유·청산 줄에 "차트 ›". ui.js 아래 탭 줄에 "TV 웹/TV 앱" 전환 —
+  맥 앱은 링크를 바로 못 받는다(TradingView 도움말: macOS·Linux 데스크톱 앱엔 in-app link handling 없음 → "Open link from clipboard"),
+  그래서 "TV 앱"이면 차트 링크를 누를 때 열지 않고 주소를 복사해 안내만 띄운다(이 브라우저에 기억). ui.js?v=5.478.]
 v5.477 [스캘핑 실시간 — 사용자 2026-12-21 "스켈핑은 내가 즉시 확인해서 진입해야되는거잖아. 이걸 실시간으로 내가 알수있게할수있어?"
   12-21 첫날 로그: 12:03부터 후보가 1분봉 예산 120을 넘어 최대 99개를 못 봤다 → MINUTE_BUDGET 120 → 300, 1분봉 동시 요청 8 → 12.
   알림은 얼마냐봇 v3.30(20초마다 /api/scalp, 걸린 지 3분 안의 것만). 화면 설명 갱신.]
@@ -9697,7 +9701,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.477"
+VERSION = "v5.478"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집

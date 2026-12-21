@@ -227,5 +227,5 @@ async function load(day){try{const r=await fetch('/api/scalp'+(day?'?day='+encod
 if(['swing','long'].includes(location.hash.slice(1)))tab(location.hash.slice(1));
 load('');setInterval(()=>{const d=$('day').value;if(!J||!(J.days||[]).length||d===J.days[J.days.length-1])load('')},60000);
 </script>
-<script src="/static/ui.js?v=5.472" defer></script>
+<script src="/static/ui.js?v=5.478" defer></script>
 </body></html>
