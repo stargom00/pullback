@@ -1,4 +1,4 @@
-"""책 스윙 공격(S1) 손절선 = 몸통 절반 — 사전등록 docs/book_mock_half.md (조건 변경 금지).
+"""책 스윙 공격(S1) 손절선 = max(몸통 절반 × 0.97, 발바닥) — 사전등록 docs/book_mock_half.md (조건 변경 금지).
 
 원래 과거 검증 스크립트(2026-12-21_book_mock_backtest.py)의 함수를 그대로 불러 쓴다(사본 없음).
 실행: python3 scripts/measurements/2026-12-22_book_mock_half_backtest.py   (KR 종가 확정 20:10 KST 뒤)
@@ -94,7 +94,7 @@ def main():
     bm.S1_STOP = "foot"                                   # 비교용(측정만)
     st_foot = B.run_engine(bm, cal, bars, cands, bench, True)
     bm.MAX_POS, bm.STOCK_FRAC = defaults
-    bm.S1_STOP = "half"                                   # 판정용
+    bm.S1_STOP = "half3"                                  # 판정용 — max(몸통 절반 × 0.97, 발바닥)
     st_u = B.run_engine(bm, cal, bars, cands, bench, True)
     bm.MAX_POS, bm.STOCK_FRAC = defaults
     st_a = B.run_engine(bm, cal, bars, cands, bench, False)

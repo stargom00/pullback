@@ -234,61 +234,72 @@ def test_ui_tv_app_mode_v5478():
     assert "Open link from clipboard" in ui and "ui-nochip" in ui
 
 
-# ── v5.479 S1 손절선 = 기준봉 몸통 절반(사용자 2026-12-22 "공격형만 바꾸자. 책에서 나온대로.") ──
+# ── v5.479~480 S1 손절선 = max(몸통 절반 × 0.97, 발바닥)
+#    (사용자 2026-12-22 "공격형만 바꾸자. 책에서 나온대로." → "+-3%정도 여유" → "응 스윙이면 내려야지. 여유있게하자") ──
 def _half_rows(D, after):
     return [(D[i], 100, 101, 99, 100) for i in range(4)] + [(D[4], 100, 131, 99, 125)] + after
 
 
+BASE = {"open": 100.0, "high": 131.0, "close": 125.0, "vol": 1e6, "bull": True}
+LINE = 112.5 * 0.97          # 109.125
+
+
+def test_s1_stop_line_values():
+    assert (bm.S1_STOP, bm.S1_BUF) == ("half3", 0.03)
+    assert abs(bm._half(100, 125) - LINE) < 1e-9
+    assert bm._half(100, 104) == 100.0          # 몸통이 작으면 −3%가 발바닥 아래 → 발바닥
+
+
 def test_s1_half_stop_default_and_s2_keeps_foot():
-    assert bm.S1_STOP == "half"
     D = _days(6)
     rows = _half_rows(D, [(D[5], 124, 126, 121, 123)])
     st = bm.new_state(D[0], "t")
-    base = {"date": D[4], "open": 100.0, "high": 131.0, "close": 125.0, "vol": 1e6, "bull": True}
+    base = {"date": D[4], **BASE}
     for i, d in enumerate(D[1:], 1):
         bm.advance_day(st, d, {"A": bm.make_bars(rows)}, {"swing": [_hit("A", base)] if i == 4 else []})
     w1 = list(st["accounts"]["S1"]["watch"].values())[0]
     w2 = list(st["accounts"]["S2"]["watch"].values())[0]
-    assert (w1["stop"], w1["stop_mode"]) == (112.5, "half") and w2["stop"] == 100.0
+    assert abs(w1["stop"] - LINE) < 1e-9 and w1["stop_mode"] == "half3" and w2["stop"] == 100.0
 
 
-def test_s1_stop_on_close_below_half():
+def test_s1_stop_on_close_below_line():
     D = _days(12)
-    # D8 종가 115 < 5일선 118.8(몸통 절반 112.5 위) → D9 시가 115 매수 · D9 종가 111 < 112.5 → D10 시가 110 손절(발바닥 100이었다면 안 팔림)
+    # D8 종가 115 < 5일선 118.8 → D9 시가 115 매수 · D9 종가 110은 선(109.125) 위라 버팀 · D10 종가 108 < 선 → D11 시가 107 손절
     rows = _half_rows(D, [(D[5], 124, 126, 119, 120), (D[6], 120, 121, 117, 118), (D[7], 118, 119, 115, 116), (D[8], 116, 117, 114, 115),
-                          (D[9], 115, 116, 110, 111), (D[10], 110, 112, 109, 111), (D[11], 111, 112, 110, 111)])
+                          (D[9], 115, 116, 109.5, 110), (D[10], 110, 111, 107, 108), (D[11], 107, 108, 106, 107)])
     st = bm.new_state(D[0], "t")
-    base = {"date": D[4], "open": 100.0, "high": 131.0, "close": 125.0, "vol": 1e6, "bull": True}
+    base = {"date": D[4], **BASE}
     for i, d in enumerate(D[1:], 1):
         bm.advance_day(st, d, {"A": bm.make_bars(rows)}, {"swing": [_hit("A", base)] if i == 4 else []})
     c = st["accounts"]["S1"]["closed"]
-    assert len(c) == 1 and c[0]["how"] == "stop" and c[0]["entry_day"] == D[9] and c[0]["exit_day"] == D[10]
-    assert c[0]["events"][-1]["px"] == 110.0
+    assert len(c) == 1 and c[0]["how"] == "stop" and c[0]["entry_day"] == D[9] and c[0]["exit_day"] == D[11]
+    assert c[0]["events"][-1]["px"] == 107.0
 
 
-def test_s1_candidate_broken_below_half_not_bought():
+def test_s1_candidate_broken_below_line_not_bought():
     D = _days(8)
-    # 걸린 다음 날 종가 108 < 몸통 절반 112.5 → 후보에서 지움(이미 깨짐) · 발바닥 기준이었다면 5일선 밑이라 샀을 자리
+    # 걸린 다음 날 종가 108 < 선 109.125 → 후보에서 지움 · 발바닥 기준이었다면 5일선 밑이라 샀을 자리
     rows = _half_rows(D, [(D[5], 124, 126, 107, 108), (D[6], 108, 109, 106, 107), (D[7], 107, 108, 106, 107)])
     st = bm.new_state(D[0], "t")
-    base = {"date": D[4], "open": 100.0, "high": 131.0, "close": 125.0, "vol": 1e6, "bull": True}
+    base = {"date": D[4], **BASE}
     for i, d in enumerate(D[1:], 1):
         bm.advance_day(st, d, {"A": bm.make_bars(rows)}, {"swing": [_hit("A", base)] if i == 4 else []})
     a = st["accounts"]["S1"]
     assert not a["pos"] and not a["closed"] and list(a["missed"].values())[0]["why"] == "broke"
 
 
-def test_s1_migrates_old_foot_entries():
+def test_s1_migrates_old_entries():
     D = _days(6)
     rows = _half_rows(D, [(D[5], 124, 126, 121, 123)])
     bars = {"A": bm.make_bars(rows), "B": bm.make_bars(rows[:4])}      # B는 기준봉 날 봉이 없음 → 발바닥 그대로
     st = bm.new_state(D[0], "t")
-    st["processed_through"] = D[4]
     a = st["accounts"]["S1"]
     a["watch"]["A|" + D[4]] = {"code": "A", "name": "A", "stop": 100.0, "target": 131.0, "base_date": D[4], "from": D[4], "age": 0, "rank": 1}
+    a["watch"]["A|old"] = {"code": "A", "name": "A", "stop": 112.5, "stop_mode": "half", "target": 131.0, "base_date": D[4], "from": D[4], "age": 0, "rank": 1}
     a["orders"].append({"type": "buy", "code": "B", "name": "B", "stop": 100.0, "target": 131.0, "base_date": D[4], "made": D[4]})
     bm._s1_migrate(st, bars)
-    assert (a["watch"]["A|" + D[4]]["stop"], a["watch"]["A|" + D[4]]["stop_mode"]) == (112.5, "half")
+    for k in ("A|" + D[4], "A|old"):                                     # 옛 발바닥·v5.479 여유 없는 절반 둘 다
+        assert abs(a["watch"][k]["stop"] - LINE) < 1e-9 and a["watch"][k]["stop_mode"] == "half3"
     assert (a["orders"][0]["stop"], a["orders"][0]["stop_mode"]) == (100.0, "foot")
     st2 = bm.new_state(D[0], "t")
     st2["accounts"]["S2"]["watch"]["A|x"] = {"code": "A", "stop": 100.0, "base_date": D[4]}

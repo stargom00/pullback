@@ -11,7 +11,9 @@
   S2 스윙 방어  기준봉 발바닥(시가)에 지정가 → 저가가 닿으면 발바닥 가격에 체결(시가가 발바닥 아래면 안 삼) 책 p.269 N자
      S1·S2 매도  머리(기준봉 고가) 닿으면 절반 · 나머지는 종가 5일선 이탈 → 다음 날 시가 · 손절(S1 몸통 절반, S2 발바닥) 종가 이탈 → 다음 날 시가 전량
      v5.479 S1 손절선 = 기준봉 몸통 절반((시가+종가)/2) — 사용자 2026-12-22 "공격형만 바꾸자. 책에서 나온대로." (책 4.3 "손절 = 몸통 절반").
-                    S1 후보도 종가가 몸통 절반 밑이면 지운다(이미 깨짐). 과거 검증 docs/book_mock_half.md.
+     v5.480 여유 −3% — 사용자 2026-12-22 "너무 타이트하게 하면안될거같아 … +-3%정도 여유" → "응 스윙이면 내려야지. 여유있게하자".
+                    손절선 = max(몸통 절반 × 0.97, 발바닥) — 몸통이 작은 봉에서 발바닥 아래로 내려가지 않게(Claude 제안, 사용자 "응").
+                    S1 후보도 종가가 그 선 밑이면 지운다(이미 깨짐). 과거 검증 docs/book_mock_half.md.
   LT 장투 230선 장투 검색 종목 중 1년 최대 거래량 봉이 양봉·몸통>꼬리 → 그 발바닥에 지정가              책 p.276
      매도  종가가 발바닥 아래면 다음 날 시가 전량 · 그 전엔 들고 간다 · 평단 +50%·+100%에 1/3씩(사용자 선택 "+50%마다 1/3")
   SC 스캘핑 당일  조건검색에 처음 걸린 분의 다음 1분 시가 매수 → −2% 손절 또는 15:19 종가 청산(그날 안에)   책 p.263 "당일 내에 종료"
@@ -37,10 +39,11 @@ LT_TAKE = (0.5, 1.0)   # 사용자 선택 "+50%마다 1/3" — 평단 +50%·+100
 SC_STOP = 0.02         # 스캘핑 손절 −2%(AI 어림값 — 책에 숫자 없음)
 SC_EXIT_HM = "1519"    # 스캘핑 청산 = 15:19 봉 종가(동시호가 전, AI 판단)
 MIN_DAYS_FOR_VERDICT = 60
-S1_STOP = "half"       # v5.479 "half" = 기준봉 몸통 절반 · "foot" = 발바닥(시가, v5.475~478 — 12-21 과거 검증 스크립트가 이 값으로 재현)
+S1_STOP = "half3"      # v5.480 "half3" = max(몸통 절반 × (1 − S1_BUF), 발바닥) · "foot" = 발바닥(시가, v5.475~478 — 12-21 과거 검증 스크립트가 이 값으로 재현)
+S1_BUF = 0.03          # 사용자 2026-12-22 "+-3%정도 여유"
 
 ACCOUNTS = {
-    "S1": {"name": "스윙 공격", "desc": "기준봉 뒤 종가가 5일선 밑으로 들어온 다음 날 시가 매수 · 머리 절반 · 5일선 이탈 정리 · 몸통 절반 이탈 손절"},
+    "S1": {"name": "스윙 공격", "desc": "기준봉 뒤 종가가 5일선 밑으로 들어온 다음 날 시가 매수 · 머리 절반 · 5일선 이탈 정리 · 몸통 절반 −3%(발바닥 위) 이탈 손절"},
     "S2": {"name": "스윙 방어", "desc": "기준봉 발바닥(시가)에 지정가 · 머리 절반 · 5일선 이탈 정리 · 발바닥 이탈 손절"},
     "LT": {"name": "장투 230선", "desc": "1년 최대 거래량 양봉의 발바닥에 지정가 · +50%·+100%에 1/3씩 · 발바닥 이탈 손절"},
     "SC": {"name": "스캘핑 당일", "desc": "걸린 분의 다음 1분 시가 매수 · −2% 손절 · 15:19 청산(그날 안에)"},
@@ -242,24 +245,26 @@ def _step(state, key, day, bars):
 
 
 def _half(o, c):
-    return (float(o) + float(c)) / 2
+    """S1 손절선 = max(몸통 절반 × (1 − S1_BUF), 발바닥)."""
+    o, c = float(o), float(c)
+    return max((o + c) / 2 * (1 - S1_BUF), o)
 
 
 def _s1_migrate(state, bars):
     """v5.479 전에 만든 S1 후보·주문·보유(발바닥 손절)를 몸통 절반으로 — 기준봉 날짜의 시가·종가를 bars에서 다시 읽는다.
     그날 봉이 없으면 발바닥 그대로 두고 stop_mode "foot"으로 남긴다."""
-    if S1_STOP != "half":
+    if S1_STOP != "half3":
         return
     a = state["accounts"]["S1"]
     for x in list(a["watch"].values()) + [o for o in a["orders"] if o.get("type") == "buy"] + list(a["pos"].values()):
-        if x.get("stop_mode"):
+        if x.get("stop_mode") in ("half3", "foot"):      # v5.479 "half"(여유 없음)도 다시 계산
             continue
         b = bars.get(x["code"])
         k = b["i"].get(x.get("base_date")) if b else None
         if k is None:
             x["stop_mode"] = "foot"
             continue
-        x["stop"], x["stop_mode"] = _half(b["o"][k], b["c"][k]), "half"
+        x["stop"], x["stop_mode"] = _half(b["o"][k], b["c"][k]), "half3"
 
 
 def _add_watch(state, day, cands):
@@ -277,8 +282,8 @@ def _add_watch(state, day, cands):
                 continue
             acct["watch"][wk] = dict(w)
             if key == "S1":
-                half = S1_STOP == "half" and b.get("close")
-                acct["watch"][wk].update(stop=_half(b["open"], b["close"]) if half else w["stop"], stop_mode="half" if half else "foot")
+                half = S1_STOP == "half3" and b.get("close")
+                acct["watch"][wk].update(stop=_half(b["open"], b["close"]) if half else w["stop"], stop_mode="half3" if half else "foot")
     for h in cands.get("long") or []:
         b = h.get("base") or {}
         if not b.get("bull") or not b.get("body_gt_wick") or not b.get("open"):

@@ -67,9 +67,9 @@ a.lk{color:var(--n-accent);text-decoration:none;font-size:12px}
 <div class="help" id="helpB" hidden>
 <b>무엇</b> — 책(4.2 스캘핑·4.3 스윙·4.4 장투) 기법을 가상 계좌 4개가 따라 한다. <b>실제 주문은 없다.</b> 종목은 조건검색에 그날 걸린 것만 · 12-21 종가 신호부터(소급 없음).
 <table>
-<tr><td>S1 스윙 공격</td><td>기준봉(양봉) 뒤 종가가 5일선 밑으로 들어오면(몸통 절반 위) <b>다음 날 시가</b> 매수 — 책 1차 진입</td></tr>
+<tr><td>S1 스윙 공격</td><td>기준봉(양봉) 뒤 종가가 5일선 밑으로 들어오면(손절선 위) <b>다음 날 시가</b> 매수 — 책 1차 진입</td></tr>
 <tr><td>S2 스윙 방어</td><td>기준봉 <b>발바닥(시가)에 지정가</b> — 저가가 닿으면 그 가격(시가가 이미 아래면 안 삼) — 책 N자</td></tr>
-<tr><td>스윙 매도</td><td>머리(기준봉 고가) 닿으면 절반 · 나머지는 종가 5일선 이탈 → 다음 날 시가 · 손절 = 종가가 손절선 밑(S1 몸통 절반 · S2 발바닥) → 다음 날 시가 전량 · 20거래일 지나면 정리</td></tr>
+<tr><td>스윙 매도</td><td>머리(기준봉 고가) 닿으면 절반 · 나머지는 종가 5일선 이탈 → 다음 날 시가 · 손절 = 종가가 손절선 밑(S1 몸통 절반 −3%, 발바닥 아래로는 안 감 · S2 발바닥) → 다음 날 시가 전량 · 20거래일 지나면 정리</td></tr>
 <tr><td>LT 장투</td><td>장투 검색 종목의 1년 최대 거래량 봉이 양봉·몸통&gt;꼬리면 그 발바닥에 지정가(60거래일 대기) · 평단 +50%·+100%에 1/3씩 · 종가 발바닥 이탈 → 전량</td></tr>
 <tr><td>SC 스캘핑</td><td>장중 처음 걸린 분의 <b>다음 1분 시가</b> 매수 · −2% 손절 · 15:19 종가 청산(그날 안에)</td></tr>
 <tr><td>계좌</td><td>계좌마다 가상 1,000만 원 · 동시 3종목 · 종목당 20% · 매수 +0.2% · 매도 비용 0.25% (플스포 계좌와 같은 값)</td></tr>
@@ -134,7 +134,7 @@ function lvHTML(p){return '<div class="chips">'+levelMarks(p).map(x=>`<span clas
 function coLink(code){return (/^[0-9][0-9A-Z]{5}$/.test(String(code||''))?`<a class="lk ui-nochip" href="https://www.tradingview.com/chart/?symbol=KRX:${code}" target="_blank" rel="noopener">차트 ›</a> · `:'')+`<a class="lk" href="/company?q=${encodeURIComponent(code)}">종목 정보 ›</a>`}
 function bookOpenHTML(p){
   return `<details class="c"><summary><span class="nm">${esc(p.name)}<small>${p.half_sold?'머리 절반 판 뒤':p.takes?p.takes+'번 익절':'보유'}</small></span><span class="r ${cls(p.ret_pct)}">${pct(p.ret_pct)}</span><span class="d">${p.tdays}일째</span></summary>
-<div class="in"><div class="kv"><div>손익<b class="${cls(p.pnl)}">${p.pnl>0?'+':''}${won(p.pnl)}원</b></div><div>${p.target?'머리':'평단'}<b class="mono">${won(p.target||p.avg_px)} <span class="mut">${p.target?pct(p.to_target_pct,1):''}</span></b></div><div>${p.stop_mode==='half'?'몸통 절반(손절)':'발바닥(손절)'}<b class="mono">${won(p.stop)} <span class="mut">${pct(p.to_stop_pct,1)}</span></b></div></div>
+<div class="in"><div class="kv"><div>손익<b class="${cls(p.pnl)}">${p.pnl>0?'+':''}${won(p.pnl)}원</b></div><div>${p.target?'머리':'평단'}<b class="mono">${won(p.target||p.avg_px)} <span class="mut">${p.target?pct(p.to_target_pct,1):''}</span></b></div><div>${p.stop_mode==='half3'?'몸통 절반−3%(손절)':'발바닥(손절)'}<b class="mono">${won(p.stop)} <span class="mut">${pct(p.to_stop_pct,1)}</span></b></div></div>
 ${tlHTML(p)}<div class="mut">기준봉 ${md(p.base_date)} · 현재가 ${won(p.last)}원(${md(p.last_day)} 종가) · ${p.shares}주 · 평단 ${won(p.avg_px)}</div><div style="margin-top:6px">${coLink(p.code)}</div></div></details>`}
 function bookClosedHTML(c){
   return `<details class="c"><summary><span class="nm">${esc(c.name)}<small>${md(c.entry_day)} → ${md(c.exit_day)} · ${esc(EVB[c.how]||c.how)}</small></span><span class="r ${cls(c.pnl)}">${c.pnl>0?'+':''}${won(c.pnl)}원 <span style="font-weight:400;font-size:12px">${pct(c.ret_pct)}</span></span><span class="d">${c.r==null?c.tdays+'일':(c.r>0?'+':'')+c.r+'R'}</span></summary>
