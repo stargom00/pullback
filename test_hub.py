@@ -113,7 +113,8 @@ def test_market_page_v5460():
           "[0.2,0.382,0.49,0.5,0.618,0.95].map(d=>[zone(d).k,zone(d).label]),"
           "sumHtml([{stage:'눌림',depth:0.1},{stage:'눌림',depth:0.55},{stage:'눌림',depth:0.9},{stage:'무효',depth:0.2}]),"
           f"rowHtml({json.dumps({**row, 'depth': 0.9, 'deepest': 0.9}, ensure_ascii=False)},{{}}),rowHtml({json.dumps({**row, 'depth': 0.1, 'deepest': 0.1}, ensure_ascii=False)},{{}}),"
-          f"rowHtml({json.dumps({**row, 'stage': '다시 감', 'today': ['again'], 'depth': -0.07}, ensure_ascii=False)},{{}})]));")
+          f"rowHtml({json.dumps({**row, 'stage': '다시 감', 'today': ['again'], 'depth': -0.07}, ensure_ascii=False)},{{}}),"
+          f"rowHtml({json.dumps({**row, 'leg': 2}, ensure_ascii=False)},{{'0.5':52.8}})]));")
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     o = json.loads(r.stdout)
@@ -122,6 +123,7 @@ def test_market_page_v5460():
     # v5.464 눈에 들어오게 — 구간 색 막대 + "지금 가격" 꼬리표 + 깊이 알약(깊이 0.489 = 0.382 지남 구간)
     assert 'class="dp z2">깊이 0.49 · 0.382 지남' in o[6] and o[6].count('class="sg ') == 4 and o[6].count(' cur"') == 1 and 'class="sg z2 cur"' in o[6]
     assert "지금 17,000" in o[6] and "가장 깊었던 곳 <b>0.50</b>" in o[6] and 'class="deep" style="left:50.0%"' in o[6]
+    assert "과거 52.8%" in o[6] and "0.5 닿음" in o[17] and "과거" not in o[17]      # v5.494 비율은 첫 눌림만 잰 값
     assert "meter" not in o[7] and 'class="tag bad"' in o[7] and "없어" in o[8]
     assert "meter" not in o[16] and 'class="dp' not in o[16] and 'class="tag good">전고점 돌파' in o[16]      # 다시 간 종목은 깊이 막대 없이 결과만
     assert "앞 파동 거래대금의 <b>73%</b>" in o[9] and "1,088억" in o[9] and 'class="low"' in o[9]   # v5.461 앞 파동보다 줄면 빨강

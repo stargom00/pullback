@@ -80,7 +80,8 @@ function won(x){return x==null?'—':Math.round(x).toLocaleString('ko-KR')}
 function zone(d){return d<0.382?{k:'z1',label:'얕음'}:d<0.5?{k:'z2',label:'0.382 지남'}:d<0.618?{k:'z3',label:'0.5 지남'}:{k:'z4',label:'깊음'}}
 function waveText(r){if(r.wave_prev_pct==null)return '';const p=r.wave_prev_pct;
   return `<span${p<100?' class="low"':''}>앞 파동 거래대금의 <b>${p}%</b>`+(r.wave_top_eok!=null?` (가장 큰 날 ${Number(r.wave_top_eok).toLocaleString('ko-KR')}억)`:'')+`</span>`}
-function rowHtml(r,again){const pos=Math.max(0,Math.min(100,r.depth*100)),bad=r.stage!=='눌림',z=zone(r.depth),lv=r.levels||{};
+function rowHtml(r,again){if(r.leg>1)again=null;   // 비율은 첫 눌림만 잰 값
+  const pos=Math.max(0,Math.min(100,r.depth*100)),bad=r.stage!=='눌림',z=zone(r.depth),lv=r.levels||{};
   const tags=(r.today||[]).map(t=>`<span class="tag ${t==='broke'?'bad':t==='again'?'good':'ev'}">${esc(evText(t,again))}</span>`).join('');
   const side=pos>78?`right:${(100-pos).toFixed(1)}%`:pos<22?`left:${pos.toFixed(1)}%`:`left:${pos.toFixed(1)}%;transform:translateX(-50%)`;
   const seg=(k,w)=>`<span class="sg ${k}${z.k===k?' cur':''}" style="width:${w}%"></span>`;
