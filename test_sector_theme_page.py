@@ -254,3 +254,14 @@ def test_real_themes_file_parses():
     assert r["ok"] is True, r.get("error")
     assert len(r["themes"]) >= 20
     assert sum(t["n"] for t in r["themes"]) >= 300
+
+
+def test_hyundai_mobis_are_robot_v5485():
+    """사용자 2026-12-22 "현대차 현대모비스 … 로봇주로 요즘 많이봐. 자동차대표주 아님" — 두 분류표가 같이 바뀌어 있어야 한다."""
+    import json as _j
+    import app as _a
+    th = _j.load(open(os.path.join(os.path.dirname(os.path.abspath(_a.__file__)), "themes_kr.json"), encoding="utf-8"))["themes"]
+    robot, auto = ({x.get("t") for x in th[k]["tickers"]} for k in ("AI/로봇", "자동차"))
+    for t in ("005380.KS", "012330.KS"):
+        assert _a._sector_of(t) == "AI/로봇" and t in robot and t not in auto
+    assert _a._sector_of("000270.KS") != "AI/로봇" and "000270.KS" in auto
