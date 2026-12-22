@@ -5,6 +5,8 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.484 [스캘핑 실시간 알림이 안 가던 버그 — /api/scalp가 봇 읽기 목록에 없어서 얼마냐봇 v3.30 scalp_alert가 매번 "로그인 필요"(401)만 받았다
+  (2026-12-22 첫 거래일 로그로 발견, 스캐너 쪽 훑기는 정상). 목록에 추가 + 봇이 쓰는 GET 경로 전체를 test_bot_paths.py가 고정.]
 v5.483 [홈(/hub) 새로 그림 — 사용자 2026-12-22 "홈 화면 유저  인터페이스 다시 만들어줘. 지금은 세로로 길어서 스크롤해야되고 직관적이지 못한것
   같아. 디자인도 넣어서 예쁘게, 돈주고 만든것처럼". 한 화면: 그림(KST 시간대별 하늘 · 해가 07:00~20:10 장 시간 위를 지남 · 산등성이 = 코스닥 60봉 종가 ·
   곰) + 단계별 바로가기 3개(phaseOf) → 검색 → 상태 4칸(함수 그대로) → 도구 12개. 나머지 링크·알림 시간·봇 명령은 "전체 보기" 창(#more).
@@ -9518,6 +9520,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/fib-pullback",       # v5.460 눌림 추적(GET·읽기 전용)
     "/api/held-list",           # v5.462 보유 목록(토스 + 저점 기록 + 직접, GET)
     "/api/lynch",               # v5.476 피터린치 종목(GET·읽기 전용 — lynch_api 본문에 쓰기 없음, 일봉 조회만)
+    "/api/scalp",               # v5.484 조건검색 스캘핑(GET·읽기 전용 — scalp_api 본문은 파일 읽기만). v5.477 때 빠뜨려 봇이 401만 받았다
     "/api/screen-daily",        # v5.481 조건검색 스윙·장투·내일 후보 기록(GET·읽기 전용 — screen_daily_api 본문은 파일 읽기만)
     "/api/lynch/news",          # v5.476 쌓인 주요 뉴스(GET·읽기 전용)
     "/api/mock",                # v5.469 모의투자 현황(GET·읽기 전용 — mock_api 본문에 쓰기 없음)
@@ -9723,7 +9726,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.483"
+VERSION = "v5.484"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
