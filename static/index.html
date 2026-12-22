@@ -1512,7 +1512,7 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
   <div class="hdr-row">
     <div class="hdr-brand">
       <span class="hdr-title">눌림목 스캐너</span>
-      <span class="ver mono" id="verBadge">v5.489</span>
+      <span class="ver mono" id="verBadge">v5.490</span>
       <a class="hdr-guide" href="/guide" target="_blank" title="활용 가이드 — 챕터별 탭 사용법·매매 규칙·루틴">가이드</a>
     </div>
     <div class="hdr-navs">
@@ -3796,6 +3796,15 @@ function restMatch(r) {
   return r.ret20 != null && r.ret60 != null && r.rs != null && r.above_ma200 === true
     && r.ret20 >= REST_RULE.r20lo && r.ret20 <= REST_RULE.r20hi && r.ret60 >= REST_RULE.r60 && r.rs >= REST_RULE.rs;
 }
+// 쉬는 종목에서 빠진 이유(종목 찾기에서 보여 준다)
+function restWhy(r) {
+  const R = REST_RULE, f = v => (v > 0 ? '+' : '') + v.toFixed(1) + '%', out = [];
+  if (r.ret20 == null) out.push('20일 값 없음'); else if (r.ret20 < R.r20lo || r.ret20 > R.r20hi) out.push(`20일 ${f(r.ret20)}`);
+  if (r.ret60 == null) out.push('60일 값 없음'); else if (r.ret60 < R.r60) out.push(`60일 ${f(r.ret60)}`);
+  if (r.rs == null) out.push('RS 없음'); else if (r.rs < R.rs) out.push(`RS ${r.rs}`);
+  if (r.above_ma200 !== true) out.push(r.above_ma200 === false ? '200일선 아래' : '200일선 값 없음');
+  return out;
+}
 // 스캔한 전 종목(업종 층) + 테마 파일 종목을 한 줄씩 합친다. sub = "테마 · 테마 (업종)"
 function themePool(sec, th) {
   const m = new Map();
@@ -3805,6 +3814,7 @@ function themePool(sec, th) {
     if (!m.has(r.ticker)) m.set(r.ticker, { ...r, theme_leader: false, _ind: '', _th: [] });
     m.get(r.ticker)._th.push(t.theme);
   }));
+  ((sec && sec.others) || []).forEach(r => { const o = m.get(r.ticker); if (o) o._ind = r.industry === '기타' ? '' : r.industry; else m.set(r.ticker, { ...r, _ind: r.industry === '기타' ? '' : r.industry, _th: [] }); });
   return [...m.values()].map(r => ({ ...r, sub: r._th.join(' · ') + (r._ind && !r._th.includes(r._ind) ? (r._th.length ? ` (${r._ind})` : r._ind) : '') }));
 }
 function themeSearchMatch(r, q) {
@@ -3917,12 +3927,13 @@ function renderRestLayer() {
   const pool = themePool(d, themesMarket === 'kr' ? _themesData : null), rows = pool.filter(restMatch), R = REST_RULE;
   return `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;max-width:560px">
       <b style="font-size:14px">오른 뒤 쉬는 종목 <span class="mono">${rows.length}</span></b>
-      <span style="font-size:11px;color:var(--muted)">전체 ${pool.length}종목 중</span></div>
+      <span style="font-size:11px;color:var(--muted)">${pool.length.toLocaleString()}종목 중 · ${d.stale_day ? d.stale_day.slice(5) + ' 종가' : (d.asof || '').slice(5)} 기준</span></div>
     <div style="font-size:11px;color:var(--muted);margin:2px 0 8px">20일 ${R.r20lo}~+${R.r20hi}% · 60일 +${R.r60}% 이상 · RS ${R.rs} 이상 · 200일선 위 — 차트를 열어 볼 후보일 뿐, 측정 전</div>
     ${rows.length ? themeTableHtml(sortThemeRows(rows, themesSort)) : '<div class="empty">지금은 조건에 맞는 종목이 없습니다.</div>'}`;
 }
 function renderThemeSearch() {
-  const rows = themePool(_sectorMembersData, _themesData).filter(r => themeSearchMatch(r, themesQuery));
+  const rows = themePool(_sectorMembersData, _themesData).filter(r => themeSearchMatch(r, themesQuery))
+    .map(r => { const w = restWhy(r); return { ...r, sub: [r.sub, w.length ? '쉬는 종목 아님: ' + w.join(', ') : '쉬는 종목 조건 맞음'].filter(Boolean).join(' / ') }; });
   const q = _escapeHtml(themesQuery.trim());
   if (!rows.length) return `<div class="empty">"${q}" — 이 목록에는 없습니다. <a href="/company?q=${encodeURIComponent(themesQuery.trim())}">종목 페이지에서 찾기</a></div>`;
   return `<div style="font-size:12px;color:var(--muted);margin-bottom:6px">"${q}" ${rows.length}종목${rows.length > 50 ? ' · 앞 50개' : ''}</div>${themeTableHtml(sortThemeRows(rows, themesSort).slice(0, 50))}`;
@@ -3979,7 +3990,7 @@ async function loadThemes() {
     if (sr) _sectorMembersData = sr;
     const meta = _themesData && _themesData.ok
       ? `테마 파일 ${_themesData.updated || ''}${_themesData.file_version ? ` (v${_themesData.file_version})` : ''}` : '';
-    const asof = (_sectorMembersData && _sectorMembersData.asof) ? ` · 스캔 기준 ${_sectorMembersData.asof} KST` : '';
+    const asof = (_sectorMembersData && _sectorMembersData.asof) ? ` · 스캔 기준 ${_sectorMembersData.stale_day ? _sectorMembersData.stale_day + ' 종가(오늘 스캔 전)' : _sectorMembersData.asof + ' KST'}` : '';
     status.innerHTML = `<span>${meta}${asof}</span><span>스캐너가 이미 계산한 값만 표시 — 새 계산·추가 조회 없음</span>`;
     renderThemesPage();
   } catch (e) {

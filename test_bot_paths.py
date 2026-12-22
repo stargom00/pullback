@@ -4,7 +4,7 @@
 import app
 
 BOT_GETS = """/api/close-auction /api/coin-journal /api/fib-pullback /api/held-list /api/jongga/candidates /api/journal /api/leaders
-/api/lowpoint/held-floors /api/lynch /api/ma-cross /api/ma120-break /api/market/gate /api/opening-surge /api/positions /api/quiet-burst
+/api/lowpoint/held-floors /api/lynch /api/ma-cross /api/ma120-break /api/market/gate /api/one-pick /api/opening-surge /api/positions /api/quiet-burst
 /api/quiet-surge /api/rs-drawdown /api/scalp /api/screen-daily /api/sector-flow /api/stock-flow /api/theme-baskets /api/theme-money
 /api/track-lines /api/track-lines/breakout-vol /api/turnover-rank /api/user-events/added /api/user-events/due /api/watch-list
 /api/watch/pending /api/watch/positions""".split()

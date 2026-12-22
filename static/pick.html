@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>오늘의 원픽</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--on:#fff;--up:#c8402f;--dn:#2f62c8;--warn:#9a6412}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--on:#0d1a15;--up:#ef6f5e;--dn:#6f9bf0;--warn:#e0b04f;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:640px;margin:0 auto;padding:18px max(16px,env(safe-area-inset-left)) 96px}
+h1{font-size:22px;margin:0}.sub{color:var(--n-muted);font-size:13px;margin:2px 0 14px}
+.box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.box h2{font-size:15px;margin:0 0 10px}
+label.f{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}label.f:first-of-type{margin-top:0}label.f small{font-weight:400;color:var(--n-muted)}
+input,textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--n-line2);border-radius:10px;background:var(--n-bg);color:inherit}
+textarea{min-height:76px;resize:vertical}
+:is(input,textarea,button,a):focus-visible{outline:2px solid var(--n-accent);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}.chips button{font:inherit;font-size:14px;min-height:38px;padding:0 13px;border-radius:999px;border:1px solid var(--n-line2);background:none;color:inherit;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--n-accent);border-color:var(--n-accent);color:var(--on);font-weight:600}
+.save{width:100%;margin-top:16px;min-height:46px;font:inherit;font-size:16px;font-weight:700;border:0;border-radius:12px;background:var(--n-accent);color:var(--on);cursor:pointer}
+.save[disabled]{opacity:.5}
+.msg{font-size:13px;margin-top:8px;min-height:20px}.msg.bad{color:var(--up)}.msg button{font:inherit;font-size:13px;margin:2px 4px 0 0;border:1px solid var(--n-line2);border-radius:8px;background:none;color:inherit;padding:3px 9px;cursor:pointer}
+.from{font-size:13px;color:var(--n-muted);margin:8px 0 0}.from a{color:var(--n-accent)}
+.nm{font-size:18px;font-weight:700}.nm a{color:inherit;text-decoration:none}.sec{font-size:13px;color:var(--n-accent);font-weight:600}
+.mut{color:var(--n-muted);font-size:13px}.why{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.rs{font-size:13px;color:var(--n-muted)}
+.num{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums}.up{color:var(--up)}.dn{color:var(--dn)}
+.q{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}.q div{border-top:2px solid var(--n-line2);padding-top:5px;font-size:12px;color:var(--n-muted)}.q b{display:block;font-size:16px;color:var(--n-text);font-weight:600}.q b.up{color:var(--up)}.q b.dn{color:var(--dn)}
+.rec{border-top:1px solid var(--n-line);padding:14px 0}.rec:first-child{border-top:0;padding-top:0}.rec:last-child{padding-bottom:0}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.five{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;margin-top:8px}
+.rv{display:flex;gap:8px;margin-top:10px}.rv input{font-size:16px;padding:8px 10px}.rv button{flex:none;font:inherit;font-weight:600;border:1px solid var(--n-line2);border-radius:10px;background:none;color:inherit;padding:0 14px;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 2px;border-top:1px solid var(--n-line);text-align:right}th{font-weight:500;color:var(--n-muted);font-size:12px;border-top:0}td:first-child,th:first-child{text-align:left}
+.warn{color:var(--warn);font-weight:600}
+</style></head>
+<body><div class="wrap">
+<h1>오늘의 원픽</h1><p class="sub" id="win">불러오는 중…</p>
+
+<div class="box" id="form" hidden>
+  <label class="f" for="q">종목</label>
+  <input id="q" placeholder="종목 이름이나 코드" autocomplete="off" enterkeyhint="next" onchange="look()">
+  <div class="msg" id="qm" role="status"></div>
+  <p class="from">어디서 고를지 모르겠으면 <a href="/#tab=업종/테마">쉬는 종목</a>, <a href="/market#money">테마 돈</a>, <a href="/screen#tmr">내일 후보</a>(밤 8시 20분쯤 나옴)</p>
+  <label class="f">왜 이 종목? <small>맞는 것 전부</small></label>
+  <div class="chips" id="rs"></div>
+  <label class="f" for="why">한 줄 근거 <small>차트에서 본 것</small></label>
+  <textarea id="why" maxlength="500" placeholder="예: 두 달 박스 위쪽에 붙었고, 쉬는 동안 거래량이 줄었다"></textarea>
+  <label class="f" for="wp">여기 깨지면 틀린 것 <small>가격, 비워도 됨</small></label>
+  <input id="wp" inputmode="numeric" placeholder="예: 12500">
+  <button class="save" id="sv" onclick="save()">오늘의 원픽으로 저장</button>
+  <div class="msg" id="sm" role="status"></div>
+</div>
+<div class="box" id="now" hidden></div>
+<div class="box"><h2>지난 원픽</h2><div id="list" class="mut">불러오는 중…</div></div>
+<div class="box" id="stBox" hidden><h2>내 성적 <span class="mut">다음 날 종가 기준</span></h2><div id="st"></div></div>
+<p class="mut help">기준값은 고른 날 정규장 마지막 가격(15:30), 결과는 다음 5거래일의 정규장 가격이다. 장외(NXT) 가격은 안 쓴다. 다음 거래일 아침 8시가 지나면 그날 원픽은 잠긴다. 훈련 기록이라 매매 신호가 아니다.</p>
+</div>
+<script>
+// ── 순수 함수(test_one_pick.py가 node로 실행) ──
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function p(v){return v==null?'–':(v>0?'+':'')+(+v).toFixed(1)+'%'}
+function cl(v){return v>0?'up':v<0?'dn':''}
+function md(d){const x=String(d||'').split('-');return x.length===3?`${+x[1]}월 ${+x[2]}일`:''}
+function sec(t){if(!t)return '';const th=(t.themes||[]).join(', ');return th||t.industry||''}
+function quad(x){return '<div class="q num">'+[['시가','o'],['고가','h'],['저가','l'],['종가','c']].map(([l,k])=>`<div>${l}<b class="${cl(x[k])}">${p(x[k])}</b></div>`).join('')+'</div>'}
+function winText(j){const w=j.window;if(!w)return '지금은 장중이라 잠겨 있어요. 15:30에 장이 끝나면 고를 수 있어요.';
+  return `${md(w.day)} 장을 보고 한 종목만. ${md(w.until.slice(0,10))} 아침 8시까지 바꿀 수 있어요.`}
+function nowHtml(l){if(!l)return '';const head=`<h2>${md(l.day)}에 고른 종목, 오늘은</h2><div class="hd"><span class="nm"><a href="/company?q=${esc(l.code)}">${esc(l.name)}</a></span><span class="num ${cl(l.c)}" style="font-size:20px;font-weight:600">${p(l.c)}</span></div>`;
+  if(l.halt)return head+'<p class="mut">오늘 정규장 체결이 아직 없어요.</p>';if(!l.ok)return head+'<p class="mut">가격을 못 받았어요. 잠시 뒤 다시 열어 주세요.</p>';
+  return head+quad(l)+(l.wrong_hit?`<p class="warn">적어 둔 틀린 자리 ${Math.round(l.wrong_px).toLocaleString('en-US')}원에 닿았어요.</p>`:'')+`<p class="why">${esc(l.why||(l.reasons||[]).join(', '))}</p>`}
+function recHtml(r){const d=r.days||[],one=d[0],s=sec(r.tag);
+  return `<div class="rec"><div class="hd"><span><span class="nm"><a href="/company?q=${esc(r.code)}">${esc(r.name)}</a></span> <span class="sec">${esc(s)}</span></span><span class="mut">${md(r.day)}</span></div>`+
+   `<div class="rs">${esc((r.reasons||[]).join(', '))}</div>${r.why?`<p class="why">${esc(r.why)}</p>`:''}`+
+   (r.wrong_px?`<div class="mut">틀린 자리 ${Math.round(r.wrong_px).toLocaleString('en-US')}원${r.wrong_pct==null?'':` (${p(r.wrong_pct)})`}${r.wrong_hit?` <span class="warn">${r.wrong_hit}일째 닿음</span>`:''}</div>`:'')+
+   (r.base_error?`<p class="warn">${esc(r.base_error)}</p>`:'')+
+   (one?(one.halt?'<p class="mut">다음 날 정규장 체결 없음</p>':`<div class="mut" style="margin-top:8px">다음 날</div>${quad(one)}`):'<p class="mut">결과는 다음 거래일부터</p>')+
+   (d.length>1?`<div class="five num">${d.slice(1).map((x,i)=>`<span class="mut">${i+2}일째 <b class="${cl(x.c)}">${x.halt?'거래 없음':p(x.c)}</b></span>`).join('')}</div>`:'')+
+   (one?`<div class="rv"><input maxlength="500" id="rv-${esc(r.day)}" value="${esc(r.review)}" placeholder="돌아보기: 근거가 맞았나?" aria-label="${md(r.day)} 돌아보기"><button onclick="review('${esc(r.day)}',this)">저장</button></div>`:'')+'</div>'}
+function statHtml(s){if(!s||!s.n)return '';const row=(n,x)=>`<tr><td>${esc(n)}</td><td class="num">${x.n}</td><td class="num">${x.up}</td><td class="num ${cl(x.avg)}">${p(x.avg)}</td></tr>`;
+  return (s.ready?'':`<p class="mut" style="margin:0 0 6px"><span class="warn">${s.n}/${s.min_n}번.</span> 아직 실력으로 읽기엔 적어요.</p>`)+`<table><tr><th></th><th>횟수</th><th>오른 날</th><th>평균</th></tr>${row('전체',s)}${s.by_reason.map(x=>row(x.reason,x)).join('')}</table>`}
+// ── 순수 함수 끝 ──
+const $=id=>document.getElementById(id);let J=null,R=new Set(),dirty=false;
+function chips(){$('rs').innerHTML=J.reasons.map(r=>`<button type="button" aria-pressed="${R.has(r)}">${esc(r)}</button>`).join('');
+  $('rs').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{const r=J.reasons[i];R.has(r)?R.delete(r):R.add(r);b.setAttribute('aria-pressed',R.has(r));dirty=true})}
+async function look(){const q=$('q').value.trim(),m=$('qm');dirty=true;m.className='msg';if(!q){m.textContent='';return}
+  m.textContent='찾는 중…';try{const j=await (await fetch('/api/resolve?q='+encodeURIComponent(q))).json();
+    if(!j.ok){m.className='msg bad';m.textContent=j.error;return}
+    m.innerHTML=`<b>${esc(j.name)}</b> <span class="mut num">${esc(j.code)}</span> `;const c=(j.candidates||[]).slice(0,6);
+    c.forEach(x=>{const n=x.name||x,b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=()=>{$('q').value=n;look()};m.append(b)})}
+  catch(e){m.className='msg bad';m.textContent='못 찾아봤어요. 그대로 저장해도 돼요.'}}
+async function save(){const b=$('sv'),m=$('sm');b.disabled=true;m.className='msg';m.textContent='저장하는 중…';
+  try{const r=await fetch('/api/one-pick',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:$('q').value,reasons:[...R],why:$('why').value,wrong_px:$('wp').value})});const j=await r.json();
+    if(!j.ok)throw new Error(j.error||r.status);dirty=false;await load();$('sm').textContent=`${j.record.name} 저장했어요. 내일 흐름은 텔레그램으로 알려 드려요.`}
+  catch(e){m.className='msg bad';m.textContent=String(e.message||e)}b.disabled=false}
+async function review(day,b){b.disabled=true;try{const r=await fetch('/api/one-pick/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({day,review:$('rv-'+day).value})});const j=await r.json();if(!j.ok)throw new Error(j.error);b.textContent='저장됨'}catch(e){b.textContent='실패'}b.disabled=false}
+async function load(){try{const r=await fetch('/api/one-pick',{cache:'no-store'});J=await r.json();if(!J.ok)throw new Error(J.error||r.status)}
+  catch(e){$('win').textContent='못 불러왔어요: '+(e.message||e);return}
+  $('win').textContent=winText(J);$('form').hidden=!J.window;const c=J.current;
+  if(J.window&&!dirty){R=new Set(c?c.reasons:[]);$('q').value=c?c.name:'';$('why').value=c?c.why:'';$('wp').value=c&&c.wrong_px?Math.round(c.wrong_px):'';$('sv').textContent=c?'바꿔서 저장':'오늘의 원픽으로 저장';chips()}
+  $('now').hidden=!J.live;$('now').innerHTML=nowHtml(J.live);
+  const rows=J.records;$('list').className=rows.length?'':'mut';$('list').innerHTML=rows.length?rows.map(recHtml).join(''):'아직 없어요. 오늘 첫 종목을 골라 보세요.';
+  $('stBox').hidden=!J.stats.n;$('st').innerHTML=statHtml(J.stats)}
+load();
+</script>
+<script src="/static/ui.js?v=5.478" defer></script>
+</body></html>

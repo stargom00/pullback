@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.490 [오늘의 원픽 /pick — 사용자 2026-12-22 "홈에 매일 원픽1종목을 내가 장끝나고 골라서 근거를 적을 수 잇는 메뉴만들어줘 … 다음날 그 종목 흐름이
+  어떻게 되는지 나에게 알림을 보내주고 매일 장이 끝나고 난 뒤에 1종목 골라야된다고 알림보내줘. 훈련하게."] one_pick.py(순수) · one_pick.json ·
+  GET/PUT /api/one-pick · POST /api/one-pick/review · 스케줄러 _maybe_update_one_pick. 홈 도구 "관찰종목"(위 상태 칸과 겹침) 자리에 넣음. 봇 v3.35.
+  + 쉬는 종목(사용자 "케이아이엔엑스, 가비아, DB 이게 쉬는종목에 없어"): 재시작 뒤 20:10 전엔 마지막 확정일 저장본으로 · 업종 묶음에 못 든 종목 포함 ·
+  종목 찾기에 빠진 이유 표시 · 기준 시각 표시. 조건 숫자는 그대로(12-22 종가 1,097종목 중 17종목).
 v5.489 [업종/테마 첫 탭 "쉬는 종목" + 종목 찾기 — 사용자 2026-12-22 "이 탭을 만들어서 종목중 이 조건에 맞는애들만 따로 보여줘. 제일위에 … 돋보기있어서
   종목 찾을수있음 좋것음"] 조건 REST_RULE(20일 −5~+10% · 60일 +15%↑ · RS 80↑ · 200일선 위, AI 어림값·측정 전) — 스캔한 전 종목에서. 줄마다 섹터 표시.
   미국 종목 차트 링크가 KRX로 만들어지던 것도 고침. 표시 전용.
@@ -9513,6 +9518,7 @@ _SYNC_TOKEN_GATED_PATHS = {"/api/positions/sync", "/api/positions/sync_error"}
 # 여기 없는 경로(예: POST /api/moneyflow/{market}/run)는 봇이 안 쓰므로
 # 의도적으로 제외, 세션 쿠키 없이는 여전히 막힘.
 _BOT_READ_EXACT_PATHS = {
+    "/api/one-pick",            # v5.490 오늘의 원픽(GET만 — 쓰기 PUT은 로그인 필요, _is_bot_read_path가 GET만 통과시킨다)
     "/api/watch/positions", "/api/watch/pending", "/api/opening-surge",
     "/api/jongga/candidates", "/api/positions", "/api/market/gate", "/api/journal",
     # v5.125: 얼마냐봇이 재점화 알림을 보내려면 stock-alert(별도 레포) 쪽에도
@@ -9739,7 +9745,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.489"
+VERSION = "v5.490"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14081,6 +14087,7 @@ async def _scheduler_loop():
             await _maybe_record_turnover_rank()   # v5.403: 거래대금 상위 순위 하루 1회(KR 종가 확정 뒤)
             await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
             await _maybe_build_screen_daily()   # v5.474: 조건검색 스윙·장투 하루 1회(KR 종가 확정 뒤)
+            await _maybe_update_one_pick()   # v5.490: 원픽 기준값·다음 5거래일(15:40 뒤)
             await _maybe_run_scalp_track()   # v5.486: 스캘핑 걸린 뒤 10분·30분 기록(15:40 뒤)
             await _maybe_run_book_mock()   # v5.475: 책 기법 모의투자(그날 조건검색 판 뒤)
             await _maybe_collect_lynch_news()   # v5.476: 피터린치 종목 훈련 재료(주요 뉴스, 한 시간에 한 번)
@@ -15237,7 +15244,7 @@ async def api_sectors():
 _THEMES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "themes_kr.json")
 
 
-def _peek_market_bundle(market: str) -> dict | None:
+def _peek_market_bundle(market: str, stale_ok: bool = False) -> dict | None:
     """네트워크·재계산 없이 기존 bundle 캐시만 들여다본다. 없으면 None.
 
     _fetch_market_data()의 캐시 우선 분기와 같은 순서(메모리 → 디스크)지만
@@ -15252,6 +15259,22 @@ def _peek_market_bundle(market: str) -> dict | None:
             return _load_disk_cache(market, daykey)
         except Exception as e:
             print(f"[sector_members] 디스크 캐시 읽기 실패 {market}/{daykey}: {e}", flush=True)
+        return None
+    if stale_ok:
+        # v5.490: 장중~종가 확정(20:10) 전에 서버가 재시작하면 메모리도 확정 디스크도 없어 업종/테마가 통째로 비었다(2026-12-22 15:52 배포 직후).
+        # 그때는 마지막 확정 거래일 저장본을 보여 준다 — 화면이 기준 날짜를 같이 적는다(stale_day).
+        d = datetime.now(KST)
+        for _ in range(7):
+            d -= timedelta(days=1)
+            day = d.strftime("%Y-%m-%d")
+            if not is_trading_day(market, day):
+                continue
+            try:
+                b = _load_disk_cache(market, day)
+            except Exception as e:
+                print(f"[sector_members] 디스크 캐시 읽기 실패 {market}/{day}: {e}", flush=True)
+                b = None
+            return {**b, "stale_day": day} if b else None
     return None
 
 
@@ -15308,9 +15331,9 @@ async def api_sector_members(market: str = "kr"):
     mkt = (market or "kr").lower()
     if mkt not in ("kr", "us"):
         return {"ok": False, "error": "market은 kr 또는 us"}
-    bundle = _peek_market_bundle(mkt)
+    bundle = _peek_market_bundle(mkt, stale_ok=True)
     if not bundle:
-        return {"ok": True, "cache_state": "cold", "sectors": [],
+        return {"ok": True, "cache_state": "cold", "sectors": [], "others": [],
                 "message": "아직 스캔 캐시가 없습니다 — 스캔을 한 번 돌린 뒤 새로고침하세요."}
 
     info = bundle.get("sector_info") or {}
@@ -15332,6 +15355,11 @@ async def api_sector_members(market: str = "kr"):
                       "rs": None, "above_ma200": None, "bars": 0}),
         })
 
+    # v5.490: 업종이 "기타"이거나 5종목 미만 업종이라 섹터 묶음에 못 든 종목 — 쉬는 종목·종목 찾기에서 조용히 빠지고 있었다(실측 1,097 중 72)
+    others = [{"ticker": t, "name": (bundle.get("universe") or {}).get(t) or t, "industry": _sector_of(t), "in_universe": True, **st}
+              for t in (bundle.get("data") or {})
+              if t not in by_ticker and (t.endswith((".KS", ".KQ")) == (mkt == "kr"))
+              for st in [_ticker_stats_from_bundle(bundle, t)] if st]
     out = []
     for key, entry in by_sector.items():
         if entry.get("market") != mkt_up:
@@ -15350,7 +15378,7 @@ async def api_sector_members(market: str = "kr"):
         })
     out.sort(key=lambda s: (s["ret20"] is None, -(s["ret20"] or 0)))
     ts = bundle.get("ts")
-    return {"ok": True, "cache_state": "warm", "market": mkt, "sectors": out,
+    return {"ok": True, "cache_state": "warm", "market": mkt, "sectors": out, "others": others, "stale_day": bundle.get("stale_day"),
             "asof": datetime.fromtimestamp(ts, KST).strftime("%Y-%m-%d %H:%M") if ts else "",
             "daykey": bundle.get("daykey"), "version": VERSION}
 
@@ -15375,7 +15403,7 @@ async def api_themes():
         print(f"[themes] themes_kr.json 파싱 실패: {e}", flush=True)
         return {"ok": False, "error": f"themes_kr.json 읽기 실패: {e}", "themes": []}
 
-    bundle = _peek_market_bundle("kr")
+    bundle = _peek_market_bundle("kr", stale_ok=True)
     cache_state = "warm" if bundle else "cold"
     uni = (bundle.get("universe") if bundle else None) or {}
 
@@ -24349,6 +24377,182 @@ async def scalp_api(day: str = ""):
     return JSONResponse(_clean_nan({"ok": True, "day": d, "days": days, "hits": _with_tags(hits), "stat": rec.get("stat"), "state": _scalp_state,
                                     "rule": {"b": ss.B_MIN_PCT, "g": ss.G_MIN_X, "c": ss.C_MIN_PCT, "d": ss.D_MIN_X, "d_days": ss.D_AVG_DAYS,
                                              "ma": list(ss.MA), "budget": ss.MINUTE_BUDGET, "hours": list(ss.REGULAR)}}))
+
+
+# ── v5.490 오늘의 원픽 — one_pick.py ──────────────────────────────────────────────
+ONE_PICK_PATH = _resolve_persistent_path("one_pick.json")      # {"records": {고른 날: 기록}} — 하루 한 종목
+_ONE_PICK_LOCK = _threading.RLock()
+_one_pick_running = False
+_one_pick_last_try = 0.0
+ONE_PICK_RETRY_SEC = 600          # 1분봉을 못 받았을 때 다시 보기까지(AI 어림값)
+_one_pick_live_cache = {"key": None, "at": 0.0, "bar": None}
+
+
+def _one_pick_load() -> dict:
+    try:
+        with open(ONE_PICK_PATH, encoding="utf-8") as f:
+            d = _json.load(f)
+        if not isinstance(d, dict) or not isinstance(d.get("records"), dict):
+            raise ValueError("one_pick.json 모양이 다름")
+        return d
+    except FileNotFoundError:
+        return {"records": {}}
+
+
+def _kr_trading(day: str) -> bool:
+    return is_trading_day("kr", day)
+
+
+def _one_pick_bar(code: str, day: str) -> "tuple[bool, dict | None]":
+    """(받았나, 정규장 봉 | None = 그날 정규장 체결 없음)."""
+    import minute_bank as mb
+    import one_pick as op
+    raw = _lp_watch_mod().fetch_minutes(code, datetime.strptime(day, "%Y-%m-%d").date())
+    return (False, None) if raw is None else (True, op.regular_bar(mb.compact(raw, day)))
+
+
+def _one_pick_fill_blocking(now) -> "str | None":
+    """기준값과 지난 날들을 채운다. 1분봉은 6거래일만 남아서 그 안에 못 채우면 그날은 '거래 없음'으로 남는다."""
+    import one_pick as op
+    with _ONE_PICK_LOCK:
+        jobs = [(d, r["code"], op.todo_days(r, now, _kr_trading)) for d, r in _one_pick_load()["records"].items()]
+    jobs = [j for j in jobs if j[2]]
+    if not jobs:
+        return None
+    n_ok = n_fail = 0
+    for day, code, todo in jobs:
+        for d in todo:
+            ok, bar = _one_pick_bar(code, d)
+            if not ok:
+                n_fail += 1
+                break                                    # 순서대로 채운다 — 가운데 날이 비지 않게
+            with _ONE_PICK_LOCK:
+                data = _one_pick_load()
+                rec = data["records"].get(day)
+                if not rec or rec["code"] != code:       # 그 사이 종목을 바꿨다
+                    break
+                if d == day:
+                    if bar is None:                      # 고른 날 정규장 체결이 없으면 기준값을 못 정한다
+                        rec["base_error"] = "고른 날 정규장 체결 없음"
+                        n_fail += 1
+                    else:
+                        rec["base"] = bar["c"]
+                        rec.pop("base_error", None)
+                else:
+                    rec.setdefault("days", []).append({"d": d, **({k: bar[k] for k in ("o", "h", "l", "c")} if bar else {"c": None})})
+                _save_json_atomic(ONE_PICK_PATH, data)
+            n_ok += 1
+    return f"채움 {n_ok}" + (f" · ⚠️ 못 받음 {n_fail}" if n_fail else "")
+
+
+async def _maybe_update_one_pick():
+    """스케줄러(4분마다). 유료 API 아님(naver)."""
+    global _one_pick_running, _one_pick_last_try
+    if _one_pick_running or time.time() - _one_pick_last_try < ONE_PICK_RETRY_SEC:
+        return
+    _one_pick_running = True
+    try:
+        msg = await asyncio.get_event_loop().run_in_executor(_executor, _one_pick_fill_blocking, datetime.now(KST))
+        if msg:
+            _one_pick_last_try = time.time()
+            print(f"[one-pick] {msg}", flush=True)
+    except Exception as e:
+        _one_pick_last_try = time.time()
+        print(f"[one-pick] ⚠️ 채우기 실패(기록 그대로): {type(e).__name__}: {e}", flush=True)
+    finally:
+        _one_pick_running = False
+
+
+def _one_pick_live(recs: dict, now) -> "dict | None":
+    """오늘이 '고른 다음 날'인 기록의 지금 흐름. 1분봉은 30초 캐시."""
+    import one_pick as op
+    today = now.strftime("%Y-%m-%d")
+    if not _kr_trading(today) or now.strftime("%H%M") < op.OPEN_HM:
+        return None
+    rec = next((r for d, r in recs.items() if op.next_day(d, _kr_trading) == today), None)
+    if not rec:
+        return None
+    key = (today, rec["code"])
+    if _one_pick_live_cache["key"] != key or time.time() - _one_pick_live_cache["at"] > 30:
+        ok, bar = _one_pick_bar(rec["code"], today)
+        _one_pick_live_cache.update(key=key, at=time.time(), bar=(ok, bar))
+    ok, bar = _one_pick_live_cache["bar"]
+    out = {k: rec.get(k) for k in ("day", "code", "ticker", "name", "reasons", "why", "wrong_px", "base")}
+    out.update(ok=ok and bool(rec.get("base")), halt=ok and bar is None, closed=now.strftime("%H%M") >= "1540")
+    if bar and rec.get("base"):
+        out.update(px=bar["c"], at=bar["at"], **{k: op.pct(bar[k], rec["base"]) for k in ("o", "h", "l", "c")},
+                   wrong_hit=bool(rec.get("wrong_px") and bar["l"] <= rec["wrong_px"]))
+    return out
+
+
+@app.get("/api/one-pick")
+async def one_pick_get():
+    """원픽 현황(GET·읽기 전용) — 지금 고를 날, 기록 60개, 성적, 어제 고른 종목의 오늘 흐름."""
+    import one_pick as op
+    now = datetime.now(KST)
+    try:
+        recs = _one_pick_load()["records"]
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+    win = op.pick_window(now, _kr_trading)
+    live = await asyncio.get_event_loop().run_in_executor(_executor, _one_pick_live, recs, now)
+    rows = _with_tags([op.view(recs[d]) for d in sorted(recs, reverse=True)[:60]])
+    return JSONResponse(_clean_nan({"ok": True, "trading": _kr_trading(now.strftime("%Y-%m-%d")), "window": win,
+                                    "current": next((r for r in rows if win and r["day"] == win["day"]), None),
+                                    "records": rows, "live": live, "stats": op.stats(list(recs.values())), "reasons": op.REASONS}))
+
+
+@app.put("/api/one-pick")
+async def one_pick_put(request: Request):
+    """오늘 한 종목 고르기/바꾸기(로그인 필요). body {q: 이름·코드, reasons, why, wrong_px}. 고르는 날은 서버 시각으로 정한다."""
+    import one_pick as op
+    b = await request.json()
+    win = op.pick_window(datetime.now(KST), _kr_trading)
+    if not win:
+        return JSONResponse({"ok": False, "error": "지금은 못 골라 — 거래일 08:00~15:30엔 잠겨 있어. 장 끝나고(15:30) 골라 줘"}, status_code=409)
+    val, err = op.clean(b)
+    if err:
+        return JSONResponse({"ok": False, "error": err}, status_code=400)
+    loop = asyncio.get_event_loop()
+    r = await loop.run_in_executor(_executor, _compare_resolve, str(b.get("q") or ""))
+    if r.get("error"):
+        return JSONResponse({"ok": False, "error": r["error"]}, status_code=400)
+    now_iso, code = datetime.now(KST).isoformat(timespec="seconds"), r["ticker"].split(".")[0]
+    with _ONE_PICK_LOCK:
+        try:
+            data = _one_pick_load()
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"기록 읽기 실패(저장 안 함): {e}"}, status_code=500)
+        old = data["records"].get(win["day"]) or {}
+        rec = {"day": win["day"], "code": code, "ticker": r["ticker"], "name": r["name"], **val,
+               "picked_at": old.get("picked_at") or now_iso, "updated_at": now_iso, "base": old.get("base") if old.get("code") == code else None,
+               "days": [], "review": ""}
+        data["records"][win["day"]] = rec
+        _save_json_atomic(ONE_PICK_PATH, data)
+    print(f"[one-pick] {win['day']} {r['name']}({code}) 저장", flush=True)
+    return JSONResponse({"ok": True, "record": rec})
+
+
+@app.post("/api/one-pick/review")
+async def one_pick_review(request: Request):
+    """돌아보기 한 줄(로그인 필요). body {day, review} — 고른 종목·근거는 안 바뀐다."""
+    b = await request.json()
+    with _ONE_PICK_LOCK:
+        try:
+            data = _one_pick_load()
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"기록 읽기 실패(저장 안 함): {e}"}, status_code=500)
+        rec = data["records"].get(str(b.get("day") or ""))
+        if not rec:
+            return JSONResponse({"ok": False, "error": "그날 기록이 없어"}, status_code=404)
+        rec["review"], rec["review_at"] = str(b.get("review") or "").strip()[:500], datetime.now(KST).isoformat(timespec="seconds")
+        _save_json_atomic(ONE_PICK_PATH, data)
+    return JSONResponse({"ok": True})
+
+
+@app.get("/pick")
+async def one_pick_page():
+    return FileResponse("static/pick.html", headers=_NO_CACHE_HEADERS)
 
 
 # ── v5.486 스캘핑 걸린 뒤 기록 — scalp_track.py (정의 docs/scalp_track.md) ──────────────────────────────

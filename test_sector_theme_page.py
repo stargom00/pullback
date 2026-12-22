@@ -308,3 +308,26 @@ const f=q=>p.filter(r=>themeSearchMatch(r,q)).map(r=>r.ticker);
 console.log(JSON.stringify([p.map(r=>[r.ticker,r.sub]),f('kg이니'),f('0933'),f('밖'),f('없음'),themePool(null,null)]))""")
     assert out[0] == [["093320.KS", "데이터센터 (IT서비스)"], ["111111.KQ", "게임"], ["222222.KQ", "데이터센터"]]
     assert out[1:] == [["111111.KQ"], ["093320.KS"], ["222222.KQ"], [], []]
+
+
+def test_restart_before_close_uses_last_confirmed_day(monkeypatch):
+    """v5.490 2026-12-22: 15:52 배포 직후 메모리가 비고 오늘 종가 확정 전이라 화면이 통째로 비었다 → 마지막 확정일 저장본 + 날짜 표시."""
+    asked = []
+    monkeypatch.setattr(app, "_data_cache", {})
+    monkeypatch.setattr(app, "_confirmed_daykey", lambda m: None)
+    b = _fake_bundle()
+    b["data"]["111111.KQ"] = _series([100.0] * 210)          # 업종 묶음에 없는 종목
+    b["universe"]["111111.KQ"] = "혼자업종"
+    monkeypatch.setattr(app, "_load_disk_cache", lambda m, d: asked.append(d) or b)
+    r = asyncio.run(app.api_sector_members("kr"))
+    assert r["cache_state"] == "warm" and r["stale_day"] == asked[0] and len(asked) == 1 and app.is_trading_day("kr", asked[0])
+    assert [x["name"] for x in r["others"]] == ["혼자업종"] and r["others"][0]["price"] == 100.0
+    assert app._peek_market_bundle("kr") is None              # 다른 화면(ABC 등)은 예전 그대로 — 옛 판을 조용히 쓰지 않는다
+
+
+def test_search_says_why_not_resting_and_others_join_pool():
+    out = _js(["restMatch", "restWhy", "themePool"], """const a={ret20:1.9,ret60:32.9,rs:91,above_ma200:true},b={ret20:17.9,ret60:2.4,rs:72,above_ma200:false},c={ret20:null,ret60:null,rs:null,above_ma200:null};
+console.log(JSON.stringify([[a,b,c].map(restWhy),[a,b,c].map(r=>restMatch(r)===(restWhy(r).length===0)),
+ themePool({sectors:[],others:[{ticker:'1',name:'가',industry:'기타'},{ticker:'2',name:'나',industry:'항공사'}]},{themes:[{theme:'항공',tickers:[{ticker:'2',name:'나'}]}]}).map(r=>[r.ticker,r.sub]).sort()]))""")
+    assert out == [[[], ["20일 +17.9%", "60일 +2.4%", "RS 72", "200일선 아래"], ["20일 값 없음", "60일 값 없음", "RS 없음", "200일선 값 없음"]], [True] * 3,
+                   [["1", ""], ["2", "항공 (항공사)"]]]
