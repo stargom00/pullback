@@ -1,0 +1,108 @@
+{
+ "run_window": "KR 전용 측정 — KR 거래일엔 20:10 이후 ~ 다음 거래일 08:00 전",
+ "stamp": {
+  "run_at_local": "2026-12-23 00:42:04 ",
+  "run_at_kst": "2026-12-22 20:42:04 KST",
+  "local_tz_utc_offset_hours": 13.0,
+  "kr_last_bar_max": "2026-12-22",
+  "us_last_bar_max": null,
+  "kr_last_bar_mode": "2026-12-22",
+  "kr_tickers_with_older_last_bar": 0
+ },
+ "universe": 2547,
+ "fetch_fail": 0,
+ "dirty_excluded": 388,
+ "used": 2159,
+ "crosscheck": {
+  "n": 20,
+  "bad": 0
+ },
+ "period": [
+  "2024-06-03",
+  "2026-12-22"
+ ],
+ "swing_signals": 47006,
+ "z_need": 1.645,
+ "judge": {
+  "S1": {
+   "verdict": "기각",
+   "all": {
+    "n": 7366,
+    "mean": -0.358,
+    "median": -1.63,
+    "win_pct": 38.8,
+    "z": -1.31,
+    "median_days": 3.0,
+    "how": {
+     "stop": 4135,
+     "exit": 2865,
+     "time": 366
+    }
+   },
+   "a": {
+    "n": 3184,
+    "mean": -0.631,
+    "median": -1.765,
+    "win_pct": 38.2,
+    "z": -1.44,
+    "median_days": 4.0,
+    "how": {
+     "stop": 1774,
+     "exit": 1223,
+     "time": 187
+    }
+   },
+   "b": {
+    "n": 4182,
+    "mean": -0.151,
+    "median": -1.515,
+    "win_pct": 39.2,
+    "z": -0.44,
+    "median_days": 3.0,
+    "how": {
+     "stop": 2361,
+     "exit": 1642,
+     "time": 179
+    }
+   },
+   "halves_same": true,
+   "z_need": 1.645
+  }
+ },
+ "foot": {
+  "S1": {
+   "n": 7798,
+   "mean": -0.355,
+   "median": -1.545,
+   "win_pct": 40.3,
+   "z": -1.2,
+   "median_days": 4.0,
+   "how": {
+    "stop": 4136,
+    "exit": 3109,
+    "time": 553
+   }
+  }
+ },
+ "open_left": {
+  "S1": 96
+ },
+ "account": {
+  "S1": {
+   "ret_pct": -43.21,
+   "mdd_pct": -45.09,
+   "bench_pct": -12.01,
+   "closed": 354,
+   "win_pct": 40,
+   "missed": {
+    "slots_full": 7052,
+    "below_stop": 807,
+    "broke": 3598,
+    "above_target": 1463,
+    "held": 58,
+    "expired": 209,
+    "too_pricey": 3
+   }
+  }
+ }
+}
