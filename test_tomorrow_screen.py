@@ -74,7 +74,7 @@ def test_page_functions():
             d += (src[k] == "{") - (src[k] == "}")
             if d == 0:
                 return src[i:k + 1]
-    js = "".join(fn(n) for n in ("esc", "sgn", "won", "tmrKeep", "tmrHtml", "tmrStat")) + """
+    js = "".join(fn(n) for n in ("esc", "tagHtml", "sgn", "won", "tmrKeep", "tmrHtml", "tmrStat")) + """
 const h={code:'199430',name:'케이엔알시스템',close:20450,chg_pct:13.11,res_c:21450,res:22150,gap_pct:4.89,vol_x:4.77,vol_ok:true,supply_pct:23.2,year_high:45300,ma:{'230':19803}};
 const j={day:'2026-12-21',stat:{stocks:2546,tomorrow:{near:300,aligned:900,ok:120,ok_vol:40}},tomorrow:[h]};
 console.log(JSON.stringify([tmrHtml(h),tmrKeep(h,{vol:true}),tmrKeep({vol_ok:false},{vol:true}),tmrKeep({vol_ok:false},{vol:false}),tmrStat(j),tmrStat({day:'2026-12-18',stat:{stocks:1}})]))"""

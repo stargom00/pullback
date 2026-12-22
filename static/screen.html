@@ -31,6 +31,7 @@ select{font:inherit;font-size:13px;border:1px solid var(--n-line2);border-radius
 .hit:first-child{border-top:0}
 .hit .t{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:13px}
 .hit .nm a{color:var(--n-text);font-weight:700;text-decoration:none}
+.hit .sec{display:block;font-size:12px;font-weight:600;color:var(--n-accent);line-height:1.4}.hit .sec .mut{font-weight:400}
 .hit .r{text-align:right;font-family:'IBM Plex Mono',monospace;font-size:13px}
 .hit .facts{grid-column:2/4;display:flex;gap:5px;flex-wrap:wrap}
 .chip{font-size:11px;border:1px solid var(--n-line2);border-radius:6px;padding:0 6px;color:var(--n-muted);white-space:nowrap}
@@ -206,7 +207,7 @@ ol.how{margin:0;padding-left:20px}ol.how li{margin:3px 0}
 // v5.481 내일 후보 — 사용자 2026-12-22 "신규진입할 종목을 찾는일인데, 전날 내가 해야될일이 뭔지 알려줘" → 자동으로 걸러 목록·봇 알림 "응"
 function tmrKeep(h,o){return !o.vol||h.vol_ok===true}
 function tmrHtml(h){const ma=h.ma||{};
-  return `<div class="hit"><span class="t">${h.vol_ok?'★':''}</span><span class="nm"><a href="/company?q=${esc(h.code)}">${esc(h.name)}</a></span>`+
+  return `<div class="hit"><span class="t">${h.vol_ok?'★':''}</span><span class="nm"><a href="/company?q=${esc(h.code)}">${esc(h.name)}</a>${tagHtml(h)}</span>`+
     `<span class="r">${won(h.close)} <span class="mut">${sgn(h.chg_pct)}%</span></span><span class="facts">`+
     `<span class="chip good">띠 ${won(h.res_c)}~${won(h.res)}</span><span class="chip">종가 최고까지 ${sgn(h.gap_pct)}%</span>`+
     `<span class="chip ${h.vol_ok?'good':''}">거래량 ${h.vol_x==null?'-':h.vol_x+'배'}</span>`+
@@ -219,6 +220,8 @@ function tmrStat(j){const s=j&&j.stat,t=s&&s.tomorrow;if(!j||!j.day)return '아�
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function hm(at){at=String(at||'');return at.length>=4?at.slice(0,2)+':'+at.slice(2,4):''}
 function isEarly(at){return String(at||'')<'0910'}
+// v5.487 섹터 — 사용자 2026-12-22 "조건검색에 검색되는 종목 섹터도 보여줘"
+function tagHtml(h){const t=h.tag;if(!t)return '';const th=(t.themes||[]).map(esc).join(' · '),i=esc(t.industry||'');return `<span class="sec">${th||i||'분류 없음'}${th&&i?`<span class="mut"> ${i}</span>`:''}</span>`}
 function sgn(v,d){if(v==null||!isFinite(v))return '-';return (v>0?'+':'')+(+v).toFixed(d==null?1:d)}
 function keep(h,o){return (!o.onlyH||h.h_ok===true)&&(!o.hideEarly||!isEarly(h.first_at))}
 function statText(j){if(!j||!j.day)return '아직 기록이 없어 — 정규장(09:00~15:30)에 1분마다 쌓인다.';const s=j.stat;
@@ -226,7 +229,7 @@ function statText(j){if(!j||!j.day)return '아직 기록이 없어 — 정규장
   return `${j.day.slice(5)} ${s.at} 기준 · 전 종목 ${s.stocks.toLocaleString('en-US')} → +3% ${s.c} → 거래량 1.5배 ${s.cd} → 1분봉 확인 ${s.minute}`+
     (s.cd>s.minute?` (넘친 ${s.cd-s.minute}개는 못 봄)`:'')+(s.daily_pending?` · 일봉 아직 ${s.daily_pending}`:'')+(s.minute_fail?` · 1분봉 실패 ${s.minute_fail}`:'')}
 function hitHtml(h){const move=h.first_px>0?(h.px/h.first_px-1)*100:null;
-  return `<div class="hit"><span class="t">${hm(h.first_at)}</span><span class="nm"><a href="/company?q=${esc(h.code)}">${esc(h.name)}</a></span>`+
+  return `<div class="hit"><span class="t">${hm(h.first_at)}</span><span class="nm"><a href="/company?q=${esc(h.code)}">${esc(h.name)}</a>${tagHtml(h)}</span>`+
     `<span class="r ${h.chg_pct>=0?'up':'dn'}">${sgn(h.chg_pct)}%</span>`+
     `<span class="facts">${isEarly(h.first_at)?'<span class="chip warn">장초</span>':''}${h.h_ok?'<span class="chip good">정배열</span>':''}`+
     `<span class="chip">1분 ${sgn(h.b_pct)}% · 거래량 ${h.g_x==null?'∞':h.g_x+'배'}</span><span class="chip">일 거래량 ${h.d_x==null?'-':h.d_x+'배'}</span>`+
@@ -237,7 +240,7 @@ function md(d){return String(d||'').slice(5)}
 function swingKeep(h,o){return (!o.g||h.ok_g)&&(!o.pull||h.base&&h.base.pull_ok===true)}
 function longKeep(h,o){return (!o.f||h.ok_f)&&(!o.above||h.now&&h.now.above_230===true)}
 function swingHtml(h){const b=h.base||{},n=h.now||{};
-  return `<div class="hit"><span class="t">${md(b.date)}</span><span class="nm"><a href="/company?q=${esc(h.code)}">${esc(h.name)}</a></span>`+
+  return `<div class="hit"><span class="t">${md(b.date)}</span><span class="nm"><a href="/company?q=${esc(h.code)}">${esc(h.name)}</a>${tagHtml(h)}</span>`+
     `<span class="r">${won(n.close)}</span><span class="facts">`+
     `<span class="chip ${b.bull?'good':'warn'}">기준봉 ${b.ago===0?'오늘':b.ago+'일 전'} · ${b.bull?'양봉':'음봉'}${b.chg_pct==null?'':' '+sgn(b.chg_pct)+'%'}</span>`+
     `${b.upper_wick>=0.3?'<span class="chip warn">윗꼬리 → 발바닥까지</span>':''}`+
@@ -246,7 +249,7 @@ function swingHtml(h){const b=h.base||{},n=h.now||{};
     `<span class="chip">20일 ${sgn(h.g_pct)}%</span>${n.above_230?'<span class="chip good">230선 위</span>':''}`+
     `<span class="chip">머리 ${won(b.high)} · 절반 ${won(b.half)} · 발바닥 ${won(b.open)}</span></span></div>`}
 function longHtml(h){const b=h.base||{},n=h.now||{};
-  return `<div class="hit"><span class="t">${md(b.date)}</span><span class="nm"><a href="/company?q=${esc(h.code)}">${esc(h.name)}</a></span>`+
+  return `<div class="hit"><span class="t">${md(b.date)}</span><span class="nm"><a href="/company?q=${esc(h.code)}">${esc(h.name)}</a>${tagHtml(h)}</span>`+
     `<span class="r">${won(n.close)}</span><span class="facts">`+
     `<span class="chip ${n.above_230?'good':''}">230선 ${n.above_230==null?'-':n.above_230?'위':'아래'}</span>`+
     `<span class="chip">1년 최대 거래량 ${b.ago}일 전 · ${b.bull?'양봉':'음봉'}${b.body_gt_wick?' · 몸통>꼬리':''}</span>`+

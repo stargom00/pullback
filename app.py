@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.487 [조건검색 종목에 섹터 — 사용자 2026-12-22 "조건검색에 검색되는 종목 섹터도 보여줘 … 스캘핑 종목 보내주는것도 섹터보여줄수있어?"]
+  sector_tag.py(순수): 내 테마 바구니 이름 → 없으면 네이버 테마(좁은 순 2개) + 업종. /api/scalp·/api/screen-daily 줄마다 tag, /screen 네 탭,
+  얼마냐봇 v3.34 스캘핑·내일 후보 알림. 표시 전용.
 v5.486 [스캘핑 걸린 뒤 기록 — 사용자 2026-12-22 "옥석을 가리는 방법은 뭐야? 경험으로 내가 만들어야되나?" → 10분·30분 뒤 자동 기록 제안에 "응"]
   scalp_track.py(순수) · scalp_track.json(120일) · GET /api/scalp-track · /screen 스캘핑 탭 "걸린 뒤 실제 결과". 거래일 15:40 뒤 한 번, 분봉이
   남은(6거래일) 지난 날도 채운다. 정의는 결과 보기 전 고정(docs/scalp_track.md) — 20거래일 전 결론 없음. 표시·측정 전용.
@@ -9731,7 +9734,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.486"
+VERSION = "v5.487"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -24303,6 +24306,29 @@ async def _scalp_loop():
         await asyncio.sleep(30)
 
 
+# ── v5.487 종목 이름표(섹터) — sector_tag.py ──
+_sector_tag_cache = {"at": 0.0, "idx": None}
+SECTOR_TAG_TTL = 600             # 봇이 20초마다 부른다 — 테마 파일은 10분에 한 번만 읽는다(AI 어림값)
+
+
+def _with_tags(rows: "list | None") -> "list | None":
+    """줄마다 tag를 붙인 새 목록. 테마 파일을 못 읽으면 업종만 붙이고 로그를 남긴다(알림이 이름표 때문에 멈추지 않게)."""
+    import sector_tag as stg
+    if rows is None:
+        return None
+    if _sector_tag_cache["idx"] is None or time.time() - _sector_tag_cache["at"] > SECTOR_TAG_TTL:
+        try:
+            with _THEME_BASKETS_LOCK:
+                baskets = _theme_baskets_load()
+            _sector_tag_cache["idx"] = stg.index(baskets, _naver_themes_load().get("themes") or [])
+        except Exception as e:
+            print(f"[sector-tag] ⚠️ 테마 읽기 실패 — 업종만 표시: {type(e).__name__}: {e}", flush=True)
+            _sector_tag_cache["idx"] = _sector_tag_cache["idx"] or {}
+        _sector_tag_cache["at"] = time.time()
+    idx = _sector_tag_cache["idx"]
+    return [{**r, "tag": stg.tag(r["code"], idx, _sector_of(r["ticker"]) if r.get("ticker") else None)} for r in rows]
+
+
 @app.get("/api/scalp")
 async def scalp_api(day: str = ""):
     """조건검색 · 스캘핑/단타 그날 걸린 종목(GET·읽기 전용). day 없으면 마지막 기록일."""
@@ -24315,7 +24341,7 @@ async def scalp_api(day: str = ""):
     d = day if day in data["days"] else (days[-1] if days else None)
     rec = data["days"].get(d) or {}
     hits = sorted((rec.get("hits") or {}).values(), key=lambda h: h["first_at"], reverse=True)
-    return JSONResponse(_clean_nan({"ok": True, "day": d, "days": days, "hits": hits, "stat": rec.get("stat"), "state": _scalp_state,
+    return JSONResponse(_clean_nan({"ok": True, "day": d, "days": days, "hits": _with_tags(hits), "stat": rec.get("stat"), "state": _scalp_state,
                                     "rule": {"b": ss.B_MIN_PCT, "g": ss.G_MIN_X, "c": ss.C_MIN_PCT, "d": ss.D_MIN_X, "d_days": ss.D_AVG_DAYS,
                                              "ma": list(ss.MA), "budget": ss.MINUTE_BUDGET, "hours": list(ss.REGULAR)}}))
 
@@ -24556,8 +24582,8 @@ async def screen_daily_api(day: str = ""):
     d = day if day in data["days"] else (days[-1] if days else None)
     rec = data["days"].get(d) or {}
     import tomorrow_screen as tm
-    return JSONResponse(_clean_nan({"ok": True, "day": d, "days": days, "swing": rec.get("swing") or [], "long": rec.get("long") or [],
-                                    "tomorrow": rec.get("tomorrow"),
+    return JSONResponse(_clean_nan({"ok": True, "day": d, "days": days, "swing": _with_tags(rec.get("swing") or []), "long": _with_tags(rec.get("long") or []),
+                                    "tomorrow": _with_tags(rec.get("tomorrow")),
                                     "stat": rec.get("stat"), "state": _screen_daily_state,
                                     "rule": {"swing": {"g": sw.G_MIN_PCT, "near": sw.NEAR_PCT, "pull": sw.PULL_VOL_MAX},
                                              "long": {"e": lg.E_PCT, "f": lg.F_PCT, "l_x": lg.L_X, "l_times": lg.L_TIMES, "price": lg.G_MIN_CLOSE},

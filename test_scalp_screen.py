@@ -111,7 +111,7 @@ def test_page_pure_functions():
             d += (SRC[k] == "{") - (SRC[k] == "}")
             if d == 0:
                 return SRC[i:k + 1]
-    js = "".join(fn(n) for n in ("esc", "hm", "isEarly", "sgn", "keep", "statText", "hitHtml")) + """
+    js = "".join(fn(n) for n in ("esc", "tagHtml", "hm", "isEarly", "sgn", "keep", "statText", "hitHtml")) + """
 const h={code:'407400',name:'꿈비<b>',first_at:'0905',last_at:'0940',count:3,first_px:2000,px:2100,chg_pct:7.5,b_pct:0.8,g_x:3.1,d_x:2.4,h_ok:true,value_eok:120};
 const s={day:'2026-12-18',stat:{at:'15:30',stocks:2410,c:180,cd:150,minute:120,daily_pending:0,minute_fail:2}};
 console.log(JSON.stringify([hitHtml(h),keep(h,{onlyH:true}),keep({...h,h_ok:false},{onlyH:true}),keep(h,{hideEarly:true}),

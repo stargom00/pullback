@@ -139,7 +139,7 @@ def test_page_pure_functions():
                 return SRC[i:k + 1]
     r_sw = sw.check(B[:next(k for k in range(len(B), 600, -1) if sw.check(B[:k])["ok"])])
     r_lg = lg.check(B)
-    js = "".join(fn(n) for n in ("esc", "sgn", "won", "md", "swingKeep", "longKeep", "swingHtml", "longHtml", "dailyStat")) + f"""
+    js = "".join(fn(n) for n in ("esc", "tagHtml", "sgn", "won", "md", "swingKeep", "longKeep", "swingHtml", "longHtml", "dailyStat")) + f"""
 const s={json.dumps({"code": "034020", "name": "두산<b>", **r_sw})}, l={json.dumps({"code": "034020", "name": "두산", **r_lg})};
 console.log(JSON.stringify([swingHtml(s), longHtml(l), swingKeep({{ok_g:false}},{{g:true}}), swingKeep({{ok_g:true,base:{{pull_ok:false}}}},{{g:true,pull:true}}),
   longKeep({{ok_f:true,now:{{above_230:false}}}},{{f:true,above:true}}), longKeep({{ok_f:true,now:{{above_230:true}}}},{{f:true,above:true}}),
