@@ -27,7 +27,8 @@ a,button{-webkit-tap-highlight-color:transparent}
 .scene>svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1;display:block}
 :root[data-theme="dark"] .scene>svg{filter:brightness(.86)}
 .scene .date{position:absolute;left:16px;top:12px;margin:0;font-size:13px;font-weight:600;color:var(--sky-ink)}
-.scene .kq{position:absolute;right:16px;top:12px;font-size:13px;font-weight:600;color:var(--sky-ink);font-variant-numeric:tabular-nums}
+.scene .kq{position:absolute;right:14px;top:9px;display:flex;gap:13px;color:var(--sky-ink);font-variant-numeric:tabular-nums}
+.kq a{color:inherit;text-decoration:none;font-size:13px;font-weight:700;line-height:1.3;text-align:right}.kq span{display:block;font-size:11.5px;font-weight:500}.kq i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;border:1px solid rgba(0,0,0,.28)}.kq em{display:none;font-style:normal;font-weight:500}
 .say{position:absolute;left:16px;bottom:58px;right:104px}
 .say h1{font-family:'Jua','IBM Plex Sans KR',sans-serif;font-weight:400;font-size:27px;line-height:1.15;margin:0}
 .say p{margin:3px 0 0;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
@@ -77,7 +78,7 @@ code{font-size:12.5px;background:var(--n-row);border-radius:5px;padding:1px 5px;
 @media (min-width:860px){
  .wrap{max-width:1120px;padding:18px 24px 14px;gap:14px;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);grid-template-rows:auto auto 1fr;height:clamp(520px,calc(100dvh - 66px),700px)}
  .scene{grid-column:1;grid-row:1/4;height:auto;border-radius:26px}
- .scene .date,.scene .kq{top:18px;font-size:14px}.scene .date{left:22px}.scene .kq{right:22px}
+ .scene .date{top:18px;font-size:14px}.scene .kq{top:16px;gap:24px}.kq a{font-size:15px}.kq span{font-size:13px}.kq em{display:block;font-size:13px}.scene .date{left:22px}.scene .kq{right:22px}
  .say{left:24px;bottom:84px}.say h1{font-size:40px}.say p{font-size:15px;margin-top:6px}
  .do{left:20px;right:20px;bottom:20px;gap:10px}.do a{font-size:15px;padding:13px 6px}
  .find{grid-column:2;grid-row:1}.now{grid-column:2;grid-row:2}.tools{grid-column:2;grid-row:3;display:grid;grid-template-rows:repeat(3,1fr)}
@@ -141,11 +142,14 @@ function phaseOf(min,trading){
   if(min<T_CLOSE)return{k:'open',t:'장이 열렸어요',s:'마감까지 '+leftText(T_CLOSE-min),w:'두리번',sky:'day',go:[['/screen#scalp','단타 검색'],['/track','내 선'],['/market#money','테마 돈']]};
   if(min<T_FIX)return{k:'after',t:'장이 끝났어요',s:'종가 확정까지 '+leftText(T_FIX-min),w:'쓱쓱',sky:'dusk',go:[['/pick','오늘의 원픽'],['/diary','일지 쓰기'],['/market#auction','동시호가']]};
   return{k:'night',t:'내일 후보 고르기',s:'종가가 확정됐어요',w:'쿨쿨',sky:'night',go:[['/pick','오늘의 원픽'],['/screen#tmr','내일 후보'],['/track','선 긋기']]}}
-// 코스닥 종가 → 산등성이 점(왼쪽 0 ~ 오른쪽 W, y는 top~bot). 자료가 없으면 null
+// 지수 종가 → 산등성이 점(왼쪽 0 ~ 오른쪽 W, y는 top~bot). 자료가 없으면 null
 function ridge(cl,W,top,bot){if(!cl||cl.length<2)return null;const lo=Math.min(...cl),hi=Math.max(...cl),r=hi-lo||1;return cl.map((c,i)=>[+(i/(cl.length-1)*W).toFixed(1),+(bot-(c-lo)/r*(bot-top)).toFixed(1)])}
+// 산 세 줄기의 위아래 자리: 전체 높이 top~bot을 줄기마다 조금씩 내려가며 겹쳐 쓴다(i=0이 가장 먼 산)
+function band(i,n,top,bot){const s=n>1?(bot-top)*.27:0,h=(bot-top)-s*(n-1);return[top+s*i,top+s*i+h]}
+function idxPct(v){return (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'%'}
 // ── 순수 함수 끝 ──
 const $=id=>document.getElementById(id);
-const SKY={dawn:{a:'#f6b98f',b:'#fbe3c4',ink:'#4a2c1f',far:'#d98f79',mid:'#5f8f7c',hill:'#2f6d5a',orb:'#fff3d6'},day:{a:'#8fcbe8',b:'#dff1ee',ink:'#173a4a',far:'#6fa9b8',mid:'#4f9a80',hill:'#1f6f58',orb:'#ffd35c'},
+const SKY={dawn:{a:'#f6b98f',b:'#fbe3c4',ink:'#4a2c1f',far:'#a8626f',mid:'#5f8f7c',hill:'#2f6d5a',orb:'#fff3d6'},day:{a:'#8fcbe8',b:'#dff1ee',ink:'#173a4a',far:'#6fa9b8',mid:'#4f9a80',hill:'#1f6f58',orb:'#ffd35c'},
  dusk:{a:'#6a6fae',b:'#f3a884',ink:'#ffffff',far:'#8a5f86',mid:'#4d6b74',hill:'#25554d',orb:'#ffb35a'},night:{a:'#17223f',b:'#3c4f80',ink:'#ffffff',far:'#2c3b66',mid:'#22405a',hill:'#173f41',orb:'#f4ecd0'}};
 function bear(x,y,k,sleep,ph){   // 앉아 있는 곰. (x,y) = 엉덩이 바닥 가운데, k = 배율
   const eye=sleep?'<path d="M-13-64q4 4 8 0M5-64q4 4 8 0" fill="none" stroke="#2b1a12" stroke-width="2.4" stroke-linecap="round"/>':(ph==='open'?'<circle cx="-7" cy="-64" r="2.9" fill="#2b1a12"/><circle cx="11" cy="-64" r="2.9" fill="#2b1a12"/>':'<circle cx="-9" cy="-64" r="2.9" fill="#2b1a12"/><circle cx="9" cy="-64" r="2.9" fill="#2b1a12"/>');
@@ -154,28 +158,30 @@ function bear(x,y,k,sleep,ph){   // 앉아 있는 곰. (x,y) = 엉덩이 바닥 
    +`<path d="M0-50c22 0 31 17 31 33C31-4 20 1 0 1S-31-4-31-17c0-16 9-33 31-33z" fill="#7b4f36"/><ellipse cx="0" cy="-19" rx="18" ry="17" fill="#a97452"/><ellipse cx="-19" cy="-3" rx="11" ry="7" fill="#6a422c"/><ellipse cx="19" cy="-3" rx="11" ry="7" fill="#6a422c"/>`
    +`<ellipse cx="0" cy="-65" rx="29" ry="25" fill="#7b4f36"/><path d="M-22-46q22 13 44 0l2 7q-24 14-48 0z" fill="#e4573d"/><path d="M12-39l13 3-3 13-10-4z" fill="#c9442c"/><ellipse cx="${ph==='open'&&!sleep?2:0}" cy="-56" rx="12.5" ry="9" fill="#ecd3b4"/><ellipse cx="${ph==='open'&&!sleep?2:0}" cy="-60" rx="4.2" ry="3" fill="#2b1a12"/><path d="M-4-53q4 3 8 0" fill="none" stroke="#2b1a12" stroke-width="1.8" stroke-linecap="round"/>${eye}`
    +`<path d="M-27-34q-9 11-2 20M27-34q9 11 2 20" fill="none" stroke="#6a422c" stroke-width="11" stroke-linecap="round"/>${book}</g>`}
-let HD={trading:null,kosdaq:null};
+const LINE={nasdaq:'#ffd84d',kospi:'#ffffff',kosdaq:'#ff9a7d'};
+let HD={trading:null,indices:[]};
 function kst(){const d=new Date(Date.now()+9*3600e3);return{min:d.getUTCHours()*60+d.getUTCMinutes(),wd:d.getUTCDay(),mo:d.getUTCMonth()+1,da:d.getUTCDate()}}
 function draw(){
   const n=kst(),p=phaseOf(n.min,HD.trading==null?n.wd>0&&n.wd<6:HD.trading),c=SKY[p.sky],el=$('scene'),W=el.clientWidth,H=el.clientHeight,big=W>470;
   el.style.setProperty('--sky-ink',c.ink);$('today').textContent=`${n.mo}월 ${n.da}일 ${'일월화수목금토'[n.wd]}요일`;
   $('phT').textContent=p.t;$('phS').textContent=p.s;$('phDo').innerHTML=p.go.map(([u,l])=>`<a href="${u}">${l}</a>`).join('');
-  const hill=H-(big?190:114),k=HD.kosdaq;                                   // 앞산 꼭대기 높이
-  const pts=ridge(k&&k.closes,W,big?Math.max(190,hill-170):Math.max(66,hill-64),hill-(big?4:-4))||[[0,hill-30],[W*.3,hill-52],[W*.55,hill-26],[W*.8,hill-44],[W,hill-20]];
-  const line=pts.map(q=>q.join(' ')).join('L'),last=pts[pts.length-1];
+  const hill=H-(big?190:114),IX=HD.indices||[];                                   // 앞산 꼭대기 높이
+  const top=big?Math.max(205,hill-250):Math.max(72,hill-70),bot=hill+(big?2:12);
+  const far=(IX.length?IX:[null]).map((x,i,a)=>{const[t,b]=band(i,a.length,top,bot),p=ridge(x&&x.closes,W,t,b)||[[0,hill-30],[W*.3,hill-52],[W*.55,hill-26],[W*.8,hill-44],[W,hill-20]],l=p.map(q=>q.join(' ')).join('L'),e=p[p.length-1],col=x?LINE[x.key]:'#fff';
+    return `<path d="M0 ${H}L${l}L${W} ${H}z" fill="${c.b}"/><path d="M0 ${H}L${l}L${W} ${H}z" fill="${c.far}" opacity="${a.length>1?[.5,.74,1][i+3-a.length]:1}"/><path d="M${l}" fill="none" stroke="${col}" stroke-width="${big?2.2:1.7}" stroke-linejoin="round"/>${x?`<circle cx="${e[0]-3}" cy="${e[1]}" r="3.2" fill="${col}"/>`:''}`}).join('');
   // 해가 지나가는 길: 07:00 ~ 20:10. 점 셋 = 개장·마감·종가 확정
-  const x0=W*.07,x1=W*.93,yT=big?74:42,yB=big?158:Math.min(86,hill-14),pos=m=>{const t=(m-420)/(T_FIX-420);return[x0+(x1-x0)*t,yB-(yB-yT)*4*t*(1-t)]};
+  const x0=W*.07,x1=W*.93,yT=big?104:58,yB=big?176:Math.min(92,hill-14),pos=m=>{const t=(m-420)/(T_FIX-420);return[x0+(x1-x0)*t,yB-(yB-yT)*4*t*(1-t)]};
   const tick=[[T_OPEN,'09:00'],[T_CLOSE,'15:30'],[T_FIX,'20:10']].map(([m,l])=>{const[a,b]=pos(m);return `<circle cx="${a}" cy="${b}" r="2.6" fill="${c.ink}" opacity=".75"/><text x="${a+(m===T_FIX?2:0)}" y="${b+(big?20:15)}" text-anchor="${m===T_FIX?'end':'middle'}" font-size="${big?12:10.5}" fill="${c.ink}" opacity=".85">${m===T_FIX&&!big&&H<260?'':l}</text>`}).join('');
   const inDay=p.k!=='rest'&&n.min>=420&&n.min<=T_FIX,[sx,sy]=inDay?pos(n.min):[W*.74,yT+(big?6:2)],r=big?19:13;
-  const stars=p.sky==='night'?[[.12,.2],[.25,.1],[.4,.22],[.55,.09],[.88,.24],[.63,.26],[.33,.3]].map(([a,b],i)=>`<circle cx="${W*a}" cy="${H*b+14}" r="${i%3?1.2:1.9}" fill="#fff" opacity=".8"/>`).join(''):'';
+  const stars=p.sky==='night'?[[.12,.2],[.25,.1],[.4,.22],[.46,.2],[.88,.24],[.63,.26],[.33,.3]].map(([a,b],i)=>`<circle cx="${W*a}" cy="${H*b+14}" r="${i%3?1.2:1.9}" fill="#fff" opacity=".8"/>`).join(''):'';
   const moon=p.sky==='night'?`<circle cx="${sx+r*.45}" cy="${sy-r*.3}" r="${r*.86}" fill="${c.a}"/>`:'';
   const arc=p.k==='rest'?'':`<path d="M${x0} ${yB}Q${W/2} ${2*yT-yB} ${x1} ${yB}" fill="none" stroke="${c.ink}" stroke-width="1.3" stroke-dasharray="2 5" stroke-linecap="round" opacity=".5"/>${tick}`;
   const bk=big?1.35:.86,bx=W-(big?92:58),by=H-(big?92:64),sleep=p.w==='쿨쿨';
-  $('kq').textContent=k?`코스닥 ${k.last.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} ${k.chg_pct>0?'+':k.chg_pct<0?'−':''}${Math.abs(k.chg_pct).toFixed(2)}%`:'';
+  $('kq').innerHTML=IX.map(x=>`<a href="${tvUrl(x.symbol)}" target="_blank" rel="noopener" title="${x.name} ${x.day} 기준, 차트 열기"><span><i style="background:${LINE[x.key]}"></i>${x.name}</span><em>${x.last.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</em>${idxPct(x.chg_pct)}</a>`).join('');
   const old=el.querySelector('svg');if(old)old.remove();
   el.insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.a}"/><stop offset=".62" stop-color="${c.b}"/></linearGradient></defs>
    <rect width="${W}" height="${H}" fill="url(#sk)"/>${stars}<circle cx="${sx}" cy="${sy}" r="${r}" fill="${c.orb}"/>${moon}${arc}
-   <path d="M0 ${H}L${line}L${W} ${H}z" fill="${c.far}"/><path d="M${line}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" opacity=".75"/>${k?`<circle cx="${last[0]-3}" cy="${last[1]}" r="3.2" fill="#fff"/>`:''}
+   ${far}
    <path d="M0 ${hill+20}Q${W*.22} ${hill-14} ${W*.5} ${hill+10}T${W} ${hill+2}V${H}H0z" fill="${c.mid}"/><path d="M0 ${hill+34}Q${W*.34} ${hill+2} ${W*.66} ${hill+30}T${W} ${hill+34}V${H}H0z" fill="${c.hill}"/>
    ${bear(bx,by,bk,sleep,p.k)}<text x="${bx-(big?62:38)}" y="${by-(big?84:46)}" transform="rotate(-9 ${bx-(big?62:38)} ${by-(big?84:46)})" text-anchor="end" font-family="Jua,sans-serif" font-size="${big?21:14}" fill="#fff">${p.w}</text></svg>`)}
 function sheetTab(p){document.querySelectorAll('#more [data-p]').forEach(b=>b.setAttribute('aria-selected',b.dataset.p===p));document.querySelectorAll('#more [data-panel]').forEach(d=>d.hidden=d.dataset.panel!==p)}

@@ -5,6 +5,8 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.493 [홈 하늘에 나스닥·코스피·코스닥 — 사용자 2026-12-22 "저뒤 하늘에 코스닥만있는데, 나스닥 코스피 코스닥 다 해줘. 그래프도."] 산 세 줄기 = 지수
+  60거래일(먼 산부터 나스닥·코스피·코스닥), 위에 등락률(넓은 화면은 지수도), 누르면 차트. /api/home-day의 kosdaq → indices 목록.
 v5.492 [매매일지 새로 만듦 /diary — 사용자 2026-12-22 플스포 "메타 캘린더" 화면을 보내며 "이거 참고해서 직관적으로 만들어줘ㅜ 설정부분은 없어도돼"]
   달력(날마다 번 돈) · 거래기록 · 분석 + 쓰기 창(분할 매수·매도, 그때 마음 5단계, 이유, 사진). diary.py(순수 — 이동평균법, 수수료·세금 안 뺌) ·
   diary.json(레코드 단위 rev·409, 날짜별 사본 14개, 삭제 로그) · 사진 diary_photos/ · GET /api/diary · PUT/DELETE /api/diary/{id} · POST
@@ -9752,7 +9754,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.492"
+VERSION = "v5.493"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23987,27 +23989,39 @@ async def mock_page():
     return FileResponse("static/mock.html", headers=_NO_CACHE_HEADERS)
 
 
-# ── v5.483 홈 그림 — 오늘이 KR 거래일인지 + 코스닥 최근 60봉 종가(산등성이). GET·읽기 전용, 10분 캐시(실패는 캐시 안 함).
+# ── v5.483 홈 그림 — 오늘이 KR 거래일인지 + 지수 세 개의 최근 60봉 종가(산 세 줄기). GET·읽기 전용, 10분 캐시(실패는 캐시 안 함).
 HOME_DAY_BARS = 60
 HOME_DAY_TTL = 600
-_home_day_cache = {"at": 0.0, "kosdaq": None}
+_home_day_cache = {}                 # {key: {"at", "row"}}
+HOME_INDICES = (("nasdaq", "나스닥", "NASDAQ:IXIC"), ("kospi", "코스피", "KRX:KOSPI"), ("kosdaq", "코스닥", "KRX:KOSDAQ"))      # 먼 산부터
+
+
+def _home_index_closes(key: str):
+    if key == "nasdaq":
+        df = yf.Ticker("^IXIC").history(period="6mo", interval="1d")
+    else:
+        df = naver_kr.fetch_index_history(key.upper(), days=130)
+    return None if df is None else df.dropna(subset=["Close"])
 
 
 def _home_day_blocking(now: "datetime") -> dict:
+    """거래일 여부 + 지수 세 개(v5.493). 지수 하나가 실패하면 그것만 지난 값으로 두고(처음이면 뺀다) 다음 번에 다시 받는다."""
     k = now.astimezone(KST)
-    out = {"ok": True, "today": k.strftime("%Y-%m-%d"), "trading": is_trading_day("kr", k.strftime("%Y-%m-%d")), "kosdaq": None}
     c = _home_day_cache
-    if c["kosdaq"] is None or time.time() - c["at"] > HOME_DAY_TTL:
+    for key, name, sym in HOME_INDICES:
+        if time.time() - (c.get(key) or {}).get("at", 0) <= HOME_DAY_TTL:
+            continue
         try:
-            df = naver_kr.fetch_index_history("KOSDAQ", days=130)
-            if df is not None and len(df) >= 2:
-                cl = [float(x) for x in df["Close"].tail(HOME_DAY_BARS)]
-                c.update(at=time.time(), kosdaq={"closes": cl, "last": cl[-1], "chg_pct": round((cl[-1] / cl[-2] - 1) * 100, 2),
-                                                 "day": str(df.index[-1].date())})
+            df = _home_index_closes(key)
+            if df is None or len(df) < 2:
+                raise ValueError("일봉 없음")
+            cl = [round(float(x), 2) for x in df["Close"].tail(HOME_DAY_BARS)]
+            c[key] = {"at": time.time(), "row": {"key": key, "name": name, "symbol": sym, "closes": cl, "last": cl[-1],
+                                                 "chg_pct": round((cl[-1] / cl[-2] - 1) * 100, 2), "day": str(df.index[-1].date())}}
         except Exception as e:
-            print(f"[home-day] 코스닥 일봉 실패: {type(e).__name__}: {e}", flush=True)
-    out["kosdaq"] = c["kosdaq"]
-    return out
+            print(f"[home-day] {name} 일봉 실패: {type(e).__name__}: {e}", flush=True)
+    return {"ok": True, "today": k.strftime("%Y-%m-%d"), "trading": is_trading_day("kr", k.strftime("%Y-%m-%d")),
+            "indices": [c[key]["row"] for key, _, _ in HOME_INDICES if c.get(key)]}
 
 
 @app.get("/api/home-day")

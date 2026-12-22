@@ -165,13 +165,15 @@ def test_home_scene_v5483(monkeypatch):
     js = blk + """
 console.log(JSON.stringify({p:[0,539,540,929,930,1209,1210,1439].map(m=>phaseOf(m,true)).map(x=>[x.k,x.s,x.sky]),r:phaseOf(600,false).k,
  go:[100,600,1000,1300].flatMap(m=>phaseOf(m,true).go).concat(phaseOf(600,false).go).map(x=>x[0]),
- rg:ridge([10,20,15],100,5,45),none:[ridge(null,9,1,2),ridge([1],9,1,2)],flat:ridge([5,5],10,0,8)}))"""
+ rg:ridge([10,20,15],100,5,45),none:[ridge(null,9,1,2),ridge([1],9,1,2)],flat:ridge([5,5],10,0,8),bd:[0,1,2].map(i=>band(i,3,100,200)),b1:band(0,1,100,200),pc:[idxPct(0.5),idxPct(-1.972),idxPct(0)]}))"""
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     o = json.loads(r.stdout)
     assert [x[0] for x in o["p"]] == ["pre", "pre", "open", "open", "after", "after", "night", "night"] and o["r"] == "rest"
     assert o["p"][0][1:] == ["장 열리기까지 9시간", "night"] and o["p"][1][1:] == ["장 열리기까지 1분", "dawn"] and o["p"][2][1] == "마감까지 6시간 30분"
     assert o["rg"] == [[0, 45], [50, 5], [100, 25]] and o["none"] == [None, None] and o["flat"] == [[0, 8], [10, 8]]      # 높은 값이 위(y 작음)
+    assert o["bd"][0][0] == 100 and round(o["bd"][2][1], 6) == 200 and o["bd"][0][0] < o["bd"][1][0] < o["bd"][2][0] and o["b1"] == [100, 200]
+    assert o["pc"] == ["+0.50%", "−1.97%", "0.00%"]
     paths = {getattr(x, "path", None) for x in app.app.routes}
     scr = open(os.path.join(ROOT, "static", "screen.html"), encoding="utf-8").read()
     for u in o["go"]:
@@ -183,12 +185,16 @@ console.log(JSON.stringify({p:[0,539,540,929,930,1209,1210,1439].map(m=>phaseOf(
             assert h.split("tab=")[1] in _tabs().values(), u
     # 서버: 휴장일(12-25)·평일, 코스닥 실패면 null이고 실패는 캐시하지 않는다
     import pandas as pd
-    monkeypatch.setattr(app, "_home_day_cache", {"at": 0.0, "kosdaq": None})
+    monkeypatch.setattr(app, "_home_day_cache", {})
+    monkeypatch.setattr(app.yf, "Ticker", lambda s: (_ for _ in ()).throw(RuntimeError("야후 막힘")))
     monkeypatch.setattr(app.naver_kr, "fetch_index_history", lambda c, days=0: None)
     d = app._home_day_blocking(datetime(2026, 12, 25, 10, tzinfo=app.KST))
-    assert d["trading"] is False and d["kosdaq"] is None
+    assert d["trading"] is False and d["indices"] == []
     df = pd.DataFrame({"Close": [100.0 + i for i in range(80)]}, index=pd.date_range("2026-09-01", periods=80))
     monkeypatch.setattr(app.naver_kr, "fetch_index_history", lambda c, days=0: df)
     d = app._home_day_blocking(datetime(2026, 12, 22, 10, tzinfo=app.KST))
-    assert d["trading"] is True and len(d["kosdaq"]["closes"]) == 60 and d["kosdaq"]["last"] == 179.0 and d["kosdaq"]["chg_pct"] == 0.56
+    assert d["trading"] is True and [x["key"] for x in d["indices"]] == ["kospi", "kosdaq"]      # 나스닥만 실패하면 그것만 빠진다
+    assert all(len(x["closes"]) == 60 and x["last"] == 179.0 and x["chg_pct"] == 0.56 for x in d["indices"])
+    monkeypatch.setattr(app, "_home_index_closes", lambda k: df if k == "nasdaq" else 1 / 0)
+    assert [x["key"] for x in app._home_day_blocking(datetime(2026, 12, 22, 10, tzinfo=app.KST))["indices"]] == ["nasdaq", "kospi", "kosdaq"]
     assert "/api/home-day" in paths and HUB.count("'/api/home-day'") == 1
