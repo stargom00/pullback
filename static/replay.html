@@ -638,7 +638,7 @@ async function openReview(k){
 async function loadLog(){
   try{ const j = await getJ('/api/replay/log'); if (!j.ok) throw new Error(j.error);
     const it = j.items.slice(-20).reverse(); LOGS = it;
-    $('logBox').innerHTML = it.length ? `<table><thead><tr><th>저장</th><th>문제</th><th>내 수익</th><th>홀드</th><th>메모</th></tr></thead><tbody>${it.map((r, k) => `<tr class="pick" onclick="openReview(${k})" title="눌러서 복기"><td class="mono">${esc((r.saved_at || '').slice(5, 16))}</td><td>${esc(r.day?.slice(5))} ${esc(r.name)}${r.rule ? ` <span class="tag">${esc((RULES.find(x => x.id === r.rule) || {}).name || r.rule)}</span>` : ''}</td><td class="mono ${r.pnl_pct >= 0 ? 'up' : 'dn'}">${pct(r.pnl_pct)}</td><td class="mono">${r.hold_pct == null ? '-' : pct(r.hold_pct)}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</tbody></table>` : '아직 기록이 없어요.';
+    $('logBox').innerHTML = it.length ? `<table><thead><tr><th>저장</th><th>문제</th><th>내 수익</th><th>홀드</th><th>메모</th></tr></thead><tbody>${it.map((r, k) => `<tr class="pick" onclick="openReview(${k})" title="눌러서 복기"><td class="mono">${esc((r.saved_at || '').slice(5, 16))}</td><td>${esc(r.day?.slice(5))} <a class="ui-nochip" onclick="event.stopPropagation()" href="https://www.tradingview.com/chart/?symbol=KRX:${esc(String(r.code||'').split('.')[0])}" target="_blank" rel="noopener">${esc(r.name)}</a>${r.rule ? ` <span class="tag">${esc((RULES.find(x => x.id === r.rule) || {}).name || r.rule)}</span>` : ''}</td><td class="mono ${r.pnl_pct >= 0 ? 'up' : 'dn'}">${pct(r.pnl_pct)}</td><td class="mono">${r.hold_pct == null ? '-' : pct(r.hold_pct)}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</tbody></table>` : '아직 기록이 없어요.';
   }catch(e){ $('logBox').innerHTML = `<span class="bad">기록을 못 받았어요: ${esc(e.message)}</span>`; }
 }
 function replaySame(){ if (S) start(-1, {item: S.it, rule: S.opts.rule, at: S.opts.at}); }
@@ -661,5 +661,5 @@ $('cv').addEventListener('pointerdown', onChartDown);
 window.addEventListener('resize', () => { if (S){ draw(); drawDaily(); } });
 loadRules().then(loadList);
 </script>
-<script src="/static/ui.js?v=5.478" defer></script>
+<script src="/static/ui.js?v=5.491" defer></script>
 </body></html>

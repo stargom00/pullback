@@ -90,7 +90,7 @@ def _fn(src, name):
 @pytest.mark.skipif(shutil.which("node") is None, reason="node 없음")
 def test_page_render_real():
     src = open(os.path.join(ROOT, "static", "company.html"), encoding="utf-8").read()
-    names = ("fmtPct", "fmtNum", "fmtEok", "per", "infoVal", "heroHTML", "earnHTML", "valueHTML", "riskHTML", "sectorHTML",
+    names = ("tvName", "fmtPct", "fmtNum", "fmtEok", "per", "infoVal", "heroHTML", "earnHTML", "valueHTML", "riskHTML", "sectorHTML",
              "chartHTML", "srRow", "srText", "srHTML", "flowHTML", "listHTML",
              "srShort", "statusOf", "zoneShort", "earnShort", "summaryHTML", "pageHTML")
     js = ("const esc=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'})[c]);"

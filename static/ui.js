@@ -162,6 +162,20 @@ a.ui-co:hover{opacity:1}
       a.insertAdjacentElement('afterend', c);
     });
   }
+  // v5.491 코드를 모르는 이름(class ui-byname, href=/company?q=이름) — 누르면 이름으로 코드를 찾아 차트로. 못 찾으면 종목 페이지로.
+  function byName() {
+    document.addEventListener('click', async e => {
+      const a = e.target.closest && e.target.closest('a.ui-byname');
+      if (!a || e.metaKey || e.ctrlKey) return;
+      e.preventDefault();
+      const app = tvAppOn(), w = app ? null : window.open('', '_blank');      // 새 탭은 누른 순간 열어야 막히지 않는다
+      let url = a.href;
+      try { const j = await (await fetch('/api/resolve?' + new URL(a.href).searchParams)).json(); if (j.ok) url = 'https://www.tradingview.com/chart/?symbol=KRX:' + j.code; } catch (x) {}
+      if (w) { w.opener = null; w.location = url; }
+      else if (app && isTvChart(url) && navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('주소 복사됨 → 트레이딩뷰 앱 메뉴에서 Open link from clipboard'), () => { location.href = url; });
+      else location.href = url;
+    });
+  }
   function start() {
     const st = document.createElement('style');
     st.textContent = css;
@@ -172,6 +186,7 @@ a.ui-co:hover{opacity:1}
     else tabbar();
     helpToggle();
     tvAppClicks();
+    byName();
     nameLinks();
     chips();
     let pend = false;

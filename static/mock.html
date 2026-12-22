@@ -36,7 +36,7 @@ svg.cv{width:100%;height:110px;display:block}
 details.c{border-top:1px solid var(--n-line)}details.c:first-of-type{border-top:0}
 details.c>summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px 12px;cursor:pointer}
 details.c>summary::-webkit-details-marker{display:none}
-.nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nm small{font-weight:400;color:var(--n-muted);font-size:11px;margin-left:4px}
+.nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nm a{color:inherit;text-decoration:none}.nm a:hover{text-decoration:underline}.nm small{font-weight:400;color:var(--n-muted);font-size:11px;margin-left:4px}
 .r{font-weight:700;text-align:right;white-space:nowrap}.d{font-size:12px;color:var(--n-muted);text-align:right;white-space:nowrap;min-width:44px}
 .in{padding:0 12px 12px}
 .tl{margin:2px 0 8px;padding:0;list-style:none;border-left:2px solid var(--n-line2);margin-left:5px}
@@ -125,6 +125,8 @@ const EVB={buy:'매수',half:'머리 절반',take:'1/3 익절',exit:'5일선 이
 function bookTL(p){return (p.events||[]).map(e=>({t:e.t==='buy'?'buy':e.t==='stop'?'add':'sell',day:e.day,label:(EVB[e.t]||e.t)+(e.at?' '+e.at.slice(0,2)+':'+e.at.slice(2):''),px:e.px,sh:e.sh,note:''}))}
 function bookOrderText(o){return o.type==='buy'?o.name+' 매수':o.name+' '+(EVB[o.kind]||o.kind)}
 // v5.478 칩 → 트레이딩뷰(사용자 "이거 종목 클릭하면 트뷰로 연결되게해줘"). 국장 코드만 — 미국·코드 없으면 그냥 글자
+// v5.491 종목 이름 = 차트 링크 — 사용자 2026-12-22 "모든 종목 이름은 누르면 트뷰 차트로 연결되게해줘". 줄(summary) 안의 링크라 누르면 줄은 안 펼쳐지고 차트만 열린다
+function nmLink(code,name){return /^[0-9][0-9A-Z]{5}$/.test(String(code||''))?`<a href="https://www.tradingview.com/chart/?symbol=KRX:${code}" target="_blank" rel="noopener">${esc(name)}</a>`:esc(name)}
 function tvChip(code,cls,text){return /^[0-9][0-9A-Z]{5}$/.test(String(code||''))?`<a class="chip ui-nochip ${cls}" href="https://www.tradingview.com/chart/?symbol=KRX:${code}" target="_blank" rel="noopener">${text}</a>`:`<span class="chip ${cls}">${text}</span>`}
 function bookWatchText(w,key){return w.name+(key==='S1'?' · 5일선 밑 기다림':' · 발바닥 '+won(w.stop))}
 let PD=null,BD=null,G='P',D=null,K='L';
@@ -133,18 +135,18 @@ function tlHTML(p){return '<ul class="tl">'+(G==='B'?bookTL(p):timeline(p)).map(
 function lvHTML(p){return '<div class="chips">'+levelMarks(p).map(x=>`<span class="chip ${x[1]?'a':''}">${x[0]} ${won(x[2])}${x[1]?' ✓':''}</span>`).join('')+(p.theme?`<span class="chip">#${esc(p.theme)}</span>`:'')+'</div>'}
 function coLink(code){return (/^[0-9][0-9A-Z]{5}$/.test(String(code||''))?`<a class="lk ui-nochip" href="https://www.tradingview.com/chart/?symbol=KRX:${code}" target="_blank" rel="noopener">차트 ›</a> · `:'')+`<a class="lk" href="/company?q=${encodeURIComponent(code)}">종목 정보 ›</a>`}
 function bookOpenHTML(p){
-  return `<details class="c"><summary><span class="nm">${esc(p.name)}<small>${p.half_sold?'머리 절반 판 뒤':p.takes?p.takes+'번 익절':'보유'}</small></span><span class="r ${cls(p.ret_pct)}">${pct(p.ret_pct)}</span><span class="d">${p.tdays}일째</span></summary>
+  return `<details class="c"><summary><span class="nm">${nmLink(p.code,p.name)}<small>${p.half_sold?'머리 절반 판 뒤':p.takes?p.takes+'번 익절':'보유'}</small></span><span class="r ${cls(p.ret_pct)}">${pct(p.ret_pct)}</span><span class="d">${p.tdays}일째</span></summary>
 <div class="in"><div class="kv"><div>손익<b class="${cls(p.pnl)}">${p.pnl>0?'+':''}${won(p.pnl)}원</b></div><div>${p.target?'머리':'평단'}<b class="mono">${won(p.target||p.avg_px)} <span class="mut">${p.target?pct(p.to_target_pct,1):''}</span></b></div><div>${p.stop_mode==='half3'?'몸통 절반−3%(손절)':'발바닥(손절)'}<b class="mono">${won(p.stop)} <span class="mut">${pct(p.to_stop_pct,1)}</span></b></div></div>
 ${tlHTML(p)}<div class="mut">기준봉 ${md(p.base_date)} · 현재가 ${won(p.last)}원(${md(p.last_day)} 종가) · ${p.shares}주 · 평단 ${won(p.avg_px)}</div><div style="margin-top:6px">${coLink(p.code)}</div></div></details>`}
 function bookClosedHTML(c){
-  return `<details class="c"><summary><span class="nm">${esc(c.name)}<small>${md(c.entry_day)} → ${md(c.exit_day)} · ${esc(EVB[c.how]||c.how)}</small></span><span class="r ${cls(c.pnl)}">${c.pnl>0?'+':''}${won(c.pnl)}원 <span style="font-weight:400;font-size:12px">${pct(c.ret_pct)}</span></span><span class="d">${c.r==null?c.tdays+'일':(c.r>0?'+':'')+c.r+'R'}</span></summary>
+  return `<details class="c"><summary><span class="nm">${nmLink(c.code,c.name)}<small>${md(c.entry_day)} → ${md(c.exit_day)} · ${esc(EVB[c.how]||c.how)}</small></span><span class="r ${cls(c.pnl)}">${c.pnl>0?'+':''}${won(c.pnl)}원 <span style="font-weight:400;font-size:12px">${pct(c.ret_pct)}</span></span><span class="d">${c.r==null?c.tdays+'일':(c.r>0?'+':'')+c.r+'R'}</span></summary>
 <div class="in">${tlHTML(c)}<div class="mut">넣은 돈 ${won(c.paid)}원 → 받은 돈 ${won(c.got)}원(비용 뺌)${c.exit_at?'':' · '+c.tdays+'일'}</div></div></details>`}
 function openHTML(p){if(G==='B')return bookOpenHTML(p);
-  return `<details class="c"><summary><span class="nm">${esc(p.name)}<small>${p.bought.length}/3 매수${p.half_sold?' · 절반 익절함':''}</small></span><span class="r ${cls(p.ret_pct)}">${pct(p.ret_pct)}</span><span class="d">${p.tdays}일째</span></summary>
+  return `<details class="c"><summary><span class="nm">${nmLink(p.code,p.name)}<small>${p.bought.length}/3 매수${p.half_sold?' · 절반 익절함':''}</small></span><span class="r ${cls(p.ret_pct)}">${pct(p.ret_pct)}</span><span class="d">${p.tdays}일째</span></summary>
 <div class="in"><div class="kv"><div>손익<b class="${cls(p.pnl)}">${p.pnl>0?'+':''}${won(p.pnl)}원</b></div><div>전고점<b class="mono">${won(p.peak)} <span class="mut">${pct(p.to_peak_pct,1)}</span></b></div><div>손절선<b class="mono">${won(p.start)} <span class="mut">${pct(p.to_stop_pct,1)}</span></b></div></div>
 ${tlHTML(p)}<div class="mut">현재가 ${won(p.last)}원(${md(p.last_day)} 종가) · ${p.shares}주 · 평단 ${won(p.avg_px)}${p.otc_touch?' · '+md(p.otc_touch)+' 장외에서만 전고점 터치(익절 아님)':''}</div>${lvHTML(p)}<div style="margin-top:6px">${coLink(p.code)}</div></div></details>`}
 function closedHTML(c){if(G==='B')return bookClosedHTML(c);
-  return `<details class="c"><summary><span class="nm">${esc(c.name)}<small>${md(c.entry_day)} → ${md(c.exit_day)} · ${esc(EV[c.how]||c.how)}</small></span><span class="r ${cls(c.pnl)}">${c.pnl>0?'+':''}${won(c.pnl)}원 <span style="font-weight:400;font-size:12px">${pct(c.ret_pct)}</span></span><span class="d">${c.r==null?c.tdays+'일':(c.r>0?'+':'')+c.r+'R'}</span></summary>
+  return `<details class="c"><summary><span class="nm">${nmLink(c.code,c.name)}<small>${md(c.entry_day)} → ${md(c.exit_day)} · ${esc(EV[c.how]||c.how)}</small></span><span class="r ${cls(c.pnl)}">${c.pnl>0?'+':''}${won(c.pnl)}원 <span style="font-weight:400;font-size:12px">${pct(c.ret_pct)}</span></span><span class="d">${c.r==null?c.tdays+'일':(c.r>0?'+':'')+c.r+'R'}</span></summary>
 <div class="in">${tlHTML(c)}<div class="mut">넣은 돈 ${won(c.paid)}원 → 받은 돈 ${won(c.got)}원(비용 뺌) · ${c.tdays}일</div>${lvHTML(c)}</div></details>`}
 function render(){
   D=G==='B'?BD:PD;
@@ -183,5 +185,5 @@ async function load(){
 }
 load();
 </script>
-<script src="/static/ui.js?v=5.478" defer></script>
+<script src="/static/ui.js?v=5.491" defer></script>
 </body></html>

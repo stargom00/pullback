@@ -91,7 +91,7 @@ def test_ui_krcode():
 def test_company_summary_status_and_actions():
     src = open(os.path.join(ROOT, "static", "company.html"), encoding="utf-8").read()
     pre = ("const esc=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'})[c]);"
-           + "".join(_fn(src, n) for n in ("fmtPct", "fmtNum", "per", "srShort", "statusOf", "zoneShort", "earnShort", "leadRank", "summaryHTML")))
+           + "".join(_fn(src, n) for n in ("tvName", "fmtPct", "fmtNum", "per", "srShort", "statusOf", "zoneShort", "earnShort", "leadRank", "summaryHTML")))
     ev = lambda **k: {"date": "2026-12-01", "kind": "돌파", "lo": 1, "hi": 2, "ref_date": "2026-11-01", "ratio": 0.3, "vol_ok": False,
                       "days_ago": 2, "holding": True, **k}
     sr = {"events": [ev()], "inside": [], "resistance": [{"lo": 631000, "hi": 638000, "dist_pct": 13.1}],

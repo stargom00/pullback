@@ -1512,7 +1512,7 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
   <div class="hdr-row">
     <div class="hdr-brand">
       <span class="hdr-title">눌림목 스캐너</span>
-      <span class="ver mono" id="verBadge">v5.490</span>
+      <span class="ver mono" id="verBadge">v5.491</span>
       <a class="hdr-guide" href="/guide" target="_blank" title="활용 가이드 — 챕터별 탭 사용법·매매 규칙·루틴">가이드</a>
     </div>
     <div class="hdr-navs">
@@ -3464,7 +3464,7 @@ function renderHiddenModal() {
   box.innerHTML = items.length ? items.map(it => `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px">
       <div>
-        <div style="font-weight:600;font-size:13px">${it.name} <span style="font-size:11px;color:var(--muted);font-weight:400">${it.ticker}</span></div>
+        <div style="font-weight:600;font-size:13px">${tvNameLink(it.ticker, it.name)} <span style="font-size:11px;color:var(--muted);font-weight:400">${it.ticker}</span></div>
         <div style="font-size:11px;color:var(--muted)">숨긴 날짜 ${(it.hidden_at || '').slice(0, 10)} · D-${it.days_left}</div>
       </div>
       <button class="cancel" style="flex:none;padding:6px 10px;font-size:12px;width:auto" onclick="restoreHidden('${it.ticker}')">복구</button>
@@ -3901,9 +3901,9 @@ function renderSectorLayer() {
     // 대장 3상태 그대로: true=확정, false=회색⚠️(200일선/EPS 미달), null=❔(확인 못 함)
     const lead = (s.leaders || []).map(l => {
       const nm = (s.members.find(m => m.ticker === l.ticker) || {}).name || l.ticker;
-      if (l.qualifies === true) return `<span>👑 ${nm}</span>`;
-      if (l.qualifies === false) return `<span style="color:var(--muted)" title="RS 상위지만 200일선·EPS 게이트 미달">⚠️ ${nm}</span>`;
-      return `<span style="color:var(--muted)" title="대장 조건을 확인하지 못했습니다(실적 조회 실패 등)">❔ ${nm}</span>`;
+      if (l.qualifies === true) return `<span>👑 ${tvNameLink(l.ticker, nm)}</span>`;
+      if (l.qualifies === false) return `<span style="color:var(--muted)" title="RS 상위지만 200일선·EPS 게이트 미달">⚠️ ${tvNameLink(l.ticker, nm)}</span>`;
+      return `<span style="color:var(--muted)" title="대장 조건을 확인하지 못했습니다(실적 조회 실패 등)">❔ ${tvNameLink(l.ticker, nm)}</span>`;
     }).join(' · ');
     return `<div style="margin-bottom:16px">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
@@ -6836,7 +6836,7 @@ function posCard(p) {
 
   return `<div class="card">
     <div class="cc-head">
-      <div><b>${p.name}</b> <span class="mono" style="font-size:11px;color:var(--muted)">${p.ticker}</span> ${marketFlag}</div>
+      <div><b>${tvNameLink(p.ticker, p.name)}</b> <span class="mono" style="font-size:11px;color:var(--muted)">${p.ticker}</span> ${marketFlag}</div>
       <span class="price">${_posFmtMoney(p.price, cur)}</span>
     </div>
     <div style="font-size:12px;color:var(--muted);margin:4px 0">
@@ -9956,6 +9956,10 @@ function tvSymbolUrl(symbol, interval) {
 }
 // 트레이딩뷰 차트 URL — 한국주는 KRX, 미국주는 거래소 자동판별 대신 심볼만
 // (링크 생성은 이 함수 한 곳뿐 — 사본을 만들지 말 것)
+// v5.491 종목 이름 = 차트 링크(사용자 2026-12-22 "모든 종목 이름은 누르면 트뷰 차트로 연결되게해줘")
+function tvNameLink(ticker, name) {
+  return ticker ? `<a href="${tvUrl(ticker, /\.K[SQ]$/.test(ticker) ? 'kr' : 'us')}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none" title="트레이딩뷰 차트 열기">${name}</a>` : name;
+}
 function tvUrl(tickerOrObj, market, interval) {
   // 카드는 객체(s)를, 일지는 (ticker, market)을 넘김 — 둘 다 처리
   let ticker = tickerOrObj;
@@ -12622,7 +12626,7 @@ function editRow(r) {
   // v5.294: 6열 구조(표와 맞춤): 날짜 / 종목(+상태) / 진입·손절 / 결과R(청산가) / [상세입력 colspan 2]
   return `<tr class="editing">
     <td class="mono">${r.date}</td>
-    <td>${r.name}<div class="mono" style="font-size:10px;color:var(--muted)">${r.ticker} · ${r.status||'entered'}</div>
+    <td>${tvNameLink(r.ticker, r.name)}<div class="mono" style="font-size:10px;color:var(--muted)">${r.ticker} · ${r.status||'entered'}</div>
       <div style="font-size:10px;color:var(--muted);opacity:max(.8,var(--fade-floor));margin-top:2px">${[r.tab, r.rs!=null?'RS '+r.rs:'', r.sector].filter(Boolean).join(' · ')}</div></td>
     <td><label class="jr-s" style="display:block">진입</label><input id="e_entry" class="ein" value="${r.entry ?? ''}" inputmode="decimal" style="width:80px">
         <label class="jr-s" style="display:block;margin-top:4px">손절</label><input id="e_stop" class="ein" value="${r.stop ?? ''}" inputmode="decimal" style="width:80px"></td>
@@ -13192,6 +13196,6 @@ if (typeof Notification !== 'undefined' && Notification.permission === 'default'
 }
 startFlashDropPolling();
 </script>
-<script src="/static/ui.js?v=5.478" defer></script>
+<script src="/static/ui.js?v=5.491" defer></script>
 </body>
 </html>

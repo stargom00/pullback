@@ -5,6 +5,8 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.491 [종목 이름 = 차트 링크 — 사용자 2026-12-22 (모의투자 화면을 보내며) "모든 종목 이름은 누르면 트뷰 차트로 연결되게해줘"] 전 페이지를 훑어 링크가
+  빠진 곳을 채움: 모의투자 줄 · 종목 페이지 제목·업종 상위 · 포지션 · 섹터 대장 · 거래대금 순위 표 · 훈련 기록 · 피터린치·100% 목록(코드가 없어 이름으로 찾음).
 v5.490 [오늘의 원픽 /pick — 사용자 2026-12-22 "홈에 매일 원픽1종목을 내가 장끝나고 골라서 근거를 적을 수 잇는 메뉴만들어줘 … 다음날 그 종목 흐름이
   어떻게 되는지 나에게 알림을 보내주고 매일 장이 끝나고 난 뒤에 1종목 골라야된다고 알림보내줘. 훈련하게."] one_pick.py(순수) · one_pick.json ·
   GET/PUT /api/one-pick · POST /api/one-pick/review · 스케줄러 _maybe_update_one_pick. 홈 도구 "관찰종목"(위 상태 칸과 겹침) 자리에 넣음. 봇 v3.35.
@@ -9745,7 +9747,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.490"
+VERSION = "v5.491"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집

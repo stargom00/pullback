@@ -88,7 +88,7 @@ function recHTML(r){
   return`<div class="box"><div class="art"><a href="${/^https:\/\//.test(a.url||'')?lyEsc(a.url):'#'}" target="_blank" rel="noopener">${lyEsc(a.title)}</a> <span class="mut">${lyEsc(a.source||'')} · 기록 ${lyEsc((r.made_at||'').slice(5,16).replace('T',' '))} · 기준 ${lyEsc(base)}</span></div>
   <div class="fun">${(r.funnel||[]).map(f=>`<span>${lyEsc(f)}</span>`).join('<i>›</i>')}</div>
   <table><tr><th>종목</th><th>지금 위치 · 섹터</th><th class="num">D1</th><th class="num">D5</th><th class="num">D20</th></tr>${r.picks.map(rowHTML).join('')}</table>
-  ${r.named&&r.named.length?`<div class="note">기사에 이미 나온 것(채점 안 함): ${lyEsc(r.named.join(', '))}</div>`:''}${r.note?`<div class="note">${lyEsc(r.note)}</div>`:''}</div>`;
+  ${r.named&&r.named.length?`<div class="note">기사에 이미 나온 것(채점 안 함): ${r.named.map(n=>`<a class="ui-byname" href="/company?q=${encodeURIComponent(n)}">${lyEsc(n)}</a>`).join(', ')}</div>`:''}${r.note?`<div class="note">${lyEsc(r.note)}</div>`:''}</div>`;
 }
 async function load(){
   try{
@@ -109,5 +109,5 @@ async function load(){
 }
 load();
 </script>
-<script src="/static/ui.js?v=5.478" defer></script>
+<script src="/static/ui.js?v=5.491" defer></script>
 </body></html>

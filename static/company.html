@@ -83,6 +83,8 @@ details.more>summary::-webkit-details-marker{display:none}details.more[open]>sum
 </div>
 <script>
 const $=id=>document.getElementById(id);
+// v5.491 이름 = 차트 링크(이 페이지에는 "종목" 칩을 안 붙인다 — 이미 종목 페이지다)
+function tvName(code,name){return /^[0-9][0-9A-Z]{5}$/.test(String(code||''))?`<a class="ui-nochip" style="color:inherit;text-decoration:none" title="트레이딩뷰 차트" href="https://www.tradingview.com/chart/?symbol=KRX:${code}" target="_blank" rel="noopener">${esc(name)}</a>`:esc(name)}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 function fmtPct(x,d=1){if(x==null||!isFinite(x))return '—';const v=x*100;return `<span class="${v>0?'up':v<0?'dn':''}">${v>0?'+':''}${v.toFixed(d)}%</span>`}
 function fmtNum(x){if(x==null||!isFinite(x))return '—';return Math.abs(x)>=100?Math.round(x).toLocaleString('en-US'):(+x).toLocaleString('en-US',{maximumFractionDigits:2})}
@@ -91,7 +93,7 @@ function per(k){return k?`${k.slice(2,4)}.${k.slice(4)}`:''}
 function infoVal(j,c){const v=(j.infos||{})[c];return v?esc(v.value):'—'}
 function heroHTML(j){
   const p=j.price,tv=`https://www.tradingview.com/chart/?symbol=KRX:${esc(j.code)}`,nv=`https://m.stock.naver.com/domestic/stock/${esc(j.code)}/total`;
-  return `<div class="card"><div class="hero"><span class="nm">${esc(j.name)}</span><span class="mut">${esc(j.code)}</span>
+  return `<div class="card"><div class="hero"><span class="nm">${tvName(j.code,j.name)}</span><span class="mut">${esc(j.code)}</span>
   ${p?`<b>${fmtNum(p.close)}</b><span class="mut">${esc(p.date)} 종가</span>`:''}</div>
   <div class="kv" style="margin-top:8px"><div>시가총액<b>${infoVal(j,'marketValue')}</b></div><div>외국인 소진율<b>${infoVal(j,'foreignRate')}</b></div>
   <div>52주 최고<b>${infoVal(j,'highPriceOf52Weeks')}</b></div><div>52주 최저<b>${infoVal(j,'lowPriceOf52Weeks')}</b></div></div>
@@ -114,7 +116,7 @@ function valueHTML(j){const q=(j.earnings||{}).quarter,roe=q&&q.items.ROE?q.item
 function riskHTML(rs){return `<div class="card"><h2>⚠ 위험 체크</h2>${(rs||[]).map(r=>`<div class="flag ${r.ok===true?'ok':r.ok===false?'bad':'na'}">${esc(r.text)}</div>`).join('')}</div>`}
 function sectorHTML(j){const i=j.industry;
   return `<div class="card"><h2>🏷 업종 · 테마</h2>${i?`<div>업종 <b>${esc(i.name)}</b> <span class="mut">오늘 ${fmtNum(i.chg)}% · ${i.count}종목 중 상승 ${i.rise} · 하락 ${i.fall}</span></div>
-  <ul class="l">${i.top.map(r=>`<li class="${r.me?'me':''}">${esc(r.name)} <span class="${r.chg>0?'up':r.chg<0?'dn':''}">${r.chg!=null?(r.chg>0?'+':'')+r.chg+'%':''}</span></li>`).join('')}</ul>`:'<div class="mut">업종 정보 없음</div>'}
+  <ul class="l">${i.top.map(r=>`<li class="${r.me?'me':''}">${tvName(r.code,r.name)} <span class="${r.chg>0?'up':r.chg<0?'dn':''}">${r.chg!=null?(r.chg>0?'+':'')+r.chg+'%':''}</span></li>`).join('')}</ul>`:'<div class="mut">업종 정보 없음</div>'}
   <div style="margin-top:6px">내 테마 바구니: ${(j.themes||[]).length?j.themes.map(esc).join(' · '):'<span class="mut">없음</span>'}</div></div>`}
 function chartHTML(j){const p=j.price;if(!p)return `<div class="card"><h2>📈 차트 위치</h2><div class="msg">${esc(j.price_error||'가격 없음')}</div></div>`;
   const ma=['20','60','120','240'].map(n=>p.ma[n]?`${n}일선 ${fmtPct(p.ma[n].gap)}`:'').filter(Boolean).join(' · ');
@@ -158,7 +160,7 @@ function earnShort(j){const q=(j.earnings||{}).quarter;if(!q)return '<span class
   return `${per(q.key)} 영업이익 ${fmtNum(op.value)}억 ${op.yoy!=null?'(전년 '+fmtPct(op.yoy,0)+')':''}`}
 function summaryHTML(j,lead){const p=j.price,r=p&&p.sr,st=statusOf(j);const bad=(j.risks||[]).filter(x=>x.ok===false).length;
   const sec=lead?`${esc(lead.name)} · 주도 ${lead.rank??'—'}위/${lead.n}`:(j.industry?`${esc(j.industry.name)} <span class="mut">오늘 ${fmtNum(j.industry.chg)}%</span>`:'<span class="mut">—</span>');
-  return `<div class="sum"><div class="hd"><span class="nm">${esc(j.name)}</span><span class="mut">${esc(j.code)}</span>${p?`<span class="px mono">${fmtNum(p.close)}</span>`:''}</div>
+  return `<div class="sum"><div class="hd"><span class="nm">${tvName(j.code,j.name)}</span><span class="mut">${esc(j.code)}</span>${p?`<span class="px mono">${fmtNum(p.close)}</span>`:''}</div>
   <div class="biz" id="biz"><span class="mut">회사 소개 불러오는 중… <span class="src">처음 보는 종목은 30초쯤 걸려</span></span></div>
   <div class="st ${st.cls}">${esc(st.text)}</div>
   <div class="r"><span>위 저항</span><span class="mono">${zoneShort(r&&r.resistance?r.resistance[0]:null)}</span></div>
@@ -210,5 +212,5 @@ async function go(ev){if(ev)ev.preventDefault();const q=$('q').value.trim();if(!
     $('msg').textContent='';CUR=j;$('out').innerHTML=pageHTML(j,lead);loadWatch();loadBiz(j.code,j.name,j.industry&&j.industry.name);if(location.hash==='#sr'){const d=document.getElementById('more'),e=document.getElementById('sr');if(d)d.open=true;if(e)e.scrollIntoView()}}catch(e){$('msg').textContent='불러오지 못했어: '+e.message}}
 const q0=new URLSearchParams(location.search).get('q');if(q0){$('q').value=q0;go()}
 </script>
-<script src="/static/ui.js?v=5.478" defer></script>
+<script src="/static/ui.js?v=5.491" defer></script>
 </body></html>

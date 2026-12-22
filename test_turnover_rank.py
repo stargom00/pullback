@@ -119,7 +119,7 @@ def test_page_render():
           "console.log(JSON.stringify([top.map(rankMove),rankHTML(d),rankHTML(null)]))")
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert [m["txt"] for m in out[0]] == ["▲1", "NEW 14→", "NEW", "▼2"] and out[0][1]["cls"] == "new"
-    assert "29,302억" in out[1] and "3일째" in out[1] and "마 7위→20위 밖" in out[1] and "기록 2일째" in out[1]
+    assert "29,302억" in out[1] and "3일째" in out[1] and ">마</a> 7위→20위 밖" in out[1] and "기록 2일째" in out[1]
     assert "아직 기록이 없어" in out[2]
 
 

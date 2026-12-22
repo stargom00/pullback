@@ -152,8 +152,8 @@ function rankHTML(d){if(!d||!d.analysis)return `<div class="rk"><div class="th-h
   const rows=a.top.map(r=>{const m=rankMove(r);return `<tr><td class="mono">${r.rank}</td><td><a href="${tv(r.ticker)}" target="_blank" rel="noopener">${esc(r.name)}</a></td>
     <td class="r mono" style="color:${r.chg_pct>0?'var(--c-up)':r.chg_pct<0?'var(--c-dn)':'inherit'}">${pctTxt(r.chg_pct)}</td><td class="r mono">${eok(r.value_mil)}억</td>
     <td><span class="mv ${m.cls}">${m.txt}</span></td><td class="stk">${r.streak>1?r.streak+'일째':''}${r.in_top_20d>r.streak?` <span class="help">(20일 중 ${r.in_top_20d})</span>`:''}</td></tr>`}).join('');
-  const drop=a.dropped.length?`<div class="drop">빠진 종목: ${a.dropped.map(x=>`${esc(x.name)} ${x.prev_rank}위→${x.rank?x.rank+'위':'20위 밖'}`).join(' · ')}</div>`:'';
-  const flow=R.flow&&d.grid&&d.grid.length?`<div class="scroll"><table class="grid10"><tr><th>순위</th>${d.grid.map(g=>`<th>${esc(g.day.slice(5))}</th>`).join('')}</tr>${[...Array(10).keys()].map(i=>`<tr><td>${i+1}</td>${d.grid.map(g=>{const x=g.top[i];return x?`<td class="${R.pick===x.code?'hl':''}" onclick="R.pick=R.pick==='${esc(x.code)}'?null:'${esc(x.code)}';renderRank()">${esc(x.name)}</td>`:'<td></td>'}).join('')}</tr>`).join('')}</table></div><div class="help">이름을 누르면 같은 종목이 날짜마다 표시돼</div>`:'';
+  const drop=a.dropped.length?`<div class="drop">빠진 종목: ${a.dropped.map(x=>`<a class="ui-nochip" href="${tv(x.ticker||x.code+'.KS')}" target="_blank" rel="noopener">${esc(x.name)}</a> ${x.prev_rank}위→${x.rank?x.rank+'위':'20위 밖'}`).join(' · ')}</div>`:'';
+  const flow=R.flow&&d.grid&&d.grid.length?`<div class="scroll"><table class="grid10"><tr><th>순위</th>${d.grid.map(g=>`<th>${esc(g.day.slice(5))}</th>`).join('')}</tr>${[...Array(10).keys()].map(i=>`<tr><td>${i+1}</td>${d.grid.map(g=>{const x=g.top[i];return x?`<td class="${R.pick===x.code?'hl':''}" onclick="R.pick=R.pick==='${esc(x.code)}'?null:'${esc(x.code)}';renderRank()"><a class="ui-nochip" href="${tv(x.ticker||x.code+'.KS')}" target="_blank" rel="noopener">${esc(x.name)}</a></td>`:'<td></td>'}).join('')}</tr>`).join('')}</table></div><div class="help">이름을 누르면 차트가 열리고, 같은 종목이 날짜마다 표시돼</div>`:'';
   return `<div class="rk"><div class="th-hd"><h2>거래대금 상위 10</h2><span class="rkday mono">${esc(a.day.slice(5))} 종가 기준${a.prev_day?' · 전일 대비 = '+esc(a.prev_day.slice(5)):''}</span><span class="sp"></span>
     ${d.grid&&d.grid.length>1?`<button class="btn sm ghost" onclick="R.flow=!R.flow;renderRank()">${R.flow?'흐름 닫기':'순위 흐름 '+d.grid.length+'일'}</button>`:''}</div>
    <div class="scroll"><table><tr><th>#</th><th>종목</th><th class="r">등락</th><th class="r">거래대금</th><th>전일 대비</th><th>상위 10 연속</th></tr>${rows}</table></div>${drop}${flow}
@@ -317,5 +317,5 @@ function render(){document.getElementById('np').textContent=S.near;document.getE
 load();renderThemes();loadBaskets();loadRank();
 // v5.410 종목 페이지 "+ 선 긋기" → /track?add=코드&name=이름 으로 바로 등록 양식
 (function(){const q=new URLSearchParams(location.search),a=q.get('add');if(a){openForm(null,{ticker:a.toUpperCase(),name:q.get('name')||''});history.replaceState(null,'','/track')}})();
-</script><script src="/static/ui.js?v=5.478" defer></script>
+</script><script src="/static/ui.js?v=5.491" defer></script>
 </body></html>
