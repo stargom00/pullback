@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.483 [홈(/hub) 새로 그림 — 사용자 2026-12-22 "홈 화면 유저  인터페이스 다시 만들어줘. 지금은 세로로 길어서 스크롤해야되고 직관적이지 못한것
+  같아. 디자인도 넣어서 예쁘게, 돈주고 만든것처럼". 한 화면: 그림(KST 시간대별 하늘 · 해가 07:00~20:10 장 시간 위를 지남 · 산등성이 = 코스닥 60봉 종가 ·
+  곰) + 단계별 바로가기 3개(phaseOf) → 검색 → 상태 4칸(함수 그대로) → 도구 12개. 나머지 링크·알림 시간·봇 명령은 "전체 보기" 창(#more).
+  GET /api/home-day(거래일 여부·코스닥, 10분 캐시). 어디에서도 안 열리던 관찰종목 펼침 칸은 뺐다(/watch 페이지가 대신).]
 v5.482 [내 선(/track) 종목 단위 수정·삭제 — 사용자 2026-12-22 "홈 메뉴중 내선 말이야. 잘못 입력한걸 삭제못하네. 종목 삭제/수정 할수있게해줘".
   카드 머리에 "수정" → 이름·티커·테마 고치기(그 종목 선 전부, 종료한 선 포함 — 선마다 기존 PUT·rev 그대로) / "종목 지우기"(두 번 눌러야, 선마다 기존 DELETE
   — 삭제 로그 그대로). 선 하나 고치기·지우기는 원래대로 선 줄을 누르면 나온다. 서버 변경 없음.]
@@ -9719,7 +9723,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.482"
+VERSION = "v5.483"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23913,6 +23917,34 @@ async def mock_api():
 @app.get("/mock")
 async def mock_page():
     return FileResponse("static/mock.html", headers=_NO_CACHE_HEADERS)
+
+
+# ── v5.483 홈 그림 — 오늘이 KR 거래일인지 + 코스닥 최근 60봉 종가(산등성이). GET·읽기 전용, 10분 캐시(실패는 캐시 안 함).
+HOME_DAY_BARS = 60
+HOME_DAY_TTL = 600
+_home_day_cache = {"at": 0.0, "kosdaq": None}
+
+
+def _home_day_blocking(now: "datetime") -> dict:
+    k = now.astimezone(KST)
+    out = {"ok": True, "today": k.strftime("%Y-%m-%d"), "trading": is_trading_day("kr", k.strftime("%Y-%m-%d")), "kosdaq": None}
+    c = _home_day_cache
+    if c["kosdaq"] is None or time.time() - c["at"] > HOME_DAY_TTL:
+        try:
+            df = naver_kr.fetch_index_history("KOSDAQ", days=130)
+            if df is not None and len(df) >= 2:
+                cl = [float(x) for x in df["Close"].tail(HOME_DAY_BARS)]
+                c.update(at=time.time(), kosdaq={"closes": cl, "last": cl[-1], "chg_pct": round((cl[-1] / cl[-2] - 1) * 100, 2),
+                                                 "day": str(df.index[-1].date())})
+        except Exception as e:
+            print(f"[home-day] 코스닥 일봉 실패: {type(e).__name__}: {e}", flush=True)
+    out["kosdaq"] = c["kosdaq"]
+    return out
+
+
+@app.get("/api/home-day")
+async def home_day_api():
+    return JSONResponse(await asyncio.get_event_loop().run_in_executor(_executor, _home_day_blocking, datetime.now(KST)))
 
 
 @app.get("/hub")

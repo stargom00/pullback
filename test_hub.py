@@ -64,9 +64,9 @@ def test_home_tiles_v5460():
     import shutil
     import subprocess
     import pytest
-    for lab in ("<h2>시장 ", "<h2>종목 ", "<h2>내 것 ", "<h2>연습·공부 ", "<h2>더 보기"):
+    for lab in ("<h2>시장</h2>", "<h2>내 것</h2>", "<h2>루틴</h2>"):
         assert HUB.count(lab) == 1, lab
-    assert HUB.count('href="/market') >= 6 and "tab=돈의흐름" not in HUB and HUB.count('id="watch"') == 1 and HUB.count('id="more"') == 1
+    assert HUB.count('href="/market') >= 6 and "tab=돈의흐름" not in HUB and HUB.count('id="more"') == 1
     for u in ("'/api/leaders'", "'/api/theme-money'", "'/api/fib-pullback'", "'/api/watch-list'"):
         assert HUB.count(u) >= 1, u
     if not shutil.which("node"):
@@ -132,7 +132,7 @@ def test_market_page_v5460():
 
 
 def test_home_chart_first_v5467():
-    """사용자 2026-12-17 "차트로 바로보고싶어. 아니면 누를때 선택지를만들어줘" — 검색 = 차트/정보 두 버튼, 관찰 줄 = 이름 차트 + 종목 칩."""
+    """사용자 2026-12-17 "차트로 바로보고싶어. 아니면 누를때 선택지를만들어줘" — 검색 = 차트/정보 두 버튼."""
     import subprocess, json as _j, shutil
     src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "hub.html"), encoding="utf-8").read()
     assert src.count('onclick="goInfo()"') == 1 and src.count('class="sb pri"') == 1
@@ -145,12 +145,50 @@ def test_home_chart_first_v5467():
             d += (src[k] == "{") - (src[k] == "}")
             if d == 0:
                 return src[i:k + 1]
-    js = "const esc=s=>String(s);" + fn("tvUrl") + fn("chartTarget") + fn("watchRow") + """
-console.log(JSON.stringify([chartTarget('053300'), chartTarget('0013V0'), chartTarget('tem'), chartTarget('한국정보인증'), chartTarget('  '),
-  watchRow({ticker:'053300.KQ',name:'한국정보인증',memo:'',added:'2026-12-16'}), watchRow({ticker:'TEM',name:'Tempus',memo:'',added:''})]))"""
+    js = fn("tvUrl") + fn("chartTarget") + """
+console.log(JSON.stringify([chartTarget('053300'), chartTarget('0013V0'), chartTarget('tem'), chartTarget('한국정보인증'), chartTarget('  ')]))"""
     out = _j.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out[0] == {"url": "https://www.tradingview.com/chart/?symbol=KRX%3A053300"}
     assert out[1]["url"].endswith("KRX%3A0013V0") and out[2]["url"].endswith("symbol=TEM")
     assert out[3] == {"lookup": "한국정보인증"} and out[4] is None
-    assert 'symbol=KRX%3A053300"' in out[5] and 'href="/company?q=053300">종목<' in out[5]      # 이름 = 차트, 칩 = 종목
-    assert "symbol=TEM" in out[6] and "/company" not in out[6]
+
+
+def test_home_scene_v5483(monkeypatch):
+    """v5.483 홈 그림 — 장 시간 단계(경계 분)·산등성이·바로가기 목적지·/api/home-day(휴장일·코스닥 실패)."""
+    import json
+    import shutil
+    import subprocess
+    from datetime import datetime
+    if not shutil.which("node"):
+        pytest.skip("node 없음")
+    blk = HUB[HUB.index("// ── 순수 함수("):HUB.index("// ── 순수 함수 끝")]
+    js = blk + """
+console.log(JSON.stringify({p:[0,539,540,929,930,1209,1210,1439].map(m=>phaseOf(m,true)).map(x=>[x.k,x.s,x.sky]),r:phaseOf(600,false).k,
+ go:[100,600,1000,1300].flatMap(m=>phaseOf(m,true).go).concat(phaseOf(600,false).go).map(x=>x[0]),
+ rg:ridge([10,20,15],100,5,45),none:[ridge(null,9,1,2),ridge([1],9,1,2)],flat:ridge([5,5],10,0,8)}))"""
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    o = json.loads(r.stdout)
+    assert [x[0] for x in o["p"]] == ["pre", "pre", "open", "open", "after", "after", "night", "night"] and o["r"] == "rest"
+    assert o["p"][0][1:] == ["장 열리기까지 9시간", "night"] and o["p"][1][1:] == ["장 열리기까지 1분", "dawn"] and o["p"][2][1] == "마감까지 6시간 30분"
+    assert o["rg"] == [[0, 45], [50, 5], [100, 25]] and o["none"] == [None, None] and o["flat"] == [[0, 8], [10, 8]]      # 높은 값이 위(y 작음)
+    paths = {getattr(x, "path", None) for x in app.app.routes}
+    scr = open(os.path.join(ROOT, "static", "screen.html"), encoding="utf-8").read()
+    for u in o["go"]:
+        p, _, h = u.partition("#")
+        assert p in paths, u
+        if p == "/screen":
+            assert f'data-t="{h}"' in scr, u
+        if p == "/":
+            assert h.split("tab=")[1] in _tabs().values(), u
+    # 서버: 휴장일(12-25)·평일, 코스닥 실패면 null이고 실패는 캐시하지 않는다
+    import pandas as pd
+    monkeypatch.setattr(app, "_home_day_cache", {"at": 0.0, "kosdaq": None})
+    monkeypatch.setattr(app.naver_kr, "fetch_index_history", lambda c, days=0: None)
+    d = app._home_day_blocking(datetime(2026, 12, 25, 10, tzinfo=app.KST))
+    assert d["trading"] is False and d["kosdaq"] is None
+    df = pd.DataFrame({"Close": [100.0 + i for i in range(80)]}, index=pd.date_range("2026-09-01", periods=80))
+    monkeypatch.setattr(app.naver_kr, "fetch_index_history", lambda c, days=0: df)
+    d = app._home_day_blocking(datetime(2026, 12, 22, 10, tzinfo=app.KST))
+    assert d["trading"] is True and len(d["kosdaq"]["closes"]) == 60 and d["kosdaq"]["last"] == 179.0 and d["kosdaq"]["chg_pct"] == 0.56
+    assert "/api/home-day" in paths and HUB.count("'/api/home-day'") == 1

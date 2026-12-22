@@ -24,9 +24,9 @@ def test_route_and_links():
 
 
 def test_hub_trimmed():
-    main, more = HUB.split('<details class="card" id="more">')      # v5.460 새 홈 — 쉬는 메뉴는 접힌 "스캐너 탭" 안
+    main, more = HUB.split('<dialog id="more"')      # v5.483 새 홈 — 쉬는 메뉴는 "전체 보기" 창 안
     assert main.count('href="/plan"') == 1
-    assert main.count('<a class="t" ') == 4 and main.count('class="r"') <= 14      # 위 타일 4 + 설명 달린 줄(늘어나면 다시 정리할 것)
+    assert main.count('<a class="t" ') == 4 and main.count('class="tl"') == 12      # 상태 4 + 도구 12(한 화면 — 늘리려면 전체 보기 창에 넣을 것)
     for stopped in ("tab=종가베팅", "tab=돌파\"", "tab=US눌림목", "tab=저점일지", "/compare"):
         assert stopped not in main and stopped in more, stopped
 
