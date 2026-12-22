@@ -149,7 +149,7 @@ SEED23 = [{"ticker": t, "name": t} for t in ["352820.KS", "041510.KQ", "035900.K
 
 def test_real_seed_file_is_valid():
     seed = json.load(open(os.path.join(ROOT, "theme_baskets_seed.json"), encoding="utf-8"))
-    assert len(seed) == 21 and len({x["id"] for x in seed}) == 21 and len({x["name"] for x in seed}) == 21   # v5.463 +자율주행(플스포 표 45종목)
+    assert len(seed) == 22 and len({x["id"] for x in seed}) == 22 and len({x["name"] for x in seed}) == 22   # v5.463 +자율주행(플스포 표 45종목)
     auto = next(x for x in seed if x["id"] == "tb2_autodrive")
     assert len(auto["members"]) == 45 and {"475040.KQ", "005930.KS", "204320.KS"} <= {m["ticker"] for m in auto["members"]}   # 스트라드비젼·삼성전자·HL만도   # v5.432 +소프트웨어(사용자 지정 10종목)
     for x in seed:
@@ -284,3 +284,14 @@ def test_page_basket_line_and_member_parser():
           {"id": "n", "status": "추적", "summary": {"ignited": False, "avg_pct": None}}]
     js2 = _extract_js("sortBaskets") + "\nconsole.log(JSON.stringify(sortBaskets(" + json.dumps(bs) + ").map(b=>b.id)))"
     assert json.loads(subprocess.run(["node", "-e", js2], capture_output=True, text=True, check=True).stdout) == ["f2", "f1", "q", "n", "e"]
+
+
+def test_ai_bio_seed_v5488():
+    """사용자 2026-12-22 "바이오섹터에 추가해줘" — 그림 2장의 국내 종목 15개가 바구니와 업종/테마 탭에 같은 코드로."""
+    import json
+    import theme_baskets as tb
+    seed = json.load(open("theme_baskets_seed.json", encoding="utf-8"))
+    b = next(x for x in (seed if isinstance(seed, list) else seed["baskets"]) if x["id"] == "tb2_ai_bio")
+    th = json.load(open("themes_kr.json", encoding="utf-8"))["themes"]["AI 바이오"]["tickers"]
+    assert tb.invalid(b) is None and len(b["members"]) == 15 and "tb2_ai_bio" in tb.SOURCES
+    assert [m["ticker"] for m in b["members"]] == [x["t"] for x in th]

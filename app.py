@@ -5,6 +5,8 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.488 [바구니 "AI 바이오" 15종목 — 사용자 2026-12-22 플스포 그림 2장을 보내며 "바이오섹터에 추가해줘"] theme_baskets_seed.json tb2_ai_bio(한 번 심음,
+  뿌리 테마 376·597) + themes_kr.json "AI 바이오"(업종/테마 탭). 코드는 naver 전 종목 목록에서 이름으로 확인.
 v5.487 [조건검색 종목에 섹터 — 사용자 2026-12-22 "조건검색에 검색되는 종목 섹터도 보여줘 … 스캘핑 종목 보내주는것도 섹터보여줄수있어?"]
   sector_tag.py(순수): 내 테마 바구니 이름 → 없으면 네이버 테마(좁은 순 2개) + 업종. /api/scalp·/api/screen-daily 줄마다 tag, /screen 네 탭,
   얼마냐봇 v3.34 스캘핑·내일 후보 알림. 표시 전용.
@@ -9734,7 +9736,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.487"
+VERSION = "v5.488"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
