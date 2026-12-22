@@ -94,5 +94,5 @@ async function pin(sym,name){const j=await post({q:sym,action:'add'});if(!j.ok)a
 async function unpin(sym,name){if(!confirm(name+' 직접 추가에서 뺄까?'))return;const j=await post({q:sym,action:'remove'});if(!j.ok)alert(j.error||'실패');load()}
 load();
 </script>
-<script src="/static/ui.js?v=5.491" defer></script>
+<script src="/static/ui.js?v=5.492" defer></script>
 </body></html>

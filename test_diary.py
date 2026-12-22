@@ -1,0 +1,125 @@
+"""v5.492 매매일지(/diary) — 번 돈 계산 · 저장 규칙(rev·삭제 로그) · 사진 · 보유 연결 · 화면 함수(node).
+사보타주(2026-12-22, FAIL 확인 후 원복): 매도 원가를 산 가격 단순평균으로 · 보유보다 많이 팔기 검사 제거 · 409 규칙 우회 · 미장을 원화 합계에 섞기."""
+import asyncio
+import json
+import os
+import shutil
+import subprocess
+
+import pytest
+
+import app
+import diary
+
+SRC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "diary.html"), encoding="utf-8").read()
+T = "2026-12-22"
+leg = lambda d, px, q: {"d": d, "px": px, "qty": q}          # noqa: E731
+
+
+def base(**k):
+    return {"code": "005930", "name": "삼성전자", "buys": [leg("2026-12-01", "10,000", "10")], "sells": [], **k}
+
+
+def test_calc_moving_average():
+    r = {"buys": [leg("2026-12-01", 100, 10), leg("2026-12-10", 200, 10)], "sells": [leg("2026-12-05", 150, 5), leg("2026-12-15", 200, 15)]}
+    c = diary.calc(r)
+    # 5주는 100에서 +250. 남은 5@100 + 10@200 = 2500 → 15주를 200에 = 3000 → +500
+    assert [round(s["pnl"], 6) for s in c["sold"]] == [250, 500] and c["open_qty"] == 0 and c["avg"] is None and round(c["pct"], 2) == 25.0
+    assert "많아요" in diary.calc({"buys": [leg("2026-12-10", 1, 5)], "sells": [leg("2026-12-09", 1, 5)]})["error"]      # 사기 전에 팔 수 없다
+    assert diary.calc({"buys": [leg(T, 1, 5)], "sells": [leg(T, 2, 5)]})["pnl"] == 5                                      # 같은 날은 산 것부터
+    assert diary.calc({"buys": [leg(T, 1, .1), leg(T, 1, .2)], "sells": [leg(T, 2, .3)]})["open_qty"] == 0               # 소수점 주식
+
+
+def test_clean():
+    rec, err = diary.clean(base(buy_mood=5, buy_reasons=["정배열", "없는것"], sell_mood=1, sell_why="x", photos=["a" * 24, "../etc"], stop="9,500"), T)
+    assert not err and rec["mkt"] == "KR" and rec["buys"][0]["px"] == 10000 and rec["stop"] == 9500 and rec["buy_reasons"] == ["정배열"]
+    assert rec["photos"] == ["a" * 24] and rec["sell_mood"] is None and rec["sell_why"] == ""            # 안 팔았으면 판 이유도 없다
+    assert diary.clean(base(code="NVDA", name="NVIDIA"), T)[0]["mkt"] == "US"
+    for bad in (base(code=""), base(name=""), base(buys=[]), base(buys=[leg("", 1, 1)]), base(buys=[leg("2026-12-23", 1, 1)]), base(buys=[leg(T, "", 1)]),
+                base(buys=[leg(T, "nan", 1)]), base(buys=[leg(T, 1, -1)]), base(stop="abc"), base(sells=[leg(T, 1, 11)]), base(code="<b>")):
+        assert diary.clean(bad, T)[1], bad
+
+
+class Req:
+    def __init__(self, b, raw=None):
+        self.b, self.raw, self.headers, self.client = b, raw, {}, None
+
+    async def json(self):
+        return self.b
+
+    async def body(self):
+        return self.raw
+
+
+def _c(co):
+    r = asyncio.run(co)
+    return r.status_code, json.loads(r.body)
+
+
+@pytest.fixture
+def store(tmp_path, monkeypatch):
+    for k, v in (("DIARY_PATH", "diary.json"), ("DIARY_DELETE_LOG_PATH", "del.log"), ("DIARY_PHOTO_DIR", "ph"), ("LP_TRADES_PATH", "lp.json"), ("HELD_MANUAL_PATH", "h.json"), ("POSITIONS_PATH", "p.json")):
+        monkeypatch.setattr(app, k, str(tmp_path / v))
+    return tmp_path
+
+
+def test_store_rules(store):
+    st, j = _c(app.diary_put(1, Req({"record": base(), "base_rev": None})))
+    assert st == 200 and j["record"]["rev"] == 1 and j["record"]["calc"]["open_qty"] == 10
+    held = app._held_items()
+    assert [(h["code"], h["avg_price"], h["sources"]) for h in held] == [("005930", 10000.0, ["일지"])]
+    sold = base(sells=[leg("2026-12-22", 11000, 10)])
+    assert _c(app.diary_put(1, Req({"record": sold, "base_rev": 1})))[1]["record"]["calc"]["pnl"] == 10000
+    assert app._held_items() == []                                              # 다 팔면 보유에서 빠진다
+    st, j = _c(app.diary_put(1, Req({"record": base(), "base_rev": 1})))        # 낡은 화면
+    assert st == 409 and j["code"] == "conflict" and len(_c(app.diary_list())[1]["records"][0]["sells"]) == 1
+    assert _c(app.diary_put(2, Req({"record": base(buys=[]), "base_rev": None})))[0] == 400
+    assert _c(app.diary_delete(1, Req(None)))[1]["deleted"] == 1 and "삼성전자" in (store / "del.log").read_text(encoding="utf-8")
+    st, j = _c(app.diary_put(1, Req({"record": base(), "base_rev": 2})))
+    assert st == 409 and j["code"] == "gone" and _c(app.diary_list())[1]["records"] == []
+
+
+def test_broken_file_is_not_overwritten(store):
+    (store / "diary.json").write_text("{깨짐", encoding="utf-8")
+    assert _c(app.diary_put(1, Req({"record": base(), "base_rev": None})))[0] == 500 and _c(app.diary_list())[0] == 500
+    assert (store / "diary.json").read_text(encoding="utf-8") == "{깨짐"
+
+
+def test_photo(store):
+    st, j = _c(app.diary_photo_post(Req(None, b"\xff\xd8\xff" + b"x" * 50)))
+    assert st == 200 and asyncio.run(app.diary_photo_get(j["id"])).status_code == 200
+    assert _c(app.diary_photo_post(Req(None, b"<svg onload=1>")))[0] == 400 and _c(app.diary_photo_post(Req(None, b"\xff\xd8\xff" + b"x" * app.DIARY_PHOTO_MAX)))[0] == 413
+    assert _c(app.diary_photo_get("../../diary"))[0] == 404
+
+
+def test_find_order(monkeypatch):
+    kr = {"db": {"ticker": "012030.KS", "name": "DB", "candidates": ["DB하이텍"]}, "tem": {"ticker": "000001.KQ", "name": "아이TEM"}}
+    monkeypatch.setattr(app, "_compare_resolve", lambda q: kr.get(q.lower(), {"error": "x"}))
+    monkeypatch.setattr(app, "_diary_us_name", lambda q: {"TEM": "Tempus AI", "DB": "Deutsche Bank"}.get(q))
+    f = app._diary_find_blocking
+    assert (f("DB")["mkt"], f("tem")["name"], f("없는이름")["ok"], f("ZZZZ")["ok"]) == ("KR", "Tempus AI", False, False)
+
+
+def test_wiring():
+    paths = {getattr(r, "path", None) for r in app.app.routes}
+    assert {"/diary", "/api/diary", "/api/diary/{rid}"} <= paths and not any(p.startswith("/api/diary") for p in app._BOT_READ_EXACT_PATHS)
+    s = open(app.__file__, encoding="utf-8").read()
+    assert s.count('_daily_backup(DIARY_PATH, "diary"') == 2
+    assert SRC.count("prompt(") == 0 and SRC.count("confirm(") == 0
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_screen_functions():
+    blk = SRC[SRC.index("// ── 순수 함수("):SRC.index("// ── 순수 함수 끝")]
+    a = {"mkt": "KR", "name": "가", "buys": [leg("2026-11-30", 100, 10)], "sells": [leg("2026-12-01", 110, 10)], "buy_reasons": ["정배열"]}
+    b = {"mkt": "US", "name": "B", "buys": [leg("2026-12-01", 10, 1)], "sells": [leg("2026-12-01", 5, 1)], "buy_reasons": ["정배열"]}
+    o = {"mkt": "KR", "name": "나", "buys": [leg("2026-12-02", 100, 1)], "sells": [], "buy_reasons": ["정배열"]}
+    for r in (a, b, o):
+        r["calc"] = diary.calc(r)
+    js = blk + f"const R={json.dumps([a, b, o])};console.log(JSON.stringify([byDay(R),sum(R,'2026-12','KR'),sum(R,'2026-11','KR'),sum(R,null,'US'),group(R,r=>r.buy_reasons),grid('2026-12').slice(0,3),grid('2026-12').length,shiftYm('2026-12',1),shiftYm('2026-01',-1),short(1234567,'KR'),short(-4500,'KR'),short(-35.5,'US'),short(12345678,'KR'),money(-1200,'KR'),pct(-0.04)]))"
+    d, dec, nov, us, g, g3, gl, n1, p1, s1, s2, s3, s4, m, pz = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert d["2026-12-01"] == {"pnl": {"KR": 100, "US": -5}, "buys": 1, "sells": 2} and d["2026-12-02"]["pnl"] == {}
+    assert (dec["pnl"], round(dec["pct"], 6), dec["n"], dec["win"]) == (100, 10, 1, 1) and nov["n"] == 0 and nov["pct"] is None and us["pnl"] == -5
+    assert g == [{"k": "정배열", "n": 2, "win": 1, "avg": -20}]                  # 안 판 기록은 안 센다
+    assert g3 == [None, None, "2026-12-01"] and gl == 35 and (n1, p1) == ("2027-01", "2025-12")
+    assert (s1, s2, s3, s4, m) == ("+123만", "-4,500", "-$35.5", "+1,235만", "-1,200원") and pz == "0.0%"

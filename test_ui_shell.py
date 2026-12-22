@@ -111,7 +111,7 @@ def test_company_summary_status_and_actions():
     h = out[0][1]
     assert "631,000~638,000" in h and "(+13%)" in h and "473,000~549,000" in h and "(-2%)" in h
     assert "로봇 · 주도 1위/2" in h and '<span class="dn">1개</span>' in h
-    assert "/track?add=277810&name=" in h and "&add=277810.KQ" in h and 'id="wbtn"' in h
+    assert "/track?add=277810&name=" in h and "/diary?add=277810\"" in h and 'id="wbtn"' in h
 
 
 # v5.411 스캐너(index) 설명 접기 — 사용자 "스캐너 탭 안의 긴 설명 글 … 바꿔줘"

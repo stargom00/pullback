@@ -52,7 +52,7 @@ def test_menu_links_everywhere():
         assert src.count('<script src="/static/ui.js?v=') == 1, f
         assert 'class="back"' not in src, f
     ui = open(os.path.join(ROOT, "static", "ui.js"), encoding="utf-8").read()
-    for href in ("'/hub'", "'/company'", "'/track'", "'/#tab=추추일지'"):
+    for href in ("'/hub'", "'/company'", "'/track'", "'/diary'"):
         assert ui.count(href) >= 1, href
     assert HUB.count("claude.ai/artifact/") == 4 and HUB.count("<tr>") >= 15
     assert open(os.path.join(ROOT, "static", "manifest.json"), encoding="utf-8").read().count('"start_url": "/hub"') == 1

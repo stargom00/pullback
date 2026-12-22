@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>매매일지</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#eef2f0;--n-panel:#fff;--n-line:#e0e6e3;--n-line2:#cdd6d2;--n-text:#17262b;--n-muted:#586a6d;--n-accent:#1d6b58;--n-row:#f3f6f4;--on:#fff;--up:#c8402f;--dn:#2f62c8;--warn:#8f5c10}
+:root[data-theme="dark"]{--n-bg:#101617;--n-panel:#182021;--n-line:#253031;--n-line2:#33403f;--n-text:#e6edea;--n-muted:#9aaaa8;--n-accent:#5ec2a4;--n-row:#1e2829;--on:#0d1a15;--up:#ef6f5e;--dn:#6f9bf0;--warn:#e0b04f;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:15px;line-height:1.45}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--n-accent);outline-offset:2px}
+.wrap{max-width:560px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) 12px 28px}
+.bar{display:flex;align-items:center;gap:10px;margin:2px 4px 12px}
+h1{font-family:'Jua','IBM Plex Sans KR',sans-serif;font-weight:400;font-size:25px;margin:0 auto 0 0}
+.pri{border:0;border-radius:12px;background:var(--n-accent);color:var(--on);font-weight:700;min-height:42px;padding:0 17px}
+.pri[disabled]{opacity:.5}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--n-line);border-radius:13px;padding:3px;margin-bottom:10px}
+.seg button{border:0;background:none;border-radius:10px;min-height:38px;font-weight:600;color:var(--n-muted)}
+.seg button[aria-selected=true]{background:var(--n-panel);color:var(--n-text)}
+.box{background:var(--n-panel);border-radius:18px;padding:14px;margin-bottom:10px}
+.box h2{font-size:16px;margin:0 0 8px}
+.mut{color:var(--n-muted)}.sm{font-size:13px}.up{color:var(--up)}.dn{color:var(--dn)}.warn{color:var(--warn);font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+/* 달력 */
+.mh{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center;margin-bottom:8px}
+.mh button{border:0;background:none;border-radius:12px;height:44px;font-size:24px;line-height:1;color:var(--n-muted)}
+.mh .m{font-size:14px;color:var(--n-muted);font-weight:600}
+.mh .t{font-family:'Jua','IBM Plex Sans KR',sans-serif;font-size:30px;line-height:1.15}
+.mh .t small{font-size:17px;margin-left:4px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.cal .w{text-align:center;font-size:12px;color:var(--n-muted);padding:2px 0 4px}
+.cal button{border:0;background:none;border-radius:11px;height:54px;padding:5px 0 0;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:14px;min-width:0}
+.cal button.out{visibility:hidden}
+.cal button.we{color:var(--n-muted)}
+.cal button.g{background:color-mix(in srgb,var(--up) 13%,transparent)}.cal button.l{background:color-mix(in srgb,var(--dn) 13%,transparent)}
+.cal button.today b{background:var(--n-accent);color:var(--on)}
+.cal button b{font-weight:500;min-width:24px;border-radius:8px;line-height:22px}
+.cal button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--n-accent)}
+.cal i{font-style:normal;font-size:11px;font-weight:600;letter-spacing:-.4px;white-space:nowrap}
+.cal i.b{color:var(--n-muted);font-weight:500}
+/* 줄 */
+.rw{padding:11px 0;border-top:1px solid var(--n-line);cursor:pointer}.rw:first-of-type{border-top:0}
+.rw .a{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.rw .nm{font-weight:700;font-size:16px;min-width:0;overflow-wrap:anywhere}.rw .nm>a:first-child{color:inherit;text-decoration:none}
+.rw .v{font-weight:700;white-space:nowrap}
+.rw .why{margin:3px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.acts{display:flex;gap:7px;margin-top:8px}
+.gh{border:1px solid var(--n-line2);background:none;border-radius:10px;min-height:36px;padding:0 13px;font-weight:600;font-size:14px;white-space:nowrap;flex:none}
+.empty{text-align:center;padding:22px 0}.empty p{margin:0 0 14px;color:var(--n-muted)}
+table{width:100%;border-collapse:collapse}#ana table{table-layout:fixed}#ana th:not(:first-child){width:19%}#ana th:last-child{width:22%!important}#ana td:first-child{overflow-wrap:anywhere}td,th{padding:8px 0;border-top:1px solid var(--n-line);text-align:right}tr:first-child>*{border-top:0}th{font-size:13px;font-weight:500;color:var(--n-muted)}td:first-child,th:first-child{text-align:left}td{font-weight:600}td:first-child{font-weight:500}
+.find{width:100%;font-size:16px;padding:10px 13px;border:1px solid var(--n-line2);border-radius:12px;background:var(--n-panel);margin-bottom:10px}
+.foot{text-align:center;font-size:13px;margin:14px 0 0}.foot a{color:var(--n-muted)}
+/* 쓰기 창 */
+dialog{border:0;padding:0;margin:0 auto;width:min(560px,100%);max-width:none;height:100dvh;max-height:none;background:var(--n-bg);color:inherit}
+dialog::backdrop{background:rgba(12,24,26,.5)}dialog[open]{display:flex;flex-direction:column}
+.dh{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:max(8px,env(safe-area-inset-top)) 12px 8px;background:var(--n-panel);border-bottom:1px solid var(--n-line)}
+.dh b{font-size:16px}.dh .x{border:0;background:none;min-height:42px;padding:0 6px;justify-self:start;font-weight:600;color:var(--n-muted)}.dh .pri{justify-self:end}
+.db{overflow:auto;flex:1;padding:12px 12px calc(28px + env(safe-area-inset-bottom,0px))}
+.db h2{font-size:16px;margin:0}.db h2 small{font-weight:400;font-size:13px;color:var(--n-muted);margin-left:4px}
+.in{width:100%;min-width:0;font-size:16px;padding:10px 11px;border:1px solid var(--n-line2);border-radius:11px;background:var(--n-bg)}
+textarea.in{min-height:84px;resize:vertical;margin-top:10px;display:block}
+.leg{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.05fr) minmax(0,.7fr) 26px;gap:6px;margin-top:8px;align-items:end}
+.leg label{font-size:12px;color:var(--n-muted);min-width:0}.leg .in{padding:10px 7px;font-size:16px;letter-spacing:-.3px;height:44px;margin-top:2px;-webkit-appearance:none;appearance:none}
+.leg button{border:0;background:none;height:44px;color:var(--n-muted);font-size:20px;padding:0}
+.hr{display:flex;justify-content:space-between;align-items:center;min-height:36px}
+.res{margin-top:12px;padding-top:11px;border-top:1px solid var(--n-line);display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.res b{font-size:20px;font-weight:700}
+.mood{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:10px}
+.mood button{border:0;background:none;border-radius:13px;padding:7px 0 6px;font-size:12.5px;color:var(--n-muted)}
+.mood span{display:block;font-size:27px;line-height:1.25;filter:grayscale(1);opacity:.55}
+.mood button[aria-pressed=true]{background:color-mix(in srgb,var(--n-accent) 14%,transparent);color:var(--n-text);font-weight:700}.mood button[aria-pressed=true] span{filter:none;opacity:1}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.chips button{font-size:14px;min-height:38px;padding:0 13px;border-radius:999px;border:1px solid var(--n-line2);background:none}
+.chips button[aria-pressed=true]{background:var(--n-accent);border-color:var(--n-accent);color:var(--on);font-weight:600}
+.pk{display:flex;align-items:baseline;gap:8px}.pk b{font-size:19px}.pk button{margin-left:auto;align-self:center}
+.ph{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.ph div{position:relative}.ph img{width:92px;height:92px;object-fit:cover;border-radius:12px;display:block}
+.ph div button{position:absolute;right:3px;top:3px;width:28px;height:28px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:17px;line-height:1}
+.ph label{width:92px;height:92px;border:1.5px dashed var(--n-line2);border-radius:12px;display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--n-muted);cursor:pointer}
+.ph label:focus-within{outline:2px solid var(--n-accent)}.ph input{position:absolute;opacity:0;width:1px;height:1px}
+.err{color:var(--up);font-size:14px;font-weight:600}.err:empty{display:none}
+#msg:not(:empty){background:var(--n-panel);border-radius:12px;padding:10px 13px;margin-bottom:10px}
+.del{width:100%;border:0;background:none;color:var(--up);min-height:44px;font-weight:600}
+@media (min-width:860px){.wrap{max-width:1040px;padding-top:22px}.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;align-items:start}.cal button{height:74px;padding-top:8px;font-size:15px}.cal i{font-size:13px}.seg{max-width:420px}
+ dialog{height:min(860px,94dvh);margin:auto;border-radius:20px;overflow:hidden}}
+</style></head>
+<body>
+<main class="wrap">
+  <div class="bar"><h1>매매일지</h1><button class="pri" onclick="openForm()">+ 쓰기</button></div>
+  <div class="seg" role="tablist"><button role="tab" data-t="cal" onclick="tab('cal')">달력</button><button role="tab" data-t="list" onclick="tab('list')">거래기록</button><button role="tab" data-t="ana" onclick="tab('ana')">분석</button></div>
+  <div id="msg" class="sm" role="status"></div>
+  <section id="p-cal" class="two"><div class="box" id="cal"></div><div><div class="box" id="day"></div><div class="box" id="sum"></div></div></section>
+  <section id="p-list" hidden><input class="find" id="fq" placeholder="종목 이름으로 찾기" aria-label="종목 이름으로 찾기" oninput="drawList()"><div id="list"></div></section>
+  <section id="p-ana" hidden><div id="ana"></div></section>
+  <p class="foot"><a href="/#tab=추추일지">예전 일지 보기</a></p>
+</main>
+<dialog id="dlg" aria-labelledby="dt">
+  <div class="dh"><button class="x" id="cx" onclick="closeForm()">닫기</button><b id="dt">새 거래</b><button class="pri" id="sv" onclick="save()">저장</button></div>
+  <div class="db"><p class="err box" id="er" role="alert"></p>
+    <div class="box" id="fName"></div>
+    <div class="box"><div id="fBuys"></div><div id="fSells"></div><div class="res" id="fRes" hidden></div></div>
+    <div class="box" id="fBuyWhy"></div>
+    <div class="box" id="fSellWhy"></div>
+    <div class="box"><h2>사진 <small>차트 캡처, 6장까지</small></h2><div class="ph" id="fPh"></div></div>
+    <button class="del" id="del" onclick="del()">이 기록 지우기</button>
+  </div>
+</dialog>
+<script>
+// ── 순수 함수(test_diary.py가 node로 실행) ──
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function sign(v){return v>0?'+':v<0?'-':''}
+function cl(v){return v>0?'up':v<0?'dn':''}
+function pct(v){return v==null?'':sign(+v.toFixed(1))+Math.abs(v).toFixed(1)+'%'}
+function price(v,m){return m==='US'?'$'+(+v).toLocaleString('en-US',{maximumFractionDigits:2}):Math.round(v).toLocaleString('en-US')+'원'}
+function money(v,m){return sign(v)+price(Math.abs(v),m)}
+function qtyT(q){return (+q).toLocaleString('en-US',{maximumFractionDigits:4})+'주'}
+// 달력 칸: 좁아서 만 단위로 줄인다
+function short(v,m){const a=Math.abs(v);if(m==='US')return sign(v)+'$'+(a>=100?Math.round(a).toLocaleString('en-US'):a.toFixed(a%1?1:0));
+  if(a<10000)return sign(v)+Math.round(a).toLocaleString('en-US');const w=a/10000;return sign(v)+(w>=100?Math.round(w).toLocaleString('en-US'):(+w.toFixed(1)))+'만'}
+function md(d){const x=String(d||'').split('-');return `${+x[1]}월 ${+x[2]}일`}
+function shiftYm(ym,n){const [y,m]=ym.split('-').map(Number),t=y*12+m-1+n;return `${Math.floor(t/12)}-${String(t%12+1).padStart(2,'0')}`}
+function grid(ym){const [y,m]=ym.split('-').map(Number),f=new Date(Date.UTC(y,m-1,1)).getUTCDay(),n=new Date(Date.UTC(y,m,0)).getUTCDate(),o=Array(f).fill(null);
+  for(let i=1;i<=n;i++)o.push(`${ym}-${String(i).padStart(2,'0')}`);while(o.length%7)o.push(null);return o}
+// 날짜 → {KR,US 번 돈, 산 건수}. 번 돈은 판 날에 적는다
+function byDay(recs){const o={};const g=d=>o[d]||(o[d]={pnl:{},buys:0,sells:0});
+  recs.forEach(r=>{r.buys.forEach(b=>g(b.d).buys++);(r.calc.sold||[]).forEach(s=>{const x=g(s.d);x.sells++;x.pnl[r.mkt]=(x.pnl[r.mkt]||0)+s.pnl})});return o}
+function sum(recs,ym,mkt){const o={pnl:0,cost:0,n:0,win:0};recs.forEach(r=>{if(r.mkt===mkt)(r.calc.sold||[]).forEach(s=>{if(!ym||s.d.slice(0,7)===ym){o.pnl+=s.pnl;o.cost+=s.cost;o.n++;if(s.pnl>0)o.win++}})});
+  o.pct=o.cost?o.pnl/o.cost*100:null;return o}
+// 판 적 있는 종목 기록만 묶어서 평균 수익률(기록 하나 = 한 번)
+function group(recs,keys){const o={};recs.forEach(r=>{if(r.calc.pct==null)return;keys(r).forEach(k=>{const x=o[k]||(o[k]={k,n:0,win:0,t:0});x.n++;x.t+=r.calc.pct;if(r.calc.pct>0)x.win++})});
+  return Object.values(o).map(x=>({k:x.k,n:x.n,win:x.win,avg:x.t/x.n}))}
+// ── 순수 함수 끝 ──
+const $=id=>document.getElementById(id),EM=['🔥','😰','😐','🤔','🧘'],MIN_N=20;
+let J=null,YM='',SEL='',PX={},F=null,dirty=false,armX=false,armD=false,busy=0;
+const kst=()=>new Date(Date.now()+324e5).toISOString().slice(0,10);
+function nameLink(r){return `<a href="https://www.tradingview.com/chart/?symbol=${r.mkt==='KR'?'KRX:':''}${encodeURIComponent(r.code)}" target="_blank" rel="noopener">${esc(r.name)}</a>`}
+async function api(u,o){const r=await fetch(u,{cache:'no-store',...o});let j;try{j=await r.json()}catch(e){throw new Error('서버 응답을 못 읽었어요 ('+r.status+')')}if(!j.ok){const e=new Error(j.error||'실패 ('+r.status+')');e.code=j.code;throw e}return j}
+const send=(u,m,b)=>api(u,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+
+function tab(t){['cal','list','ana'].forEach(k=>{$('p-'+k).hidden=k!==t});document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));history.replaceState(null,'','#'+t);if(t==='list')prices()}
+function mkts(){const s=new Set(J.records.map(r=>r.mkt));return ['KR','US'].filter(m=>s.has(m)).length?['KR','US'].filter(m=>s.has(m)):['KR']}
+function drawCal(){const D=byDay(J.records),t=J.today,[y,m]=YM.split('-').map(Number);
+  const tot=mkts().map(k=>[k,sum(J.records,YM,k)]).filter(([k,s],i,a)=>s.n||a.length===1);
+  const head=(tot.length?tot:[['KR',{pnl:0}]]).map(([k,s])=>`<div class="t num ${cl(s.pnl)}">${s.pnl?money(s.pnl,k):price(0,k)}${s.pct!=null?`<small>${pct(s.pct)}</small>`:''}</div>`).join('');
+  $('cal').innerHTML=`<div class="mh"><button aria-label="이전 달" onclick="mv(-1)">‹</button><div><div class="m">${y}년 ${m}월에 번 돈</div>${head}</div><button aria-label="다음 달" onclick="mv(1)">›</button></div><div class="cal">`+
+   [...'일월화수목금토'].map(w=>`<div class="w">${w}</div>`).join('')+grid(YM).map((d,i)=>{if(!d)return '<button class="out" disabled tabindex="-1"></button>';
+    const x=D[d],ks=x?Object.keys(x.pnl):[],main=ks.length?x.pnl[ks[0]]:0,lab=x?[...ks.map(k=>money(x.pnl[k],k)),x.buys?'매수 '+x.buys+'건':''].filter(Boolean).join(', '):'';
+    return `<button class="${i%7%6?'':'we'} ${d===t?'today':''} ${ks.length===1?(main>0?'g':main<0?'l':''):''}" aria-pressed="${d===SEL}" aria-label="${md(d)} ${lab}" onclick="pick('${d}')"><b>${+d.slice(8)}</b>${ks.map(k=>`<i class="num ${cl(x.pnl[k])}">${short(x.pnl[k],k)}</i>`).join('')}${x&&!ks.length?'<i class="b">매수</i>':''}</button>`}).join('')+'</div>'}
+function mv(n){YM=shiftYm(YM,n);SEL=J.today.slice(0,7)===YM?J.today:YM+'-01';draw()}
+function pick(d){SEL=d;drawCal();drawDay()}
+function drawDay(){const rows=[];J.records.forEach(r=>{r.buys.filter(b=>b.d===SEL).forEach(b=>rows.push([r,`<div class="a"><span class="nm">${nameLink(r)}</span><span class="v">샀음</span></div><div class="mut sm num">${price(b.px,r.mkt)} × ${qtyT(b.qty)}${r.buy_mood?`, ${EM[r.buy_mood-1]} ${esc(J.moods[r.buy_mood-1])}`:''}</div>${r.buy_why?`<div class="why sm">${esc(r.buy_why)}</div>`:''}`]));
+   (r.calc.sold||[]).filter(b=>b.d===SEL).forEach(b=>rows.push([r,`<div class="a"><span class="nm">${nameLink(r)}</span><span class="v num ${cl(b.pnl)}">${money(b.pnl,r.mkt)} ${pct(b.pct)}</span></div><div class="mut sm num">${price(b.px,r.mkt)} × ${qtyT(b.qty)} 팔았음${r.sell_mood?`, ${EM[r.sell_mood-1]} ${esc(J.moods[r.sell_mood-1])}`:''}</div>${r.sell_why?`<div class="why sm">${esc(r.sell_why)}</div>`:''}`]))});
+  $('day').innerHTML=`<h2>${md(SEL)}</h2>`+(rows.length?rows.map(([r,h])=>`<div class="rw" data-id="${r.id}">${h}</div>`).join(''):`<div class="empty"><p>${SEL>J.today?'아직 오지 않은 날이에요.':'이날은 거래가 없어요.'}</p>${SEL>J.today?'':`<button class="gh" onclick="openForm(null,{d:'${SEL}'})">이날 거래 쓰기</button>`}</div>`)}
+function drawSum(){const M=mkts();$('sum').innerHTML='<h2>수익 통계</h2>'+M.map(k=>{const a=sum(J.records,YM,k),b=sum(J.records,null,k),c=(l,f)=>`<tr><td>${l}</td>${[a,b].map(s=>`<td class="num ${f(s)[1]||''}">${f(s)[0]}</td>`).join('')}</tr>`;
+  return `<table><tr><th>${M.length>1?(k==='KR'?'국장':'미장'):''}</th><th>${+YM.slice(5)}월</th><th>전체</th></tr>`+c('번 돈',s=>[s.pnl?money(s.pnl,k):price(0,k),cl(s.pnl)])+c('수익률',s=>[s.pct==null?'–':pct(s.pct),cl(s.pct)])+c('판 횟수',s=>[s.n+'번'])+c('그중 번 것',s=>[s.n?`${s.win}번 (${Math.round(s.win/s.n*100)}%)`:'–'])+'</table>'}).join('')+'<p class="mut sm" style="margin:8px 0 0">수수료와 세금은 빼지 않은 값이에요.</p>'}
+function drawList(){const q=$('fq').value.trim().toLowerCase(),R=J.records.filter(r=>!q||r.name.toLowerCase().includes(q)||r.code.toLowerCase().includes(q));
+  const last=r=>[...r.buys,...r.sells].map(x=>x.d).sort().pop(),by=(a,b)=>last(b)<last(a)?-1:last(b)>last(a)?1:b.id-a.id,op=R.filter(r=>r.calc.open_qty).sort(by),cd=R.filter(r=>!r.calc.open_qty).sort(by);
+  const why=r=>{const t=[...(r.buy_reasons||[]),r.buy_why].filter(Boolean).join(', ');return (r.buy_mood?EM[r.buy_mood-1]+' ':'')+(esc(t)||(r.buy_mood?esc(J.moods[r.buy_mood-1]):''))};
+  const oh=r=>{const p=PX[r.code],g=p?(p/r.calc.avg-1)*100:null;return `<div class="rw" data-id="${r.id}"><div class="a"><span class="nm">${nameLink(r)}</span><span class="v num ${cl(g)}">${g==null?'<span class="mut sm">지금 가격 –</span>':`${money((p-r.calc.avg)*r.calc.open_qty,r.mkt)} ${pct(g)}`}</span></div><div class="mut sm num">평균 ${price(r.calc.avg,r.mkt)} × ${qtyT(r.calc.open_qty)}${r.stop?`, 손절 ${price(r.stop,r.mkt)}`:''}${r.stop&&p&&p<=r.stop?' <span class="warn">손절 자리 아래</span>':''}</div><div class="why sm">${why(r)}</div><div class="acts"><button class="gh" data-sell="${r.id}">팔았어요</button><button class="gh" data-more="${r.id}">더 샀어요</button></div></div>`};
+  const ch=r=>`<div class="rw" data-id="${r.id}"><div class="a"><span class="nm">${nameLink(r)}</span><span class="v num ${cl(r.calc.pnl)}">${money(r.calc.pnl,r.mkt)} ${pct(r.calc.pct)}</span></div><div class="mut sm num">${md(r.buys[0].d)} ~ ${md(last(r))}, ${price(r.calc.buy_avg,r.mkt)} → ${price(r.sells.reduce((a,x)=>a+x.px*x.qty,0)/r.sells.reduce((a,x)=>a+x.qty,0),r.mkt)}</div><div class="why sm">${why(r)}</div></div>`;
+  $('list').innerHTML=(op.length?`<div class="box"><h2>들고 있는 종목</h2>${op.map(oh).join('')}</div>`:'')+(cd.length?`<div class="box"><h2>다 판 종목</h2>${cd.map(ch).join('')}</div>`:'')||
+   `<div class="box empty"><p>${q?'그 이름의 기록이 없어요.':'아직 기록이 없어요. 첫 거래를 적어 보세요.'}</p>${q?'':'<button class="gh" onclick="openForm()">첫 거래 쓰기</button>'}</div>`}
+function drawAna(){const R=J.records,n=R.filter(r=>r.calc.pct!=null).length;if(!n){$('ana').innerHTML='<div class="box empty"><p>판 기록이 생기면 어떤 마음, 어떤 이유로 샀을 때 벌었는지 보여 드려요.</p></div>';return}
+  const T=(h,rows,ord)=>{if(!rows.length)return '';rows.sort(ord||((a,b)=>b.n-a.n||b.avg-a.avg));return `<div class="box"><h2>${h}</h2><table><tr><th></th><th>기록</th><th>번 것</th><th>평균</th></tr>${rows.map(x=>`<tr><td>${esc(x.k)}</td><td class="num">${x.n}</td><td class="num">${x.win}</td><td class="num ${cl(x.avg)}">${pct(x.avg)}</td></tr>`).join('')}</table></div>`};
+  const mo=k=>J.moods.map((m,i)=>EM[i]+' '+m),L=mo(),mg=f=>T(f==='buy_mood'?'살 때 마음':'팔 때 마음',group(R,r=>r[f]?[L[r[f]-1]]:[]),(a,b)=>L.indexOf(a.k)-L.indexOf(b.k));
+  $('ana').innerHTML=(n<MIN_N?`<div class="box sm"><span class="warn">판 기록 ${n}개.</span> <span class="mut">${MIN_N}개쯤 쌓이기 전에는 우연일 수 있으니 참고만 하세요.</span></div>`:'')+mg('buy_mood')+T('산 이유',group(R,r=>r.buy_reasons||[]))+mg('sell_mood')+T('판 이유',group(R,r=>r.sell_reasons||[]))+T('종목',group(R,r=>[r.name]))}
+function draw(){drawCal();drawDay();drawSum();drawList();drawAna()}
+async function prices(){const o=J?J.records.filter(r=>r.calc.open_qty):[];if(!o.length)return;try{const r=await fetch('/api/prices',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tickers:[...new Set(o.map(r=>r.code+(r.mkt==='KR'?'.KS':'')))]})});const j=await r.json();for(const k in j.prices||{})PX[k.replace(/\.KS$/,'')]=j.prices[k];drawList()}catch(e){}}
+document.querySelector('main').addEventListener('click',e=>{if(e.target.closest('a'))return;const s=e.target.closest('[data-sell]'),m=e.target.closest('[data-more]'),w=e.target.closest('[data-id]');const id=+(s?s.dataset.sell:m?m.dataset.more:w?w.dataset.id:0);if(id)openForm(J.records.find(r=>r.id===id),{sell:!!s,more:!!m})});
+
+// ── 쓰기 창 ──
+const leg=(d,qty)=>({d:d||J.today,px:'',qty:qty||''});
+function openForm(r,o={}){if(!J)return;F=r?JSON.parse(JSON.stringify(r)):{id:Date.now(),code:'',name:'',mkt:'KR',buys:[leg(o.d)],sells:[],stop:null,buy_mood:null,buy_reasons:[],buy_why:'',sell_mood:null,sell_reasons:[],sell_why:'',photos:[]};
+  if(o.more)F.buys.push(leg());if(o.sell)F.sells.push(leg(null,F.calc.open_qty));dirty=false;armX=armD=false;$('cx').textContent='닫기';$('er').textContent='';$('dt').textContent=r?'거래 고치기':'새 거래';$('del').hidden=!r;$('del').textContent='이 기록 지우기';
+  fName();fLegs();fWhy();fPh();res();$('dlg').showModal();document.querySelector('.db').scrollTop=0;
+  const k=o.sell?'sells':o.more?'buys':null;if(k){const a=$(k==='sells'?'fSells':'fBuys').querySelectorAll('[data-f=px]');a[a.length-1].focus()}else if(!r&&!o.add&&matchMedia('(min-width:860px)').matches)$('fq2').focus()}
+function touch(){dirty=true;armX=false;$('cx').textContent='닫기'}
+function closeForm(){if(dirty&&!armX){armX=true;$('cx').textContent='저장 안 하고 닫기';return false}$('dlg').close();return true}
+$('dlg').addEventListener('cancel',e=>{if(dirty){e.preventDefault();closeForm()}});
+function fName(){const e=$('fName');if(F.code){e.innerHTML=`<div class="pk"><b>${esc(F.name)}</b><span class="mut sm num">${esc(F.code)}</span><button class="gh">바꾸기</button></div>`;e.querySelector('button').onclick=()=>{F.code='';fName();$('fq2').focus()};return}
+  e.innerHTML=`<h2>종목</h2><div style="display:flex;gap:7px;margin-top:9px"><input class="in" id="fq2" placeholder="삼성전자, 005930, NVDA" aria-label="종목 이름이나 코드" autocomplete="off" enterkeyhint="search"><button class="gh" id="fb">찾기</button></div><div class="chips" id="fc"></div><div class="sm mut" id="fm" role="status" style="margin-top:6px"></div>`;
+  $('fq2').onkeydown=x=>{if(x.key==='Enter'&&!x.isComposing){x.preventDefault();find()}};$('fq2').onchange=()=>find();$('fb').onclick=()=>find()}
+let fseq=0;
+async function find(q){q=(q||($('fq2')||{}).value||'').trim();if(!q)return false;const me=++fseq,form=F;if($('fm'))$('fm').textContent='찾는 중…';
+  try{const j=await api('/api/diary/find?q='+encodeURIComponent(q));if(me!==fseq||form!==F)return false;const mk=F.mkt;Object.assign(F,{code:j.code,name:j.name,mkt:j.mkt});touch();fName();if(mk!==j.mkt)fLegs();res();
+    const c=(j.candidates||[]).slice(0,5);if(c.length){const d=document.createElement('div');d.className='chips';d.innerHTML='<span class="mut sm" style="align-self:center">혹시</span>';c.forEach(n=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>find(n);d.append(b)});$('fName').append(d)}return true}
+  catch(e){if(me===fseq&&form===F&&$('fm'))$('fm').textContent=e.message;return false}}
+function fLegs(){[['fBuys','buys','샀어요','더 샀어요'],['fSells','sells','팔았어요','또 팔았어요']].forEach(([id,k,h,more])=>{const e=$(id),L=F[k];
+  e.innerHTML=`<div class="hr"${k==='sells'?' style="margin-top:12px"':''}><h2>${h}${k==='sells'&&!L.length?' <small>아직이면 비워 두세요</small>':''}</h2><button class="gh">${L.length?'+ '+more:'+ 적기'}</button></div>`+L.map((x,i)=>`<div class="leg" data-i="${i}"><label>날짜<input class="in" type="date" data-f="d" max="${J.today}" value="${esc(x.d)}"></label><label>가격${F.mkt==='US'?' $':' 원'}<input class="in num" data-f="px" inputmode="decimal" autocomplete="off" value="${esc(x.px)}"></label><label>수량<input class="in num" data-f="qty" inputmode="decimal" autocomplete="off" value="${esc(x.qty)}"></label>${k==='buys'&&L.length===1?'<span></span>':`<button aria-label="${i+1}번째 줄 빼기">×</button>`}</div>`).join('');
+  e.querySelector('.hr button').onclick=()=>{L.push(leg(null,k==='sells'&&LEFT?LEFT:''));touch();fLegs();fWhy();res();const a=e.querySelectorAll('[data-f=px]');a[a.length-1].focus()};
+  e.querySelectorAll('.leg').forEach(g=>{const i=+g.dataset.i;g.querySelectorAll('input').forEach(n=>n.oninput=()=>{L[i][n.dataset.f]=n.value;touch();res()});const b=g.querySelector('button');if(b)b.onclick=()=>{L.splice(i,1);touch();fLegs();fWhy();res()}})})}
+let LEFT=0,rt=0,rs=0;
+function res(){clearTimeout(rt);const me=++rs;rt=setTimeout(async()=>{let c=null,er='';try{c=(await send('/api/diary/calc','POST',{buys:F.buys,sells:F.sells})).calc}catch(e){er=e.message}if(me!==rs)return;LEFT=c?c.open_qty:0;const e=$('fRes');
+  if(!c){e.hidden=!/많아요/.test(er);e.innerHTML=`<span class="warn sm">${esc(er)}</span>`;return}e.hidden=false;const sold=c.sold.length;
+  e.innerHTML=sold?`<span class="mut sm num">평균 매수가 ${price(c.buy_avg,F.mkt)}${c.open_qty?`<br>아직 ${qtyT(c.open_qty)} 남음`:''}</span><b class="num ${cl(c.pnl)}">${money(c.pnl,F.mkt)} ${pct(c.pct)}</b>`:`<span class="mut sm num">평균 ${price(c.avg,F.mkt)} × ${qtyT(c.open_qty)}</span><b class="num">${price(c.open_cost,F.mkt)}</b>`},250)}
+function fWhy(){const blk=(id,s,h,h2,ph,rs)=>{const e=$(id);e.hidden=s==='sell'&&!F.sells.length;if(e.hidden)return;
+  e.innerHTML=`<h2>${h}</h2><div class="mood">${J.moods.map((m,i)=>`<button aria-pressed="${F[s+'_mood']===i+1}"><span aria-hidden="true">${EM[i]}</span>${esc(m)}</button>`).join('')}</div><h2 style="margin-top:18px">${h2}</h2><div class="chips">${rs.map(r=>`<button aria-pressed="${F[s+'_reasons'].includes(r)}">${esc(r)}</button>`).join('')}</div><textarea class="in" maxlength="2000" aria-label="${h2}" placeholder="${ph}">${esc(F[s+'_why'])}</textarea>`+(s==='buy'?`<h2 style="margin-top:16px">손절 가격 <small>여기 깨지면 판다, 비워도 돼요</small></h2><input class="in num" id="fs" inputmode="decimal" autocomplete="off" aria-label="손절 가격" style="margin-top:9px" value="${esc(F.stop??'')}">`:'');
+  e.querySelectorAll('.mood button').forEach((b,i)=>b.onclick=()=>{F[s+'_mood']=F[s+'_mood']===i+1?null:i+1;touch();e.querySelectorAll('.mood button').forEach((x,k)=>x.setAttribute('aria-pressed',F[s+'_mood']===k+1))});
+  e.querySelectorAll('.chips button').forEach((b,i)=>b.onclick=()=>{const L=F[s+'_reasons'],k=L.indexOf(rs[i]);k<0?L.push(rs[i]):L.splice(k,1);touch();b.setAttribute('aria-pressed',k<0)});
+  e.querySelector('textarea').oninput=x=>{F[s+'_why']=x.target.value;touch()};if(s==='buy')$('fs').oninput=x=>{F.stop=x.target.value;touch()}};
+  blk('fBuyWhy','buy','살 때 마음','왜 샀어요?','예: 박스 위를 거래량 싣고 뚫었다',J.buy_reasons);blk('fSellWhy','sell','팔 때 마음','왜 팔았어요?','예: 5일선이 깨져서 계획대로 정리',J.sell_reasons)}
+function fPh(){const e=$('fPh');e.innerHTML=F.photos.map((p,i)=>`<div><a href="/api/diary/photo/${p}" target="_blank" rel="noopener"><img src="/api/diary/photo/${p}" alt="붙인 사진 ${i+1}"></a><button aria-label="사진 ${i+1} 빼기">×</button></div>`).join('')+(F.photos.length<6?`<label>${busy?'올리는 중…':'+ 사진'}<input type="file" accept="image/*" multiple></label>`:'');
+  e.querySelectorAll('div button').forEach((b,i)=>b.onclick=()=>{F.photos.splice(i,1);touch();fPh()});const n=e.querySelector('input');if(n)n.onchange=()=>addPh([...n.files])}
+function shrink(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const k=Math.min(1,1600/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?ok(b):no(new Error('사진을 줄이지 못했어요')),'image/jpeg',.82)};i.onerror=()=>{URL.revokeObjectURL(u);no(new Error('이 사진은 열 수 없어요'))};i.src=u})}
+async function addPh(fs){const form=F;busy++;$('er').textContent='';fPh();try{for(const f of fs){if(form.photos.length>=6)break;const j=await api('/api/diary/photo',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:await shrink(f)});if(!form.photos.includes(j.id))form.photos.push(j.id);if(form===F)touch()}}catch(e){if(form===F)fail(e)}busy--;if(form===F)fPh()}
+function fail(e){$('er').textContent=e.message||String(e);document.querySelector('.db').scrollTop=0}
+async function save(){const b=$('sv');if(b.disabled)return;$('er').textContent='';if(busy){fail(new Error('사진을 올리는 중이에요. 잠깐 뒤에 저장해 주세요.'));return}b.disabled=true;b.textContent='저장 중';
+  try{if(!F.code&&$('fq2')&&$('fq2').value.trim()&&!await find())throw new Error('종목을 먼저 찾아 주세요');const {calc,rev,updated_at,...rec}=F;const j=await send('/api/diary/'+F.id,'PUT',{record:rec,base_rev:rev??null});
+    const i=J.records.findIndex(r=>r.id===j.record.id);i<0?J.records.push(j.record):J.records[i]=j.record;dirty=false;$('dlg').close();
+    const L=[...j.record.buys,...j.record.sells].map(x=>x.d).sort().pop();SEL=L;YM=L.slice(0,7);draw();prices()}
+  catch(e){if(e.code==='conflict'||e.code==='gone'){fail(new Error(e.message+'. 닫고 다시 열어 주세요.'));load()}else fail(e)}b.disabled=false;b.textContent='저장'}
+async function del(){const b=$('del');if(!armD){armD=true;b.textContent='정말 지울까요? 한 번 더 누르면 지워져요';return}try{await api('/api/diary/'+F.id,{method:'DELETE'});J.records=J.records.filter(r=>r.id!==F.id);dirty=false;$('dlg').close();draw()}catch(e){fail(e)}}
+async function load(){try{J=await api('/api/diary');$('msg').textContent=''}catch(e){$('msg').textContent='일지를 못 불러왔어요: '+e.message;return false}if(!YM){YM=J.today.slice(0,7);SEL=J.today}draw();return true}
+(async()=>{const h=location.hash.slice(1);tab(['cal','list','ana'].includes(h)?h:'cal');const add=new URLSearchParams(location.search).get('add');if(!await load())return;prices();if(add){history.replaceState(null,'',location.pathname+location.hash);openForm(null,{add:1});$('fq2').value=add;find(add)}})();
+</script>
+<script src="/static/ui.js?v=5.492" defer></script>
+</body></html>

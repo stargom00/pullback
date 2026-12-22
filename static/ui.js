@@ -6,7 +6,7 @@
     ['/hub', '홈', 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10'],
     ['/company', '종목', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5'],
     ['/track', '내 선', 'M4 20L20 4M4 14l6 6M14 4l6 6'],
-    ['/#tab=추추일지', '일지', 'M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M10 8h5M10 12h5'],
+    ['/diary', '일지', 'M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M10 8h5M10 12h5'],
   ];
   const css = `
 .ui-tabbar{position:fixed;left:0;right:0;bottom:0;z-index:90;display:flex;justify-content:space-around;
@@ -35,7 +35,7 @@ a.ui-co:hover{opacity:1}
 
   function current() {
     const p = location.pathname, h = decodeURIComponent(location.hash || '');
-    if (p === '/' && h.includes('tab=추추일지')) return '/#tab=추추일지';
+    if (p === '/' && h.includes('tab=추추일지')) return '/diary';
     return TABS.some(t => t[0] === p) ? p : null;
   }
   function tabbar() {

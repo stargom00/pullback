@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.492 [매매일지 새로 만듦 /diary — 사용자 2026-12-22 플스포 "메타 캘린더" 화면을 보내며 "이거 참고해서 직관적으로 만들어줘ㅜ 설정부분은 없어도돼"]
+  달력(날마다 번 돈) · 거래기록 · 분석 + 쓰기 창(분할 매수·매도, 그때 마음 5단계, 이유, 사진). diary.py(순수 — 이동평균법, 수수료·세금 안 뺌) ·
+  diary.json(레코드 단위 rev·409, 날짜별 사본 14개, 삭제 로그) · 사진 diary_photos/ · GET /api/diary · PUT/DELETE /api/diary/{id} · POST
+  /api/diary/calc·/photo · GET /api/diary/find·/photo/{id}. 아래 탭 "일지"·홈·종목 페이지 "+ 일지"가 여기로. 아직 안 판 기록은 보유 목록(_held_items)에
+  들어가 봇 ⭐ 내 종목 알림을 받는다. 옛 추추일지는 그대로 두고 새 일지 아래에 링크.
 v5.491 [종목 이름 = 차트 링크 — 사용자 2026-12-22 (모의투자 화면을 보내며) "모든 종목 이름은 누르면 트뷰 차트로 연결되게해줘"] 전 페이지를 훑어 링크가
   빠진 곳을 채움: 모의투자 줄 · 종목 페이지 제목·업종 상위 · 포지션 · 섹터 대장 · 거래대금 순위 표 · 훈련 기록 · 피터린치·100% 목록(코드가 없어 이름으로 찾음).
 v5.490 [오늘의 원픽 /pick — 사용자 2026-12-22 "홈에 매일 원픽1종목을 내가 장끝나고 골라서 근거를 적을 수 잇는 메뉴만들어줘 … 다음날 그 종목 흐름이
@@ -9747,7 +9752,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.491"
+VERSION = "v5.492"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14106,6 +14111,7 @@ async def _scheduler_loop():
             _daily_backup(LP_INTEREST_PATH, "lowpoint_interest", lock=_LP_INTEREST_LOCK)   # v5.328 관심 추적
             _daily_backup(LP_RANK_PATH, "lowpoint_rankings", lock=_LP_RANK_LOCK)   # v5.341 순위
             _daily_backup(COIN_JOURNAL_PATH, "coin_journal", lock=_COIN_JOURNAL_LOCK)   # v5.347 코인 일지
+            _daily_backup(DIARY_PATH, "diary", lock=_DIARY_LOCK)   # v5.492 매매일지
             _daily_backup(MOCK_PATH, "mock_plspo", lock=_MOCK_LOCK)   # v5.470 모의투자(되돌릴 수 없는 전방 기록)
             asyncio.create_task(_maybe_run_lowpoint())   # v5.301: 저점종목 토요일 자동 실행(백그라운드)
             asyncio.create_task(_maybe_fill_newlisting_industry())   # v5.363: 신규상장 US 업종 채우기(하루 1회)
@@ -14168,6 +14174,7 @@ async def _start_scheduler():
         _daily_backup(LP_WATCH_PATH, "lowpoint_watch", force=True, lock=_LP_WATCH_LOCK)       # v5.325 저점 관찰
         _daily_backup(LP_INTEREST_PATH, "lowpoint_interest", force=True, lock=_LP_INTEREST_LOCK)   # v5.328 관심 추적
         _daily_backup(LP_RANK_PATH, "lowpoint_rankings", force=True, lock=_LP_RANK_LOCK)   # v5.341 순위
+        _daily_backup(DIARY_PATH, "diary", force=True, lock=_DIARY_LOCK)   # v5.492 매매일지
         _daily_backup(COIN_JOURNAL_PATH, "coin_journal", force=True, lock=_COIN_JOURNAL_LOCK)   # v5.347 코인 일지
     except Exception as e:
         print(f"[journal-backup] 시작 백업 실패: {e}", flush=True)
@@ -22159,6 +22166,20 @@ def _held_items() -> list:
                       "avg_price": r.get("avg_price"), "sources": ["직접"]}
     except Exception as e:
         print(f"[held-floors] 직접 넣은 보유 읽기 실패: {type(e).__name__}: {e}", flush=True)
+    try:                                              # v5.492 매매일지에서 아직 안 판 것
+        import diary
+        for r in _rec_list_load(DIARY_PATH):
+            c = diary.calc(r)
+            if not c.get("open_qty"):
+                continue
+            b = _base_code(r["code"])
+            if b in out:
+                if "일지" not in out[b]["sources"]:
+                    out[b]["sources"].append("일지")
+                continue
+            out[b] = {"code": r["code"], "name": r["name"], "mkt": r["mkt"], "avg_price": c["avg"], "sources": ["일지"]}
+    except Exception as e:
+        print(f"[held-floors] 매매일지 읽기 실패: {type(e).__name__}: {e}", flush=True)
     return list(out.values())
 
 
@@ -24555,6 +24576,152 @@ async def one_pick_review(request: Request):
 @app.get("/pick")
 async def one_pick_page():
     return FileResponse("static/pick.html", headers=_NO_CACHE_HEADERS)
+
+
+# ── v5.492 매매일지 /diary — diary.py ─────────────────────────────────────────────
+# 저장은 저점 매매 기록과 같은 공용 규칙(_rec_list_*·_rev_store_put rev/409·_rev_store_delete_log·_daily_backup).
+DIARY_PATH = _resolve_persistent_path("diary.json")
+DIARY_DELETE_LOG_PATH = os.path.join(os.path.dirname(DIARY_PATH), "diary_deletions.log")
+DIARY_PHOTO_DIR = os.path.join(os.path.dirname(DIARY_PATH), "diary_photos")
+DIARY_PHOTO_MAX = 2_000_000          # 한 장(화면이 1600px JPEG로 줄여 보낸다 — 보통 0.2~0.4MB). AI 어림값
+_DIARY_LOCK = _threading.RLock()
+
+
+def _diary_view(r: dict) -> dict:
+    import diary
+    return {**r, "calc": diary.calc(r)}
+
+
+async def _json_dict(request: Request) -> dict:
+    try:
+        b = await request.json()
+    except Exception:
+        return {}
+    return b if isinstance(b, dict) else {}
+
+
+@app.get("/api/diary")
+async def diary_list():
+    import diary
+    try:
+        recs = _rec_list_load(DIARY_PATH)
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"일지 읽기 실패: {e}"}, status_code=500)
+    return JSONResponse(_clean_nan({"ok": True, "today": datetime.now(KST).strftime("%Y-%m-%d"), "records": [_diary_view(r) for r in recs],
+                                    "moods": diary.MOODS, "buy_reasons": diary.BUY_REASONS, "sell_reasons": diary.SELL_REASONS}))
+
+
+def _diary_us_name(q: str) -> "str | None":
+    try:
+        with open(LOWPOINT_US_LISTINGS_PATH, encoding="utf-8") as f:
+            hit = next((r for r in _json.load(f).get("rows") or [] if str(r.get("symbol") or "").upper() == q), None)
+        if hit:
+            return str(hit.get("name") or q).split(" - ")[0]
+    except (OSError, ValueError):
+        pass
+    return _us_ticker_name(q)
+
+
+def _diary_find_blocking(q: str) -> dict:
+    """국장 이름·코드, 미장 티커 → {code, name, mkt}. 영문은 국장에 똑같은 이름(DB·LS)이 있으면 국장, 아니면 미장 티커부터 본다."""
+    import re
+    r = _compare_resolve(q)
+    kr = None if r.get("error") else {"code": r["ticker"].split(".")[0], "name": r["name"], "mkt": "KR"}
+    if re.fullmatch(r"[A-Za-z][A-Za-z.\-]{0,6}", q) and not (kr and kr["name"].lower() == q.lower()):
+        nm = _diary_us_name(q.upper())
+        if nm:
+            return {"ok": True, "code": q.upper(), "name": nm, "mkt": "US", "candidates": [kr["name"]] if kr else []}
+    if kr:
+        return {"ok": True, **kr, "candidates": r.get("candidates") or []}
+    return {"ok": False, "error": "종목을 찾지 못했어요. 국장은 이름이나 코드, 미장은 티커(NVDA)로 넣어 주세요."}
+
+
+@app.get("/api/diary/find")
+async def diary_find(q: str = ""):
+    if not q.strip():
+        return JSONResponse({"ok": False, "error": "종목 이름이나 코드를 넣어 주세요"})
+    return JSONResponse(await asyncio.get_event_loop().run_in_executor(_executor, _diary_find_blocking, q.strip()))
+
+
+@app.post("/api/diary/calc")
+async def diary_calc(request: Request):
+    """쓰는 중 미리 계산(저장 없음) — 평균 매수가·번 돈. 덜 채운 줄이 있으면 ok:false."""
+    import diary
+    rec, err = diary.clean({**await _json_dict(request), "code": "000000", "name": "-"}, datetime.now(KST).strftime("%Y-%m-%d"))
+    return JSONResponse({"ok": False, "error": err} if err else _clean_nan({"ok": True, "calc": diary.calc(rec)}))
+
+
+@app.put("/api/diary/{rid}")
+async def diary_put(rid: int, request: Request):
+    """기록 한 건 만들기/고치기(로그인 필요). body {record, base_rev} — 낡은 rev는 409 + 서버본."""
+    import diary
+    b = await _json_dict(request)
+    if not isinstance(b.get("record"), dict) or rid <= 0:
+        return JSONResponse({"ok": False, "error": "저장할 기록이 없어요"}, status_code=400)
+    rec, err = diary.clean(b["record"], datetime.now(KST).strftime("%Y-%m-%d"))
+    if err:
+        return JSONResponse({"ok": False, "error": err}, status_code=400)
+    with _DIARY_LOCK:
+        try:
+            recs = _rec_list_load(DIARY_PATH)
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"읽기 실패(저장 안 함): {e}"}, status_code=500)
+        status, payload, changed = _rev_store_put(recs, rid, {"id": rid, **rec}, b.get("base_rev"))
+        if changed:
+            _rec_list_write(DIARY_PATH, recs)
+    if payload.get("record"):
+        payload = {**payload, "record": _diary_view(payload["record"])}
+    return JSONResponse(_clean_nan(payload), status_code=status)
+
+
+@app.delete("/api/diary/{rid}")
+async def diary_delete(rid: int, request: Request):
+    with _DIARY_LOCK:
+        try:
+            recs = _rec_list_load(DIARY_PATH)
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"읽기 실패: {e}"}, status_code=500)
+        idx = next((i for i, r in enumerate(recs) if r.get("id") == rid), None)
+        if idx is None:
+            return JSONResponse({"ok": True, "already_gone": True})
+        removed = recs.pop(idx)
+        _rec_list_write(DIARY_PATH, recs)
+        _rev_store_delete_log(DIARY_DELETE_LOG_PATH, rid, request, removed, "diary")      # 사진 파일은 남긴다(되살릴 때 필요)
+    return JSONResponse({"ok": True, "deleted": rid})
+
+
+@app.post("/api/diary/photo")
+async def diary_photo_post(request: Request):
+    """사진 한 장(본문 = JPEG 그대로) → {id}. 같은 사진은 같은 id."""
+    if int(request.headers.get("content-length") or 0) > DIARY_PHOTO_MAX:
+        return JSONResponse({"ok": False, "error": "사진이 너무 커요"}, status_code=413)
+    raw = await request.body()
+    if len(raw) > DIARY_PHOTO_MAX:
+        return JSONResponse({"ok": False, "error": "사진이 너무 커요"}, status_code=413)
+    if raw[:3] != b"\xff\xd8\xff":
+        return JSONResponse({"ok": False, "error": "사진 형식을 읽지 못했어요"}, status_code=400)
+    import hashlib
+    pid = hashlib.sha256(raw).hexdigest()[:24]
+    os.makedirs(DIARY_PHOTO_DIR, exist_ok=True)
+    path = os.path.join(DIARY_PHOTO_DIR, pid + ".jpg")
+    with open(path + ".tmp", "wb") as f:
+        f.write(raw)
+    os.replace(path + ".tmp", path)
+    return JSONResponse({"ok": True, "id": pid})
+
+
+@app.get("/api/diary/photo/{pid}")
+async def diary_photo_get(pid: str):
+    import re
+    path = os.path.join(DIARY_PHOTO_DIR, pid + ".jpg")
+    if not re.fullmatch(r"[0-9a-f]{24}", pid) or not os.path.exists(path):
+        return JSONResponse({"ok": False, "error": "사진이 없어요"}, status_code=404)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=31536000", "X-Content-Type-Options": "nosniff"})
+
+
+@app.get("/diary")
+async def diary_page():
+    return FileResponse("static/diary.html", headers=_NO_CACHE_HEADERS)
 
 
 # ── v5.486 스캘핑 걸린 뒤 기록 — scalp_track.py (정의 docs/scalp_track.md) ──────────────────────────────

@@ -1,0 +1,94 @@
+"""v5.492 매매일지(/diary) — 한 종목을 사서 다 팔 때까지가 기록 하나(순수 함수, 네트워크·파일 없음).
+사용자 2026-12-22 "매매일지도 새롭게 만들고싶음" + 플스포 "메타 캘린더" 화면 8장 "이거 참고해서 직관적으로 만들어줘ㅜ 설정부분은 없어도돼".
+
+- 번 돈 = 판 가격 − 그때까지의 평균 매수가(이동평균법). 같은 날이면 산 것을 먼저 센다. 수수료·세금은 안 뺀다.
+- 번 돈은 판 날에 적힌다(달력·월 합계). 원화와 달러는 섞어 더하지 않는다.
+- 옛 추추일지(journal_user.json)와 별개 파일 diary.json — 옛 일지는 건드리지 않는다."""
+from __future__ import annotations
+
+import re
+from datetime import date
+
+from one_pick import REASONS as BUY_REASONS
+
+MOODS = ["충동", "불안", "보통", "신중", "계획대로"]               # 참고 화면의 5단계(왼쪽이 충동, 오른쪽이 차분) — 이름은 AI 판단
+SELL_REASONS = ["목표 도달", "손절 자리 깨짐", "흐름이 꺾임", "무서워서", "지루해서", "다른 종목 사려고", "계획대로"]     # AI 판단
+MAX_LEGS, MAX_PHOTOS, MAX_TEXT = 30, 6, 2000
+_EPS = 1e-9
+
+
+def _num(v) -> "float | None":
+    try:
+        x = float(str(v).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+    return x if 0 < x < 1e12 else None                         # nan·inf·0·음수는 여기서 걸린다
+
+
+def _legs(raw, label: str, today: str) -> "tuple[list, str | None]":
+    if not isinstance(raw, list) or len(raw) > MAX_LEGS:
+        return [], f"{label} 내역이 이상해요"
+    out = []
+    for i, x in enumerate(raw):
+        px, qty, d = _num((x or {}).get("px")), _num((x or {}).get("qty")), str((x or {}).get("d") or "")
+        try:
+            date.fromisoformat(d)
+        except ValueError:
+            return [], f"{i + 1}차 {label} 날짜를 골라 주세요"
+        if d > today:
+            return [], f"{i + 1}차 {label} 날짜가 오늘보다 뒤예요"
+        if px is None or qty is None:
+            return [], f"{i + 1}차 {label}의 가격과 수량을 넣어 주세요"
+        out.append({"d": d, "px": px, "qty": qty})
+    return sorted(out, key=lambda x: x["d"]), None
+
+
+def clean(b: dict, today: str) -> "tuple[dict | None, str | None]":
+    """화면이 보낸 기록 → 저장할 모양. (값, 오류). today는 KST 날짜."""
+    code = str(b.get("code") or "").strip().upper()
+    name = str(b.get("name") or "").strip()[:60]
+    kr = re.fullmatch(r"\d[0-9A-Z]{5}", code)
+    if not name or not (kr or re.fullmatch(r"[A-Z][A-Z.\-]{0,6}", code)):
+        return None, "종목을 골라 주세요"
+    buys, e1 = _legs(b.get("buys"), "매수", today)
+    sells, e2 = _legs(b.get("sells") or [], "매도", today)
+    if e1 or e2:
+        return None, e1 or e2
+    if not buys:
+        return None, "산 가격과 수량을 넣어 주세요"
+    mood = lambda v: v if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= len(MOODS) else None      # noqa: E731
+    text = lambda k: str(b.get(k) or "").strip()[:MAX_TEXT]                                                      # noqa: E731
+    photos = [p for p in b.get("photos") or [] if isinstance(p, str) and re.fullmatch(r"[0-9a-f]{24}", p)][:MAX_PHOTOS]
+    stop = _num(b.get("stop")) if str(b.get("stop") or "").strip() else None
+    if str(b.get("stop") or "").strip() and stop is None:
+        return None, "손절 가격은 숫자로 넣어 주세요"
+    rec = {"code": code, "name": name, "mkt": "KR" if kr else "US", "buys": buys, "sells": sells, "stop": stop,
+           "buy_mood": mood(b.get("buy_mood")), "buy_reasons": [r for r in BUY_REASONS if r in (b.get("buy_reasons") or [])], "buy_why": text("buy_why"),
+           "sell_mood": mood(b.get("sell_mood")) if sells else None,
+           "sell_reasons": [r for r in SELL_REASONS if r in (b.get("sell_reasons") or [])] if sells else [],
+           "sell_why": text("sell_why") if sells else "", "photos": photos}
+    return (None, err) if (err := calc(rec).get("error")) else (rec, None)
+
+
+def calc(rec: dict) -> dict:
+    """산 것·판 것을 날짜순으로 밟아 평균 매수가·남은 수량·판 것마다 번 돈. 가진 것보다 많이 팔면 {"error"}."""
+    ev = sorted([(x["d"], 0, x) for x in rec.get("buys") or []] + [(x["d"], 1, x) for x in rec.get("sells") or []], key=lambda t: t[:2])
+    qty = cost = 0.0
+    sold = []
+    for d, is_sell, x in ev:
+        if not is_sell:
+            qty, cost = qty + x["qty"], cost + x["px"] * x["qty"]
+            continue
+        if x["qty"] > qty + _EPS:
+            return {"error": f"{int(d[5:7])}월 {int(d[8:])}일에 판 수량이 그때 가진 {qty:g}주보다 많아요"}
+        c = cost / qty * x["qty"]
+        sold.append({**x, "cost": c, "pnl": x["px"] * x["qty"] - c, "pct": (x["px"] * x["qty"] / c - 1) * 100})
+        qty, cost = qty - x["qty"], cost - c
+        if qty < _EPS:
+            qty = cost = 0.0
+    sc = sum(s["cost"] for s in sold)
+    pnl = sum(s["pnl"] for s in sold)
+    tb = sum(x["px"] * x["qty"] for x in rec.get("buys") or [])
+    tq = sum(x["qty"] for x in rec.get("buys") or [])
+    return {"open_qty": qty, "avg": cost / qty if qty else None, "buy_avg": tb / tq if tq else None, "open_cost": cost, "sold": sold,
+            "sold_cost": sc, "pnl": pnl, "pct": pnl / sc * 100 if sc else None}

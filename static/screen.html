@@ -290,5 +290,5 @@ async function loadTrack(){try{const t=await (await fetch('/api/scalp-track',{ca
   catch(e){$('track').innerHTML='<div class="empty">못 불러왔어 — '+esc(e.message)+'</div>'}}
 loadTrack();load('');setInterval(()=>{const d=$('day').value;if(!J||!(J.days||[]).length||d===J.days[J.days.length-1])load('')},60000);
 </script>
-<script src="/static/ui.js?v=5.491" defer></script>
+<script src="/static/ui.js?v=5.492" defer></script>
 </body></html>
