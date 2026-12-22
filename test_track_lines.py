@@ -310,3 +310,30 @@ console.log(JSON.stringify({rect:cnt(/<rect class="c[ud]"/g),solid:cnt(/<path cl
     # 위에 있는 선(가격 큰 쪽)이 위 이름표
     px = [float(t.split()[-1].replace(",", "")) for _, t in labels]
     assert px == sorted(px, reverse=True) and {131.0, 132.0} <= set(px)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node 없음")
+def test_stock_level_edit_and_delete(store):
+    """v5.482 종목 단위 수정·삭제(사용자 2026-12-22 "잘못 입력한걸 삭제못하네. 종목 삭제/수정 할수있게해줘") —
+    화면의 stockRecs가 만든 기록을 실제 서버 PUT에 넣어 받아들여지는지, 지우기는 그 종목 선만 다 지우는지."""
+    _list(0)
+    _put(HYBE, None)
+    _put(dict(HYBE, id="tl_hybe_bot", label="채널 하단", p1=["2026-06-25", 200000], p2=["2026-10-15", 150000], status="종료"), None)
+    _put(dict(HYBE, id="tl_nv", ticker="NVDA", name="엔비디아", theme=""), None)
+    lines = _list(0)["lines"]
+    src = (_extract_js("stockLines") + _extract_js("stockRecs") + f"\nconst L={json.dumps(lines, ensure_ascii=False)};"
+           + "console.log(JSON.stringify([stockRecs(L,'352820.KS',{name:' 하이브엔터 ',ticker:'352820.ks',theme:'엔터'}),stockRecs(L,'352820.KS',{name:'x',ticker:' '})]));")
+    out = subprocess.run(["node", "-e", src], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    ok, bad = json.loads(out.stdout)
+    assert bad["err"] and sorted(p["id"] for p in ok["puts"]) == ["tl_hybe_bot", "tl_hybe_top"]      # 종료한 선 포함, 다른 종목 안 건드림
+    for p in ok["puts"]:
+        assert p["rec"]["ticker"] == "352820.KS" and p["rec"]["name"] == "하이브엔터" and p["rec"]["theme"] == "엔터"
+        assert "view" not in p["rec"] and "rev" not in p["rec"]
+        st, j = _put(p["rec"], p["base_rev"])
+        assert st == 200 and j["record"]["rev"] == 2, j
+    after = {l["id"]: l for l in _list(0)["lines"]}
+    assert after["tl_hybe_top"]["name"] == "하이브엔터" and after["tl_hybe_bot"]["status"] == "종료" and after["tl_nv"]["name"] == "엔비디아"
+    html = open(os.path.join(ROOT, "static", "track.html"), encoding="utf-8").read()
+    assert html.count("toggleStockEdit('${esc(g.ticker)}')") == 2 and html.count("stockEditHTML(g)") == 2
+    assert "for(const id of ids){try{const res=await fetch('/api/track-lines/'+encodeURIComponent(id),{method:'DELETE'})" in html

@@ -45,6 +45,9 @@ a.back{color:var(--n-muted);text-decoration:none;font-size:13px}a.back:hover{col
 .chd .tk{font-size:11px;color:var(--n-muted)}
 .chip{font-size:11px;font-weight:600;border-radius:999px;padding:1px 8px;background:var(--n-chip);color:var(--n-sub)}
 .chd .sp{flex:1}
+.chd .btn{white-space:nowrap;flex:none}
+.sedit{margin:0 14px 10px;padding:10px;border:1px dashed var(--n-line2);border-radius:10px;display:flex;flex-direction:column;gap:8px}
+.sedit .frow{grid-template-columns:repeat(3,minmax(0,1fr))}
 .lad{display:flex;flex-direction:column}
 .ln{display:grid;grid-template-columns:76px 1fr auto;gap:10px;align-items:baseline;padding:7px 14px;border-top:1px solid var(--n-line);cursor:pointer;background:var(--n-panel)}
 .ln:hover{background:var(--n-row)}
@@ -118,7 +121,7 @@ textarea{font:inherit;font-size:14px;color:var(--n-text);background:var(--n-pane
 </div>
 <script>
 // v5.390 추적 장부 — 값·거리 계산은 전부 서버(track_lines.py view)가 한다. 여기는 묶어서 보여 주기와 양식만.
-const S={vol:{},lines:[],labels:['빗각','채널 상단','채널 하단','수평선','기타'],near:3,form:null,theme:'',msg:'',err:'',open:null,showEnd:false,delAsk:null,chart:null,charts:{}};
+const S={vol:{},lines:[],labels:['빗각','채널 상단','채널 하단','수평선','기타'],near:3,form:null,theme:'',msg:'',err:'',open:null,showEnd:false,delAsk:null,chart:null,charts:{},stockEdit:null,stockDelAsk:null,stockMsg:''};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const isKR=t=>/^[0-9][0-9A-Z]{5}(\.K[SQ])?$/.test(t);
@@ -272,9 +275,36 @@ function cardHTML(g){const above=g.lines.filter(l=>g.close==null||(l.view?.value
   const co=S.chart===g.ticker,cd=S.charts[g.ticker];
   return `<div class="card${g.near.length?' hasnear':''}${co?' wide':''}" id="c-${esc(g.ticker)}"><div class="chd"><a class="nm" href="${tv(g.ticker)}" target="_blank" rel="noopener" title="트레이딩뷰에서 열기">${esc(g.name)}</a><span class="tk mono">${esc(g.ticker)}</span>${g.theme?`<span class="chip">${esc(g.theme)}</span>`:''}<span class="sp"></span>
     <button class="btn sm${co?'':' ghost'}" title="캔들 위에 내 선을 그려 보기" onclick="toggleChart('${esc(g.ticker)}')">${co?'차트 닫기':'차트'}</button>
-    <button class="btn sm ghost" title="이 종목에 선 추가" onclick="openForm(null,{ticker:'${esc(g.ticker)}',name:'${esc(g.name)}',theme:'${esc(g.theme)}'})">+ 선</button></div>
+    <button class="btn sm ghost" title="이 종목에 선 추가" onclick="openForm(null,{ticker:'${esc(g.ticker)}',name:'${esc(g.name)}',theme:'${esc(g.theme)}'})">+ 선</button>
+    <button class="btn sm ghost" title="종목 이름·티커·테마 고치기 / 종목 지우기" onclick="toggleStockEdit('${esc(g.ticker)}')">${S.stockEdit===g.ticker?'닫기':'수정'}</button></div>
+   ${S.stockEdit===g.ticker?stockEditHTML(g):''}
    ${co?`<div class="chart">${!cd?'<div class="wait">차트 불러오는 중…</div>':cd.error?`<div class="cerr">${esc(cd.error)}</div>`:`<div class="cap"><span>${cd.tf==='week'?'주봉':'일봉'} · ${esc(cd.bars[0][0])} ~ ${esc(cd.bars[cd.bars.length-1][0])}${cd.log?' · 로그':''}</span>${cd.lines.map((l,i)=>`<span><i style="border-color:${LINE_COLORS[i%LINE_COLORS.length]}"></i>${esc(l.label)}</span>`).join('')}<span>점선 = 오늘 뒤로 늘린 선</span></div><div class="cscroll">${chartSVG(cd,isKR(g.ticker)?0:2)}</div>`}</div>`:''}
    <div class="lad">${above.map(lineHTML).join('')}${g.close!=null?`<div class="now"><span class="lb">지금</span><span class="px mono">${cur(g.ticker)}${fmt(g.close,g.ticker)}</span><span class="to mono">${esc(g.date.slice(5))} 종가</span></div>`:'<div class="nopx">가격을 못 받았어 — 거리 없이 표시</div>'}${below.map(lineHTML).join('')}</div></div>`}
+// v5.482 종목 단위 수정·삭제 — 사용자 2026-12-22 "잘못 입력한걸 삭제못하네. 종목 삭제/수정 할수있게해줘"
+// 한 종목 = 같은 티커의 선 전부(종료한 선 포함). 고치기 = 선마다 PUT(rev 그대로 base_rev), 지우기 = 선마다 DELETE.
+function stockLines(lines,tk){return lines.filter(l=>l.ticker===tk)}
+function stockRecs(lines,tk,ed){const nt=String(ed.ticker||'').trim().toUpperCase();
+  if(!nt)return {err:'티커를 비울 수 없어'};
+  return {puts:stockLines(lines,tk).map(x=>{const rec=Object.fromEntries(Object.entries(x).filter(([k])=>!['view','rev','updated_at','kind'].includes(k)));
+    rec.ticker=nt;rec.name=String(ed.name||'').trim()||nt;rec.theme=String(ed.theme||'').trim();return {id:x.id,rec,base_rev:x.rev}})}}
+function toggleStockEdit(tk){S.stockMsg='';S.stockDelAsk=null;S.stockEdit=S.stockEdit===tk?null:tk;render()}
+function stockEditHTML(g){const ls=stockLines(S.lines,g.ticker),ask=S.stockDelAsk===g.ticker;
+  return `<div class="sedit" onclick="event.stopPropagation()"><div class="frow"><label>종목 이름<input id="se-nm" value="${esc(g.name)}"></label><label>티커<input id="se-tk" value="${esc(g.ticker)}" autocapitalize="characters"></label>
+    <label>테마<input id="se-th" value="${esc(g.theme||'')}" list="themes"></label></div>
+   <div class="help">이 종목의 선 ${ls.length}개(종료한 선 포함)에 같이 적용돼. 선 하나만 고치거나 지우려면 그 선 줄을 눌러.</div>
+   ${S.stockMsg?`<div class="msg">${esc(S.stockMsg)}</div>`:''}
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm pri" onclick="saveStock('${esc(g.ticker)}')">저장</button>
+    <button class="btn sm warn" onclick="delStock('${esc(g.ticker)}')">${ask?`한 번 더 누르면 선 ${ls.length}개가 다 지워져`:'종목 지우기'}</button>
+    <button class="btn sm ghost" onclick="toggleStockEdit('${esc(g.ticker)}')">취소</button></div></div>`}
+async function saveStock(tk){const g=id=>document.getElementById(id).value;const r=stockRecs(S.lines,tk,{name:g('se-nm'),ticker:g('se-tk'),theme:g('se-th')});
+  if(r.err){S.stockMsg=r.err;render();return}let bad=0,last='';
+  for(const p of r.puts){try{const res=await fetch('/api/track-lines/'+encodeURIComponent(p.id),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({record:p.rec,base_rev:p.base_rev})});
+    const j=await res.json();if(!j.ok){bad++;last=j.error||String(res.status)}}catch(e){bad++;last=e.message}}
+  S.charts={};S.chart=null;await load();
+  if(bad){S.stockEdit=r.puts[0]?r.puts[0].rec.ticker:tk;S.stockMsg=`선 ${r.puts.length}개 중 ${bad}개 못 고쳤어 — ${last}`}else{S.stockEdit=null;S.stockMsg=''}render()}
+async function delStock(tk){if(S.stockDelAsk!==tk){S.stockDelAsk=tk;render();return}S.stockDelAsk=null;const ids=stockLines(S.lines,tk).map(l=>l.id);let bad=0,last='';
+  for(const id of ids){try{const res=await fetch('/api/track-lines/'+encodeURIComponent(id),{method:'DELETE'});const j=await res.json();if(!j.ok){bad++;last=j.error||String(res.status)}}catch(e){bad++;last=e.message}}
+  S.charts={};S.chart=null;await load();if(bad){S.stockMsg=`선 ${ids.length}개 중 ${bad}개 못 지웠어 — ${last}`}else{S.stockEdit=null;S.stockMsg=''}render()}
 function render(){document.getElementById('np').textContent=S.near;document.getElementById('formBox').innerHTML=formHTML();
   const act=S.lines.filter(l=>l.status!=='종료'),nEnd=S.lines.length-act.length,themes=[...new Set(S.lines.map(l=>l.theme).filter(Boolean))];
   document.getElementById('sum').textContent=`종목 ${new Set(act.map(l=>l.ticker)).size}개 · 선 ${act.length}개`;
