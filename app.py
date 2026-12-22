@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.486 [스캘핑 걸린 뒤 기록 — 사용자 2026-12-22 "옥석을 가리는 방법은 뭐야? 경험으로 내가 만들어야되나?" → 10분·30분 뒤 자동 기록 제안에 "응"]
+  scalp_track.py(순수) · scalp_track.json(120일) · GET /api/scalp-track · /screen 스캘핑 탭 "걸린 뒤 실제 결과". 거래일 15:40 뒤 한 번, 분봉이
+  남은(6거래일) 지난 날도 채운다. 정의는 결과 보기 전 고정(docs/scalp_track.md) — 20거래일 전 결론 없음. 표시·측정 전용.
 v5.485 [현대차(005380)·현대모비스(012330) 자동차 → AI/로봇 — 사용자 2026-12-22 "지금 현대차 현대모비스가 자동차로 들어갔는데, 이거 로봇주로
   요즘 많이봐. 자동차대표주 아님". sectors.py(카드 섹터·섹터 순위)와 themes_kr.json(업종/테마 탭·ABC 테마) 둘 다. 테마 바구니 "로봇"엔 이미 있었다. 기아는 그대로.]
 v5.484 [스캘핑 실시간 알림이 안 가던 버그 — /api/scalp가 봇 읽기 목록에 없어서 얼마냐봇 v3.30 scalp_alert가 매번 "로그인 필요"(401)만 받았다
@@ -9728,7 +9731,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.485"
+VERSION = "v5.486"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14070,6 +14073,7 @@ async def _scheduler_loop():
             await _maybe_record_turnover_rank()   # v5.403: 거래대금 상위 순위 하루 1회(KR 종가 확정 뒤)
             await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
             await _maybe_build_screen_daily()   # v5.474: 조건검색 스윙·장투 하루 1회(KR 종가 확정 뒤)
+            await _maybe_run_scalp_track()   # v5.486: 스캘핑 걸린 뒤 10분·30분 기록(15:40 뒤)
             await _maybe_run_book_mock()   # v5.475: 책 기법 모의투자(그날 조건검색 판 뒤)
             await _maybe_collect_lynch_news()   # v5.476: 피터린치 종목 훈련 재료(주요 뉴스, 한 시간에 한 번)
             await _maybe_build_theme_wide()   # v5.451: 네이버 테마 전체 쏠림 기록 하루 1회(새로 뜬 테마)
@@ -24314,6 +24318,89 @@ async def scalp_api(day: str = ""):
     return JSONResponse(_clean_nan({"ok": True, "day": d, "days": days, "hits": hits, "stat": rec.get("stat"), "state": _scalp_state,
                                     "rule": {"b": ss.B_MIN_PCT, "g": ss.G_MIN_X, "c": ss.C_MIN_PCT, "d": ss.D_MIN_X, "d_days": ss.D_AVG_DAYS,
                                              "ma": list(ss.MA), "budget": ss.MINUTE_BUDGET, "hours": list(ss.REGULAR)}}))
+
+
+# ── v5.486 스캘핑 걸린 뒤 기록 — scalp_track.py (정의 docs/scalp_track.md) ──────────────────────────────
+SCALP_TRACK_PATH = _resolve_persistent_path("scalp_track.json")
+SCALP_TRACK_KEEP = 120
+SCALP_TRACK_FROM_HM = "1540"         # 정규장이 끝난 뒤(정규장 1분봉은 더 안 바뀐다)
+SCALP_TRACK_MIN_OK = 0.8             # 분봉을 이 비율 넘게 받아야 그날을 저장(AI 어림값) — 모자라면 다시 시도
+_scalp_track_running = False
+_scalp_track_last_try = 0.0
+
+
+def _scalp_track_load() -> dict:
+    try:
+        with open(SCALP_TRACK_PATH, encoding="utf-8") as f:
+            d = _json.load(f)
+        if not isinstance(d, dict) or not isinstance(d.get("days"), dict):
+            raise ValueError("scalp_track.json 모양이 다름")
+        return d
+    except FileNotFoundError:
+        return {"days": {}}
+
+
+def _scalp_track_todo(now) -> list:
+    """기록할 날 — 스캘핑 기록이 있고 아직 안 잰 날. 오늘은 15:40 뒤에만, 지난 날은 분봉이 남은 최근 6거래일(기록일 6개)만."""
+    today, done = now.strftime("%Y-%m-%d"), _scalp_track_load()["days"]
+    days = sorted(d for d, r in _scalp_load()["days"].items() if r.get("hits") and (d < today or now.strftime("%H%M") >= SCALP_TRACK_FROM_HM))
+    return [d for d in days[-6:] if d not in done]
+
+
+def _scalp_track_blocking(now, todo: list) -> str:
+    import scalp_track as st
+    import minute_bank as mb
+    from concurrent.futures import ThreadPoolExecutor
+    lw, data, msgs = _lp_watch_mod(), _scalp_track_load(), []
+    for d in todo:
+        hits = list(_scalp_load()["days"][d]["hits"].values())
+        d0 = datetime.strptime(d, "%Y-%m-%d").date()
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            raws = list(ex.map(lambda h: lw.fetch_minutes(h["code"], d0), hits))
+        got = [(h, mb.compact(r, d)) for h, r in zip(hits, raws) if r]
+        if len(got) < len(hits) * SCALP_TRACK_MIN_OK:
+            msgs.append(f"⚠️ {d} 1분봉 {len(got)}/{len(hits)} — 모자라서 저장 안 함")
+            continue
+        rows = [st.record(h, b) for h, b in got]
+        data["days"][d] = {"at": now.isoformat(timespec="minutes"), "hits": len(hits), "minute_fail": len(hits) - len(got), "rows": rows}
+        for old in sorted(data["days"])[:-SCALP_TRACK_KEEP]:
+            data["days"].pop(old)
+        _save_json_atomic(SCALP_TRACK_PATH, data)
+        msgs.append(f"{d} 걸림 {len(hits)} · 1분봉 {len(got)} · 30분까지 잼 {sum(1 for r in rows if r.get('m30'))}")
+    return " / ".join(msgs)
+
+
+async def _maybe_run_scalp_track():
+    """스케줄러(4분마다). 유료 API 아님(naver)."""
+    global _scalp_track_running, _scalp_track_last_try
+    if _scalp_track_running or time.time() - _scalp_track_last_try < MOCK_RETRY_SEC:
+        return
+    now = datetime.now(KST)
+    if "0850" <= now.strftime("%H%M") < SCALP_TRACK_FROM_HM and is_trading_day("kr", now):
+        return                                      # 장중엔 실시간 훑기의 요청을 방해하지 않는다
+    _scalp_track_running = True
+    try:
+        todo = _scalp_track_todo(now)
+        if not todo:
+            return
+        _scalp_track_last_try = time.time()
+        print(f"[scalp-track] {await asyncio.get_event_loop().run_in_executor(_executor, _scalp_track_blocking, now, todo)}", flush=True)
+    except Exception as e:
+        _scalp_track_last_try = time.time()
+        print(f"[scalp-track] ⚠️ 실행 실패(기록 그대로): {type(e).__name__}: {e}", flush=True)
+    finally:
+        _scalp_track_running = False
+
+
+@app.get("/api/scalp-track")
+async def scalp_track_api():
+    """스캘핑 걸린 뒤 10분·30분 결과 표(GET·읽기 전용)."""
+    import scalp_track as st
+    try:
+        days = _scalp_track_load()["days"]
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+    return JSONResponse(_clean_nan({"ok": True, "from": min(days, default=None), "to": max(days, default=None), **st.summary(days)}))
 
 
 @app.get("/screen")

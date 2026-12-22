@@ -41,6 +41,9 @@ table.cond td{padding:5px 4px;border-top:1px solid var(--n-line);vertical-align:
 table.cond tr:first-child td{border-top:0}
 table.cond td:first-child{font-family:'IBM Plex Mono',monospace;font-weight:600;width:22px}
 table.cond td:last-child{white-space:nowrap;text-align:right}
+table.trk{width:100%;border-collapse:collapse;font-size:13px}table.trk th{font-weight:500;color:var(--n-muted);font-size:12px;text-align:right;padding:4px}
+table.trk td{padding:5px 4px;border-top:1px solid var(--n-line);text-align:right;font-family:'IBM Plex Mono',monospace;white-space:nowrap}
+table.trk th:first-child,table.trk td:first-child{text-align:left;font-family:inherit}table.trk tr.g td{font-weight:600;padding-top:11px;border-top:0}table.trk tr.few{opacity:.5}
 ol.how{margin:0;padding-left:20px}ol.how li{margin:3px 0}
 .empty{padding:18px 4px;text-align:center;color:var(--n-muted)}
 </style></head>
@@ -58,6 +61,12 @@ ol.how{margin:0;padding-left:20px}ol.how li{margin:3px 0}
     </div>
     <div class="mut" id="stat"></div>
     <div id="list" style="margin-top:6px"><div class="empty">불러오는 중…</div></div>
+  </div>
+
+  <div class="box">
+    <h2>걸린 뒤 실제 결과 <span class="mut" id="kCnt"></span></h2>
+    <div id="track"><div class="empty">불러오는 중…</div></div>
+    <p class="mut help" style="margin:8px 0 0">그날 처음 걸린 1분만 센다. 산 값 = 걸린 분 + 2분 봉 시가(훑기·알림이 그만큼 걸린다). 이김 = 30분 뒤 +0.45%(왕복 비용)를 넘음. +2% 먼저 = 30분 안에 −2%보다 +2%에 먼저 닿음(같은 1분이면 −2%로 셈). 흐린 줄 = 30건 미만. 거래일 15:40 뒤 하루 한 번 쌓인다. 칸이 20개라 우연히 좋아 보이는 칸이 꼭 나온다 — 20거래일 뒤 고른 조건도 다음 20거래일로 다시 확인한다.</p>
   </div>
 
   <div class="box">
@@ -246,6 +255,13 @@ function longHtml(h){const b=h.base||{},n=h.now||{};
 function dailyStat(j,k){const s=j&&j.stat;if(!j||!j.day)return '아직 기록이 없어 — KR 종가 확정(20:10) 뒤 하루 한 번 만든다.';if(!s)return j.day;const x=s[k]||{};
   return k==='swing'?`${j.day} 종가 기준 · 전 종목 ${s.stocks.toLocaleString('en-US')} → 거래량 정배열 ${x.b} · 신고거래량 ${x.f} · 5일선 근접 ${x.h} → 셋 다 ${x.ok} (G까지 ${x.ok_g})`+(s.fail?` · 일봉 실패 ${s.fail}`:'')
     :`${j.day} 종가 기준 · 전 종목 ${s.stocks.toLocaleString('en-US')} → 정배열 ${x.a} · 과거 역배열 ${x.c} · 5·20 근접 ${x.e} · 거래량 흔적 ${x.l} → 다 ${x.ok} (F까지 ${x.ok_f}) · 2년 반 미만 ${s.lg_short}`}
+// v5.486 걸린 뒤 실제 결과 — 사용자 2026-12-22 "옥석을 가리는 방법은 뭐야?" → 자동 기록 "응"
+function trackRow(name,c){return `<tr class="${c.n<30?'few':''}"><td>${esc(name)}</td><td>${c.n}</td><td class="${c.ret30==null?'':c.ret30>=0?'up':'dn'}">${sgn(c.ret30,2)}${c.ret30==null?'':'%'}</td><td>${c.win30==null?'-':c.win30+'%'}</td><td>${c.up_first==null?'-':c.up_first+'%'}</td></tr>`}
+function trackHtml(t){if(!t||!t.days)return '<div class="empty">아직 기록이 없어 — 거래일 15:40 뒤부터 쌓여.</div>';
+  const sk=Object.values(t.skipped||{}).reduce((a,b)=>a+b,0);
+  return `<div class="mut">${t.ready?'':`<b style="color:var(--warn)">아직 결론 아님 — ${t.days}/${t.min_days}거래일.</b> `}못 잰 것 ${sk}건(장 끝·거래정지)</div>`+
+    `<table class="trk"><tr><th></th><th>건수</th><th>30분 뒤</th><th>이김</th><th>+2% 먼저</th></tr>${trackRow('전체',t.all)}`+
+    t.groups.map(g=>`<tr class="g"><td colspan="5">${esc(g.name)}</td></tr>`+g.cells.map(c=>trackRow(c.label,c)).join('')).join('')+'</table>'}
 // ── 화면 ──
 const $=id=>document.getElementById(id);let J=null;
 function tab(t){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));['scalp','swing','long','tmr'].forEach(k=>$('p-'+k).hidden=k!==t);try{history.replaceState(null,'','#'+t)}catch(e){}if(t!=='scalp'&&!D)loadDaily('')}
@@ -267,7 +283,9 @@ async function load(day){try{const r=await fetch('/api/scalp'+(day?'?day='+encod
   $('day').innerHTML=(J.days||[]).slice().reverse().map(d=>`<option${d===J.day?' selected':''}>${d}</option>`).join('')||'<option>기록 없음</option>';paint()}
   catch(e){$('list').innerHTML='<div class="empty">못 불러왔어 — '+esc(e.message)+'</div>'}}
 if(['swing','long','tmr'].includes(location.hash.slice(1)))tab(location.hash.slice(1));
-load('');setInterval(()=>{const d=$('day').value;if(!J||!(J.days||[]).length||d===J.days[J.days.length-1])load('')},60000);
+async function loadTrack(){try{const t=await (await fetch('/api/scalp-track',{cache:'no-store'})).json();if(!t.ok)throw new Error(t.error);$('kCnt').textContent=t.days?`${t.from.slice(5)} ~ ${t.to.slice(5)}`:'';$('track').innerHTML=trackHtml(t)}
+  catch(e){$('track').innerHTML='<div class="empty">못 불러왔어 — '+esc(e.message)+'</div>'}}
+loadTrack();load('');setInterval(()=>{const d=$('day').value;if(!J||!(J.days||[]).length||d===J.days[J.days.length-1])load('')},60000);
 </script>
 <script src="/static/ui.js?v=5.478" defer></script>
 </body></html>
