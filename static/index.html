@@ -1512,7 +1512,7 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
   <div class="hdr-row">
     <div class="hdr-brand">
       <span class="hdr-title">눌림목 스캐너</span>
-      <span class="ver mono" id="verBadge">v5.488</span>
+      <span class="ver mono" id="verBadge">v5.489</span>
       <a class="hdr-guide" href="/guide" target="_blank" title="활용 가이드 — 챕터별 탭 사용법·매매 규칙·루틴">가이드</a>
     </div>
     <div class="hdr-navs">
@@ -3765,7 +3765,11 @@ async function loadSectors() {
 //   (b) 테마 층: /api/themes — themes_kr.json(사용자 편집) + 스캐너 시세.
 // 스캔·게이트·진입 판정과 무관한 읽기 전용 화면이다. 새 계산 없음.
 // ══════════════════════════════════════════════════════════════════════
-let themesLayer = 'theme';       // 'theme' | 'sector'
+let themesLayer = 'rest';        // 'rest' | 'theme' | 'sector' — v5.489 쉬는 종목이 첫 탭
+let themesQuery = '';            // v5.489 종목 찾기 — 검색어가 있으면 탭과 상관없이 전체에서 찾고, 지우면 원래 탭으로
+// v5.489 사용자 2026-12-22 "이 탭을 만들어서 종목중 이 조건에 맞는애들만 따로 보여줘. 제일위에" — 조건은 그날 Claude가 답한
+// "20일 −5~+10% · 60일 +15% 이상 · RS 80 이상 · 200MA ▲" 그대로(전부 AI 어림값, 측정 전). 표시 필터일 뿐 — 다른 판정에 쓰지 않는다.
+const REST_RULE = { r20lo: -5, r20hi: 10, r60: 15, rs: 80 };
 let themesSort = 'ret20';        // 'ret20' | 'rs' | 'ret60'
 let themesMarket = 'kr';         // 업종 층 전용
 let _themesData = null, _sectorMembersData = null;
@@ -3787,6 +3791,27 @@ function sortThemeRows(rows, key) {
   });
 }
 
+// 오른 뒤 쉬는 중인가 — 값이 하나라도 없으면 아니다(모르는 걸 통과시키지 않는다)
+function restMatch(r) {
+  return r.ret20 != null && r.ret60 != null && r.rs != null && r.above_ma200 === true
+    && r.ret20 >= REST_RULE.r20lo && r.ret20 <= REST_RULE.r20hi && r.ret60 >= REST_RULE.r60 && r.rs >= REST_RULE.rs;
+}
+// 스캔한 전 종목(업종 층) + 테마 파일 종목을 한 줄씩 합친다. sub = "테마 · 테마 (업종)"
+function themePool(sec, th) {
+  const m = new Map();
+  ((sec && sec.sectors) || []).forEach(s => (s.members || []).forEach(r => m.set(r.ticker, { ...r, _ind: s.sector, _th: [] })));
+  ((th && th.themes) || []).forEach(t => (t.tickers || []).forEach(r => {
+    if (!r.ticker) return;
+    if (!m.has(r.ticker)) m.set(r.ticker, { ...r, theme_leader: false, _ind: '', _th: [] });
+    m.get(r.ticker)._th.push(t.theme);
+  }));
+  return [...m.values()].map(r => ({ ...r, sub: r._th.join(' · ') + (r._ind && !r._th.includes(r._ind) ? (r._th.length ? ` (${r._ind})` : r._ind) : '') }));
+}
+function themeSearchMatch(r, q) {
+  const s = String(q || '').replace(/\s+/g, '').toLowerCase();
+  return !s || String(r.name || '').replace(/\s+/g, '').toLowerCase().includes(s) || String(r.ticker || '').toLowerCase().includes(s);
+}
+
 function themeRowHtml(r) {
   // v5.255(버그수정): `=== false`로만 판정한다. `!r.in_universe`는 필드가
   // 없을 때(undefined)와 캐시 콜드(null)까지 "밖"으로 몰아, v5.254에서
@@ -3794,12 +3819,12 @@ function themeRowHtml(r) {
   const out = r.in_universe === false;
   // 차트 링크는 **유니버스 밖이어도 건다** — 트레이딩뷰는 우리 유니버스와
   // 무관하게 열린다(스캔 대상이 아닐 뿐 상장된 종목).
-  const nameCell = `<a href="${tvUrl(r.ticker, 'kr')}" target="_blank" rel="noopener" style="color:${out ? 'var(--muted)' : 'inherit'};text-decoration:none" title="트레이딩뷰 차트 열기">${r.name}</a>`
+  const nameCell = `<a href="${tvUrl(r.ticker, /\.K[SQ]$/.test(r.ticker) ? 'kr' : 'us')}" target="_blank" rel="noopener" style="color:${out ? 'var(--muted)' : 'inherit'};text-decoration:none" title="트레이딩뷰 차트 열기">${r.name}</a>`
     + (out ? ' <span style="font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:0 3px">유니버스 밖</span>' : '');
   const ma = r.above_ma200 == null ? '<span style="color:var(--muted)">—</span>'
     : r.above_ma200 ? '<span style="color:var(--px-up)">▲</span>' : '<span style="color:var(--px-down)">▼</span>';
   return `<tr style="${out ? 'opacity:max(.55,var(--fade-floor))' : ''}">
-    <td style="padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${r.name}">${r.theme_leader ? '👑 ' : ''}${nameCell}</td>
+    <td style="padding:4px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere" title="${r.name}">${r.theme_leader ? '👑 ' : ''}${nameCell}${r.sub ? `<div style="font-size:11px;color:var(--muted);line-height:1.35">${_escapeHtml(r.sub)}</div>` : ''}</td>
     <td class="mono" style="padding:4px 8px;border-bottom:1px solid var(--line);text-align:right">${r.price != null ? r.price.toLocaleString() : '—'}</td>
     <td style="padding:4px 8px;border-bottom:1px solid var(--line);text-align:right">${_tmNum(r.ret20)}</td>
     <td style="padding:4px 8px;border-bottom:1px solid var(--line);text-align:right">${_tmNum(r.ret60)}</td>
@@ -3885,11 +3910,39 @@ function renderSectorLayer() {
   }).join('');
 }
 
+function renderRestLayer() {
+  const d = _sectorMembersData;
+  if (!d) return '';
+  if (d.cache_state === 'cold') return `<div class="empty">${d.message || '캐시가 없습니다.'}</div>`;
+  const pool = themePool(d, themesMarket === 'kr' ? _themesData : null), rows = pool.filter(restMatch), R = REST_RULE;
+  return `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;max-width:560px">
+      <b style="font-size:14px">오른 뒤 쉬는 종목 <span class="mono">${rows.length}</span></b>
+      <span style="font-size:11px;color:var(--muted)">전체 ${pool.length}종목 중</span></div>
+    <div style="font-size:11px;color:var(--muted);margin:2px 0 8px">20일 ${R.r20lo}~+${R.r20hi}% · 60일 +${R.r60}% 이상 · RS ${R.rs} 이상 · 200일선 위 — 차트를 열어 볼 후보일 뿐, 측정 전</div>
+    ${rows.length ? themeTableHtml(sortThemeRows(rows, themesSort)) : '<div class="empty">지금은 조건에 맞는 종목이 없습니다.</div>'}`;
+}
+function renderThemeSearch() {
+  const rows = themePool(_sectorMembersData, _themesData).filter(r => themeSearchMatch(r, themesQuery));
+  const q = _escapeHtml(themesQuery.trim());
+  if (!rows.length) return `<div class="empty">"${q}" — 이 목록에는 없습니다. <a href="/company?q=${encodeURIComponent(themesQuery.trim())}">종목 페이지에서 찾기</a></div>`;
+  return `<div style="font-size:12px;color:var(--muted);margin-bottom:6px">"${q}" ${rows.length}종목${rows.length > 50 ? ' · 앞 50개' : ''}</div>${themeTableHtml(sortThemeRows(rows, themesSort).slice(0, 50))}`;
+}
+function themesBodyHtml() {
+  if (themesQuery.trim()) return renderThemeSearch();
+  return themesLayer === 'rest' ? renderRestLayer() : themesLayer === 'theme' ? renderThemesLayer() : renderSectorLayer();
+}
+// 검색칸은 다시 그리지 않고 아래 목록만 바꾼다 — 한글 조합·커서가 끊기지 않게
+function setThemesQuery(v) { themesQuery = v; const b = document.getElementById('themesBody'); if (b) b.innerHTML = themesBodyHtml(); }
+
 function renderThemesPage() {
   const content = document.getElementById('content');
   const btn = (active, label, onclick) =>
     `<button class="tab${active ? ' active' : ''}" style="font-size:12px;padding:3px 10px" onclick="${onclick}">${label}</button>`;
-  const head = `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+  const head = `<label style="display:flex;align-items:center;gap:8px;max-width:560px;margin-bottom:10px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+      <input id="themesSearch" type="search" value="${_escapeHtml(themesQuery)}" placeholder="종목 이름이나 코드" aria-label="종목 찾기" autocomplete="off" oninput="setThemesQuery(this.value)" style="flex:1;min-width:0;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:16px;padding:10px 0"></label>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+      ${btn(themesLayer === 'rest', '쉬는 종목', "setThemesLayer('rest')")}
       ${btn(themesLayer === 'theme', '테마', "setThemesLayer('theme')")}
       ${btn(themesLayer === 'sector', '업종', "setThemesLayer('sector')")}
       <span style="width:10px"></span>
@@ -3897,14 +3950,14 @@ function renderThemesPage() {
       ${btn(themesSort === 'ret20', '20일', "setThemesSort('ret20')")}
       ${btn(themesSort === 'rs', 'RS', "setThemesSort('rs')")}
       ${btn(themesSort === 'ret60', '60일', "setThemesSort('ret60')")}
-      ${themesLayer === 'sector' ? `<span style="width:10px"></span>
+      ${themesLayer !== 'theme' ? `<span style="width:10px"></span>
         ${btn(themesMarket === 'kr', '한국', "setThemesMarket('kr')")}
         ${btn(themesMarket === 'us', '미국', "setThemesMarket('us')")}` : ''}
     </div>`;
-  content.innerHTML = head + (themesLayer === 'theme' ? renderThemesLayer() : renderSectorLayer());
+  content.innerHTML = head + `<div id="themesBody">${themesBodyHtml()}</div>`;
 }
 
-function setThemesLayer(v) { themesLayer = v; if (v === 'sector' && !_sectorMembersData) return loadThemes(); renderThemesPage(); }
+function setThemesLayer(v) { themesLayer = v; themesQuery = ''; if (!_sectorMembersData) return loadThemes(); renderThemesPage(); }
 function setThemesSort(v) { themesSort = v; renderThemesPage(); }
 function setThemesMarket(v) { themesMarket = v; _sectorMembersData = null; loadThemes(); }
 
@@ -3918,7 +3971,7 @@ async function loadThemes() {
   try {
     const [tr, sr] = await Promise.all([
       _themesData ? Promise.resolve(null) : apiJson('/api/themes'),
-      themesLayer === 'sector' && !_sectorMembersData
+      !_sectorMembersData
         ? apiJson(`/api/sector_members?market=${themesMarket}`)
         : Promise.resolve(null),
     ]);

@@ -265,3 +265,46 @@ def test_hyundai_mobis_are_robot_v5485():
     for t in ("005380.KS", "012330.KS"):
         assert _a._sector_of(t) == "AI/로봇" and t in robot and t not in auto
     assert _a._sector_of("000270.KS") != "AI/로봇" and "000270.KS" in auto
+
+
+# ── v5.489 쉬는 종목 탭 · 종목 찾기 ──
+def _js(names, tail):
+    import re
+    import shutil
+    import subprocess
+    if not shutil.which("node"):
+        pytest.skip("node 없음")
+    src = open(os.path.join(os.path.dirname(os.path.abspath(app.__file__)), "static", "index.html"), encoding="utf-8").read()
+    out = [re.search(r"const REST_RULE = \{[^}]*\};", src).group(0)]
+    for n in names:
+        i = src.index("function " + n + "(")
+        j, d = src.index("{", src.index(")", i)), 0
+        for k in range(j, len(src)):
+            d += (src[k] == "{") - (src[k] == "}")
+            if d == 0:
+                out.append(src[i:k + 1])
+                break
+    r = subprocess.run(["node", "-e", "\n".join(out) + "\n" + tail], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def test_rest_rule_edges_and_unknowns():
+    """화면에서 본 실제 값 — 케이아이엔엑스·가비아·DB는 걸리고, 이미 많이 간 것·하락 중·잠자는 것은 빠진다. 경계는 포함."""
+    rows = [[1.68, 32.55, 92, True, 1], [-0.31, 19.95, 91, True, 1], [-4.09, 31.04, 87, True, 1],
+            [-5, 15, 80, True, 1], [10, 15, 80, True, 1], [-5.01, 15, 80, True, 0], [10.01, 15, 80, True, 0], [0, 14.99, 80, True, 0],
+            [0, 15, 79, True, 0], [0, 15, 80, False, 0], [0, 15, 80, None, 0], [None, 30, 90, True, 0], [0, None, 90, True, 0], [0, 30, None, True, 0],
+            [115.84, 175.09, 98, True, 0], [1.23, -31.13, 75, False, 0], [4.47, 1.45, 47, False, 0]]
+    got = _js(["restMatch"], f"const x={json.dumps(rows)};console.log(JSON.stringify(x.map(([ret20,ret60,rs,above_ma200])=>restMatch({{ret20,ret60,rs,above_ma200}})?1:0)))")
+    assert got == [r[4] for r in rows]
+
+
+def test_pool_merges_once_and_search_finds_all():
+    sec = {"sectors": [{"sector": "IT서비스", "members": [{"ticker": "093320.KS", "name": "케이아이엔엑스"}]}, {"sector": "게임", "members": [{"ticker": "111111.KQ", "name": "KG 이니시스"}]}]}
+    th = {"themes": [{"theme": "데이터센터", "tickers": [{"ticker": "093320.KS", "name": "케이아이엔엑스"}, {"ticker": "222222.KQ", "name": "밖종목"}]},
+                     {"theme": "게임", "tickers": [{"ticker": "111111.KQ", "name": "KG 이니시스"}]}]}
+    out = _js(["themePool", "themeSearchMatch"], f"""const p=themePool({json.dumps(sec)},{json.dumps(th)});
+const f=q=>p.filter(r=>themeSearchMatch(r,q)).map(r=>r.ticker);
+console.log(JSON.stringify([p.map(r=>[r.ticker,r.sub]),f('kg이니'),f('0933'),f('밖'),f('없음'),themePool(null,null)]))""")
+    assert out[0] == [["093320.KS", "데이터센터 (IT서비스)"], ["111111.KQ", "게임"], ["222222.KQ", "데이터센터"]]
+    assert out[1:] == [["111111.KQ"], ["093320.KS"], ["222222.KQ"], [], []]
