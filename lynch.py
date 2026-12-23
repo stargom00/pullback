@@ -64,6 +64,20 @@ def invalid(rec: dict) -> "str | None":
     return think_invalid(rec["think"]) if "think" in rec else None
 
 
+def main_day(bars: list, made_at: str) -> "dict | None":
+    """주인공(기사에 이름이 나온 종목)의 기사 날 반응 — v5.500, 표시 전용(채점과 무관).
+    bars = [(YYYY-MM-DD, 종가, 거래량)] 오름차순. 기사 날 = 기록한 날 이후(그날 포함) 첫 봉. 거래대금 = 종가×거래량(근사), 평소 = 앞 20봉 평균.
+    반환 {day, close, chg_pct, value_eok, value_x, last_day, since_pct}. 기사 날 봉이 아직 없거나 앞 봉이 없으면 None."""
+    i = next((k for k, b in enumerate(bars) if b[0] >= made_at[:10]), None)
+    if not i or not bars[i - 1][1]:
+        return None
+    d, c, v = bars[i]
+    prev = [b[1] * b[2] for b in bars[max(0, i - 20):i]]
+    avg = sum(prev) / len(prev) if len(prev) == 20 else 0
+    return {"day": d, "close": c, "chg_pct": round((c / bars[i - 1][1] - 1) * 100, 1), "value_eok": round(c * v / 1e8, 1),
+            "value_x": round(c * v / avg, 1) if avg else None, "last_day": bars[-1][0], "since_pct": round((bars[-1][1] / c - 1) * 100, 1)}
+
+
 def base_day(made_at: str, trading_days: list, made_is_trading: bool) -> "str | None":
     """기준일 — 위 규칙. 달력(made_is_trading = 기록한 날이 KR 거래일인가)으로 정한다 — 그날 봉이 아직 자료에 없어도 기준일은 그날이다
     (자료에 있는 날만 보고 고르면 장중 기록의 기준이 전날로 밀려, 이미 본 장중 흐름이 D1에 섞인다 — 2026-12-21 첫 실행에서 발견).

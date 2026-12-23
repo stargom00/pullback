@@ -175,3 +175,40 @@ def test_days_node():
     d, w = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert [(x["d"], [i["id"][-2:] for i in x["items"]], x["read"]) for x in d] == [("2026-12-23", ["01", "02"], 1), ("2026-12-22", ["01"], 0)]
     assert w == "12월 23일 수요일"
+
+
+def test_main_day():
+    b = [(f"2026-11-{i:02d}", 100.0, 1e6) for i in range(1, 22)] + [("2026-12-23", 110.0, 2e6), ("2026-12-24", 121.0, 1e6)]
+    m = ly.main_day(b, "2026-12-23T07:50:00+09:00")
+    assert m == {"day": "2026-12-23", "close": 110.0, "chg_pct": 10.0, "value_eok": 2.2, "value_x": 2.2, "last_day": "2026-12-24", "since_pct": 10.0}
+    assert ly.main_day(b, "2026-12-22T09:00:00+09:00")["day"] == "2026-12-23"          # 쉬는 날 기록 → 다음 봉
+    assert ly.main_day(b, "2026-12-25T09:00:00+09:00") is None and ly.main_day([], "2026-12-23T09:00:00+09:00") is None
+    assert ly.main_day(b[-2:], "2026-12-24T09:00:00+09:00")["value_x"] is None            # 앞 20봉이 없으면 배수는 비운다
+
+
+def test_main_api_exact_name(tmp_path, monkeypatch):
+    import app
+    import pandas as pd
+    rec = {"id": "2026-12-23-01", "made_at": "2026-12-23T07:50:00+09:00", "article": {"title": "t"}, "funnel": ["a", "b", "c"],
+           "picks": [{"code": "000000", "name": "n", "why": "w", "role": "장비"}], "think": THINK}
+    p = tmp_path / "picks.json"
+    p.write_text(json.dumps({"records": [{**rec, "named": ["엔비디아", "포스코 인터내셔널"]}, {**rec, "id": "2026-12-23-02", "named": ["포스코"]}]}), encoding="utf-8")
+    monkeypatch.setattr(app, "LYNCH_PICKS_PATH", str(p))
+    monkeypatch.setattr(app, "_LYNCH_MAIN_CACHE", {"key": None, "at": 0.0, "res": None})
+    monkeypatch.setattr(app, "_kr_name_rows", lambda: [{"name": "포스코인터내셔널", "ticker": "047050.KS", "value": 1}])
+    idx = pd.bdate_range(end="2026-12-23", periods=30)
+    c = [100.0] * 29 + [110.0]
+    monkeypatch.setattr(app.naver_kr, "fetch_history", lambda t, days=0: pd.DataFrame({"Open": c, "High": c, "Low": c, "Close": c, "Volume": [1e6] * 30}, index=idx))
+    monkeypatch.setattr(app, "confirmed_through_kr", lambda *a: "2026-12-22")
+    r = app._lynch_main_blocking()["main"]
+    assert list(r) == ["2026-12-23-01"] and r["2026-12-23-01"]["code"] == "047050"             # "포스코"만으로는 다른 회사일 수 있어 비운다
+    assert r["2026-12-23-01"]["react"]["chg_pct"] == 10.0 and r["2026-12-23-01"]["react"]["live"] is True
+
+
+def test_main_line_node():
+    if not shutil.which("node"):
+        pytest.skip("node 없음")
+    m = {"name": "a", "code": "1", "react": {"day": "2026-12-23", "chg_pct": 10.7, "value_eok": 1582.4, "value_x": 2.0, "last_day": "2026-12-24", "since_pct": -1.2, "live": False}}
+    js = _pure_js() + f"console.log(JSON.stringify([lyMain({json.dumps(m)}),lyMain({{react:null}})]))"
+    a, b = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert a == "12월 23일 +10.7%, 거래대금 1,582억 (평소의 2.0배), 그 뒤 -1.2%" and b == "아직 그날 가격이 없어요"

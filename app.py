@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.500 [바구니 "희토류" 17종목 — 사용자 2026-12-23 플스포 희토류 오전장 요약을 보냄, 넣을지 묻자 "응"] theme_baskets_seed.json tb2_rareearth(한 번 심음,
+  뿌리 테마 298) + themes_kr.json "희토류"(업종/테마 탭). 종목·코드는 naver 테마 298 목록 그대로.
+  기사 연결 /lynch "내 생각" 칸이 글 길이만큼 커진다 — 사용자 2026-12-23 "이거 한줄쓰기가 창이 작아서 안보여".
+  같은 화면 맨 위 "주인공" 칸(기사에 나온 상장 종목의 기사 날 등락·거래대금, GET /api/lynch/main) — "왜 포스코인터네셔널을 안보고 다른종목을봐?" → "응".
+  "고른 종목"은 "번질 후보"로 이름을 바꿈. 표시 전용(채점 규칙 그대로).
 v5.499 [기사 연결 /lynch — 사용자 2026-12-23 책 "투자 사고력을 키워주는 경제신문" 쪽을 보내며 "내가 아직 이런 사고 연결이 잘 안되니까 니가 공부해서 매일
   기사랑 연결지은 생각을 알려줘. 페이지를 만들어서 매일 내가 체크할수있게하는것도 좋고"] 피터린치 페이지에 "연결 생각" 탭(왜 · 앞으로 · 번지는 곳 · 반대로 · 확인할 것
   + 읽었어요 + 내 생각 한 줄). 글 = lynch_picks.json 레코드의 think(아침 07:47 예약 작업이 커밋), 읽음 = lynch_checks.json. GET /api/lynch/think ·
@@ -9769,7 +9774,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.499"
+VERSION = "v5.500"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23997,6 +24002,51 @@ async def lynch_think_api():
     ids = {r["id"] for r in keep}
     return JSONResponse({"ok": True, "today": datetime.now(KST).strftime("%Y-%m-%d"), "records": keep, "checks": [c for c in checks if c.get("id") in ids],
                          "bad": [r.get("id") for r in recs if "think" in r and ly.invalid(r)]})
+
+
+_LYNCH_MAIN_CACHE: dict = {"key": None, "at": 0.0, "res": None}
+
+
+def _lynch_main_blocking() -> dict:
+    """v5.500 기사 속 주인공 — 사용자 2026-12-23 "왜 포스코인터네셔널을 안보고 다른종목을봐?". named 가운데 이름이 국내 상장 종목과 정확히 같은 첫 종목."""
+    import lynch as ly
+    recs = sorted((r for r in _lynch_picks_load() if r.get("think") and not ly.invalid(r)), key=lambda r: r["id"], reverse=True)[:LYNCH_THINK_KEEP]
+    key = tuple(r["id"] for r in recs)
+    with _LYNCH_LOCK:
+        if _LYNCH_MAIN_CACHE["key"] == key and time.time() - _LYNCH_MAIN_CACHE["at"] < 180:
+            return _LYNCH_MAIN_CACHE["res"]
+    norm = lambda n: str(n).replace(" ", "").lower()          # noqa: E731
+    tick = {norm(r["name"]): r for r in _kr_name_rows()}
+    if not tick:
+        raise RuntimeError("종목 목록을 못 받음")
+    want = {r["id"]: next((tick[norm(n)] for n in r.get("named") or [] if norm(n) in tick), None) for r in recs}
+    bars, fail = {}, []
+    for t in {w["ticker"] for w in want.values() if w}:
+        try:
+            df = _downcast(naver_kr.fetch_history(t, days=150))
+            bars[t] = [(str(i.date()), float(c), float(v)) for i, c, v in zip(df.index, df["Close"], df["Volume"])]
+        except Exception as e:
+            fail.append(t)
+            print(f"[lynch-main] ⚠️ {t} 일봉 실패: {type(e).__name__}: {e}", flush=True)
+    done, out = str(confirmed_through_kr())[:10], {}
+    for r in recs:
+        w = want[r["id"]]
+        if w:
+            m = ly.main_day(bars.get(w["ticker"]) or [], r["made_at"])
+            out[r["id"]] = {"name": w["name"], "code": w["ticker"].split(".")[0], "react": {**m, "live": m["day"] > done} if m else None}
+    res = {"ok": True, "main": out, "fetch_fail": fail}
+    if not fail:
+        with _LYNCH_LOCK:
+            _LYNCH_MAIN_CACHE.update(key=key, at=time.time(), res=res)
+    return res
+
+
+@app.get("/api/lynch/main")
+async def lynch_main_api():
+    try:
+        return JSONResponse(_clean_nan(await asyncio.get_event_loop().run_in_executor(_executor, _lynch_main_blocking)))
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
 
 
 @app.put("/api/lynch/check/{rid}")
