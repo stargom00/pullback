@@ -14,6 +14,7 @@ from one_pick import REASONS as BUY_REASONS
 MOODS = ["충동", "불안", "보통", "신중", "계획대로"]               # 참고 화면의 5단계(왼쪽이 충동, 오른쪽이 차분) — 이름은 AI 판단
 SELL_REASONS = ["목표 도달", "손절 자리 깨짐", "흐름이 꺾임", "무서워서", "지루해서", "다른 종목 사려고", "계획대로"]     # AI 판단
 MAX_LEGS, MAX_PHOTOS, MAX_TEXT = 30, 6, 2000
+NOTE_TAGS, MAX_NOTE = ["복기", "생각", "메모"], 5000             # v5.495 거래 없이 쓰는 글(이름은 사용자 말 그대로, 길이는 AI 어림값)
 _EPS = 1e-9
 
 
@@ -43,6 +44,32 @@ def _legs(raw, label: str, today: str) -> "tuple[list, str | None]":
     return sorted(out, key=lambda x: x["d"]), None
 
 
+def _photos(b: dict) -> list:
+    return [p for p in b.get("photos") or [] if isinstance(p, str) and re.fullmatch(r"[0-9a-f]{24}", p)][:MAX_PHOTOS]
+
+
+def clean_note(b: dict, today: str) -> "tuple[dict | None, str | None]":
+    """v5.495 거래가 아닌 글(복기·생각·메모) → 저장할 모양. 종목은 붙여도 되고 안 붙여도 된다. diary.json에 kind="note"로 같이 산다."""
+    d, text, tag = str(b.get("d") or ""), str(b.get("text") or "").strip(), b.get("tag")
+    try:
+        date.fromisoformat(d)
+    except ValueError:
+        return None, "날짜를 골라 주세요"
+    if d > today:
+        return None, "날짜가 오늘보다 뒤예요"
+    if len(text) > MAX_NOTE:
+        return None, f"글이 너무 길어요({MAX_NOTE:,}자까지)"
+    photos = _photos(b)
+    if not text and not photos:
+        return None, "내용을 적어 주세요"
+    code, name = str(b.get("code") or "").strip().upper(), str(b.get("name") or "").strip()[:60]
+    kr = re.fullmatch(r"\d[0-9A-Z]{5}", code)
+    if code and (not name or not (kr or re.fullmatch(r"[A-Z][A-Z.\-]{0,6}", code))):
+        return None, "종목을 다시 골라 주세요"
+    return {"kind": "note", "d": d, "tag": tag if tag in NOTE_TAGS else "메모", "text": text, "code": code, "name": name if code else "",
+            "mkt": ("KR" if kr else "US") if code else "", "photos": photos}, None
+
+
 def clean(b: dict, today: str) -> "tuple[dict | None, str | None]":
     """화면이 보낸 기록 → 저장할 모양. (값, 오류). today는 KST 날짜."""
     code = str(b.get("code") or "").strip().upper()
@@ -58,7 +85,7 @@ def clean(b: dict, today: str) -> "tuple[dict | None, str | None]":
         return None, "산 가격과 수량을 넣어 주세요"
     mood = lambda v: v if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= len(MOODS) else None      # noqa: E731
     text = lambda k: str(b.get(k) or "").strip()[:MAX_TEXT]                                                      # noqa: E731
-    photos = [p for p in b.get("photos") or [] if isinstance(p, str) and re.fullmatch(r"[0-9a-f]{24}", p)][:MAX_PHOTOS]
+    photos = _photos(b)
     stop = _num(b.get("stop")) if str(b.get("stop") or "").strip() else None
     if str(b.get("stop") or "").strip() and stop is None:
         return None, "손절 가격은 숫자로 넣어 주세요"

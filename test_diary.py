@@ -79,6 +79,24 @@ def test_store_rules(store):
     assert st == 409 and j["code"] == "gone" and _c(app.diary_list())[1]["records"] == []
 
 
+def test_notes(store):
+    ok = {"kind": "note", "d": T, "tag": "복기", "text": " 급하게\n샀다 ", "code": "005930", "name": "삼성전자", "photos": ["a" * 24, "x"]}
+    n, err = diary.clean_note(ok, T)
+    assert not err and n["text"] == "급하게\n샀다" and n["mkt"] == "KR" and n["photos"] == ["a" * 24] and n["kind"] == "note"
+    m = diary.clean_note({"d": T, "text": "그냥", "tag": "<b>"}, T)[0]
+    assert (m["tag"], m["code"], m["name"], m["mkt"]) == ("메모", "", "", "")
+    for bad in ({"text": " "}, {"d": "2026-12-23"}, {"d": ""}, {"code": "<b>"}, {"name": ""}, {"text": "가" * 5001}):
+        assert diary.clean_note({**ok, "photos": [], **bad}, T)[1], bad                # 긴 글을 몰래 자르지 않고 알린다
+    assert _c(app.diary_put(1, Req({"record": base(), "base_rev": None})))[0] == 200
+    st, j = _c(app.diary_put(2, Req({"record": {**ok, "d": "2026-12-01"}, "base_rev": None})))
+    assert st == 200 and j["record"]["rev"] == 1 and "calc" not in j["record"]
+    v = _c(app.diary_list())[1]
+    assert [r["id"] for r in v["records"]] == [1] and [r["id"] for r in v["notes"]] == [2] and v["note_tags"] == diary.NOTE_TAGS
+    assert [h["code"] for h in app._held_items()] == ["005930"]                         # 글은 보유가 아니다
+    assert _c(app.diary_put(2, Req({"record": {**ok, "d": "2026-12-01", "text": "고침"}, "base_rev": 9})))[0] == 409
+    assert _c(app.diary_delete(2, Req(None)))[1]["deleted"] == 2 and "급하게" in (store / "del.log").read_text(encoding="utf-8")
+
+
 def test_broken_file_is_not_overwritten(store):
     (store / "diary.json").write_text("{깨짐", encoding="utf-8")
     assert _c(app.diary_put(1, Req({"record": base(), "base_rev": None})))[0] == 500 and _c(app.diary_list())[0] == 500
@@ -105,6 +123,7 @@ def test_wiring():
     assert {"/diary", "/api/diary", "/api/diary/{rid}"} <= paths and not any(p.startswith("/api/diary") for p in app._BOT_READ_EXACT_PATHS)
     s = open(app.__file__, encoding="utf-8").read()
     assert s.count('_daily_backup(DIARY_PATH, "diary"') == 2
+    assert "line-clamp" not in SRC                                               # 일지는 접지 않는다(사용자 2026-12-23)
     assert SRC.count("prompt(") == 0 and SRC.count("confirm(") == 0
 
 
@@ -123,3 +142,14 @@ def test_screen_functions():
     assert g == [{"k": "정배열", "n": 2, "win": 1, "avg": -20}]                  # 안 판 기록은 안 센다
     assert g3 == [None, None, "2026-12-01"] and gl == 35 and (n1, p1) == ("2027-01", "2025-12")
     assert (s1, s2, s3, s4, m) == ("+123만", "-4,500", "-$35.5", "+1,235만", "-1,200원") and pz == "0.0%"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_feed_shows_everything_of_month():
+    blk = SRC[SRC.index("// ── 순수 함수("):SRC.index("// ── 순수 함수 끝")]
+    r = {"id": 1, "mkt": "KR", "name": "가", "buys": [leg("2026-11-30", 100, 10), leg("2026-12-03", 90, 10)], "sells": [leg("2026-12-03", 110, 5), leg("2026-12-09", 120, 15)]}
+    r["calc"] = diary.calc(r)
+    notes = [{"id": 5, "d": "2026-12-09"}, {"id": 7, "d": "2026-12-09"}, {"id": 6, "d": "2026-12-20"}, {"id": 8, "d": "2026-11-01"}]
+    js = blk + f"const F=feed([{json.dumps(r)}],{json.dumps(notes)},'2026-12');console.log(JSON.stringify(F.map(x=>[x.d,x.trades.map(t=>[t.buys.length,t.sold.length,t.last]),x.notes.map(n=>n.id)])))"
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out == [["2026-12-20", [], [6]], ["2026-12-09", [[0, 1, True]], [7, 5]], ["2026-12-03", [[1, 1, False]], []]]

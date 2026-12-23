@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.495 [매매일지 — 펼쳐서 보기 · 복기/생각/메모 · 작은 달력] 사용자 2026-12-23 "접지말고 열려서 보이게 해주고, 매매기록말고 복기나 생각을 쓸수있게도해줘.
+  그냥 메모도 가능하도록" + "달력크기가 너무 크니까 줄여줘. 화면을 정렬해서 디자인적으로 정리해봐". 첫 탭 = 작은 달력·통계 + 그 달 일지 전부(글·사진 안 접음).
+  글은 diary.json에 kind="note"(diary.clean_note), GET /api/diary의 notes. 보유 목록은 note를 건너뛴다.
 v5.494 [눌림 추적 2번째 눌림부터 "과거 n%"를 뺌 — 그 비율은 첫 눌림만 잰 값이다(사용자 2026-12-22 "응"). /market · 봇 v3.36]
 v5.493 [홈 하늘에 나스닥·코스피·코스닥 — 사용자 2026-12-22 "저뒤 하늘에 코스닥만있는데, 나스닥 코스피 코스닥 다 해줘. 그래프도."] 산 세 줄기 = 지수
   60거래일(먼 산부터 나스닥·코스피·코스닥), 위에 등락률(넓은 화면은 지수도), 누르면 차트. /api/home-day의 kosdaq → indices 목록.
@@ -9755,7 +9758,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.494"
+VERSION = "v5.495"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -22172,6 +22175,8 @@ def _held_items() -> list:
     try:                                              # v5.492 매매일지에서 아직 안 판 것
         import diary
         for r in _rec_list_load(DIARY_PATH):
+            if r.get("kind") == "note":
+                continue
             c = diary.calc(r)
             if not c.get("open_qty"):
                 continue
@@ -24604,7 +24609,7 @@ _DIARY_LOCK = _threading.RLock()
 
 def _diary_view(r: dict) -> dict:
     import diary
-    return {**r, "calc": diary.calc(r)}
+    return dict(r) if r.get("kind") == "note" else {**r, "calc": diary.calc(r)}
 
 
 async def _json_dict(request: Request) -> dict:
@@ -24622,7 +24627,8 @@ async def diary_list():
         recs = _rec_list_load(DIARY_PATH)
     except (OSError, ValueError) as e:
         return JSONResponse({"ok": False, "error": f"일지 읽기 실패: {e}"}, status_code=500)
-    return JSONResponse(_clean_nan({"ok": True, "today": datetime.now(KST).strftime("%Y-%m-%d"), "records": [_diary_view(r) for r in recs],
+    return JSONResponse(_clean_nan({"ok": True, "today": datetime.now(KST).strftime("%Y-%m-%d"), "records": [_diary_view(r) for r in recs if r.get("kind") != "note"],
+                                    "notes": [_diary_view(r) for r in recs if r.get("kind") == "note"], "note_tags": diary.NOTE_TAGS,
                                     "moods": diary.MOODS, "buy_reasons": diary.BUY_REASONS, "sell_reasons": diary.SELL_REASONS}))
 
 
@@ -24673,7 +24679,8 @@ async def diary_put(rid: int, request: Request):
     b = await _json_dict(request)
     if not isinstance(b.get("record"), dict) or rid <= 0:
         return JSONResponse({"ok": False, "error": "저장할 기록이 없어요"}, status_code=400)
-    rec, err = diary.clean(b["record"], datetime.now(KST).strftime("%Y-%m-%d"))
+    fix = diary.clean_note if b["record"].get("kind") == "note" else diary.clean      # v5.495 거래 없이 쓰는 글
+    rec, err = fix(b["record"], datetime.now(KST).strftime("%Y-%m-%d"))
     if err:
         return JSONResponse({"ok": False, "error": err}, status_code=400)
     with _DIARY_LOCK:

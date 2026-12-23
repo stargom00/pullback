@@ -19,7 +19,8 @@ body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex S
 button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:2px solid var(--n-accent);outline-offset:2px}
 .wrap{max-width:560px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) 12px 28px}
-.bar{display:flex;align-items:center;gap:10px;margin:2px 4px 12px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:2px 4px 12px}
+.bar .seg{order:3;flex:1 0 100%;margin:0}.bar .gh{min-height:42px;border-radius:12px;background:var(--n-panel)}
 h1{font-family:'Jua','IBM Plex Sans KR',sans-serif;font-weight:400;font-size:25px;margin:0 auto 0 0}
 .pri{border:0;border-radius:12px;background:var(--n-accent);color:var(--on);font-weight:700;min-height:42px;padding:0 17px}
 .pri[disabled]{opacity:.5}
@@ -31,28 +32,46 @@ h1{font-family:'Jua','IBM Plex Sans KR',sans-serif;font-weight:400;font-size:25p
 .mut{color:var(--n-muted)}.sm{font-size:13px}.up{color:var(--up)}.dn{color:var(--dn)}.warn{color:var(--warn);font-weight:600}
 .num{font-variant-numeric:tabular-nums}
 /* 달력 */
-.mh{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center;margin-bottom:8px}
-.mh button{border:0;background:none;border-radius:12px;height:44px;font-size:24px;line-height:1;color:var(--n-muted)}
-.mh .m{font-size:14px;color:var(--n-muted);font-weight:600}
-.mh .t{font-family:'Jua','IBM Plex Sans KR',sans-serif;font-size:30px;line-height:1.15}
-.mh .t small{font-size:17px;margin-left:4px}
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
-.cal .w{text-align:center;font-size:12px;color:var(--n-muted);padding:2px 0 4px}
-.cal button{border:0;background:none;border-radius:11px;height:54px;padding:5px 0 0;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:14px;min-width:0}
+.mh{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;text-align:center}
+.mh button{border:0;background:none;border-radius:11px;height:40px;font-size:22px;line-height:1;color:var(--n-muted)}
+.mh .m{font-weight:700;font-size:16px}
+.mt{text-align:center;margin:0 0 8px;font-size:14px;color:var(--n-muted)}.mt b{font-size:17px;margin-left:5px;color:var(--n-text)}.mt b.up{color:var(--up)}.mt b.dn{color:var(--dn)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.cal .w{text-align:center;font-size:12px;color:var(--n-muted);padding:2px 0}
+.cal button{position:relative;border:0;background:none;border-radius:9px;height:42px;padding:3px 0 0;display:flex;flex-direction:column;align-items:center;font-size:13.5px;min-width:0}
 .cal button.out{visibility:hidden}
 .cal button.we{color:var(--n-muted)}
 .cal button.g{background:color-mix(in srgb,var(--up) 13%,transparent)}.cal button.l{background:color-mix(in srgb,var(--dn) 13%,transparent)}
 .cal button.today b{background:var(--n-accent);color:var(--on)}
-.cal button b{font-weight:500;min-width:24px;border-radius:8px;line-height:22px}
+.cal button b{font-weight:500;min-width:22px;border-radius:7px;line-height:20px}
 .cal button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--n-accent)}
-.cal i{font-style:normal;font-size:11px;font-weight:600;letter-spacing:-.4px;white-space:nowrap}
+.cal i{font-style:normal;font-size:11px;line-height:14px;font-weight:600;letter-spacing:-.5px;white-space:nowrap}
 .cal i.b{color:var(--n-muted);font-weight:500}
+.cal button.nt::after{content:"";position:absolute;right:5px;top:5px;width:5px;height:5px;border-radius:50%;background:var(--warn)}
+.key{display:flex;justify-content:center;gap:6px;align-items:center;margin:8px 0 0}.key::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--warn)}
+/* 메모 쓰는 칸 · 펼친 일지 */
+.note textarea{width:100%;min-height:78px;border:0;background:none;resize:none;font-size:16px;line-height:1.6;padding:2px 2px 6px;display:block;overflow:hidden}
+.note textarea:focus{outline:0}.note:focus-within{box-shadow:inset 0 0 0 2px var(--n-accent)}
+.tl{display:flex;flex-wrap:wrap;gap:7px;align-items:center}.tl .sp{flex:1}
+.tl .tg{min-height:36px;padding:0 13px;border-radius:999px;border:1px solid var(--n-line2);background:none;font-size:14px}.tl .tg[aria-pressed=true]{background:var(--n-accent);border-color:var(--n-accent);color:var(--on);font-weight:600}
+.tl input[type=date]{height:36px;border:1px solid var(--n-line2);border-radius:10px;background:none;padding:0 8px;font-size:14px;min-width:0}.tl .pri{min-height:36px;border-radius:10px;padding:0 18px}
+.tl label.gh{display:grid;place-items:center;cursor:pointer}.tl label.gh:focus-within{outline:2px solid var(--n-accent)}.tl label input{position:absolute;opacity:0;width:1px;height:1px}
+.sr{display:flex;gap:7px;margin:0 0 9px}.pill{display:inline-flex;align-items:center;gap:4px;font-weight:700}.pill button{border:0;background:none;min-width:36px;height:36px;color:var(--n-muted);font-size:18px}
+.dg{scroll-margin-top:12px}.dg>h2{font-size:15px;margin:18px 4px 8px;display:flex;align-items:baseline;gap:8px}.dg>h2 small{font-weight:500;color:var(--n-muted);font-size:13px}
+.dg.on>h2{color:var(--n-accent)}
+.en{background:var(--n-panel);border-radius:16px;padding:14px 16px 8px;margin-bottom:8px}
+.en .a{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.en .nm{font-weight:700;font-size:17px;overflow-wrap:anywhere}.en .nm>a:first-child{color:inherit;text-decoration:none}.en .v{font-weight:700;font-size:16px;white-space:nowrap}
+.en .tx{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-size:15.5px}
+.en .tx>b{display:block;font-size:13px;color:var(--n-muted);font-weight:600;line-height:1.5}
+.en .tag{font-size:13px;font-weight:700;color:var(--n-accent)}
+.pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:10px}.pics img{width:100%;max-height:420px;object-fit:contain;object-position:left top;border-radius:10px;display:block}
+.en .acts{justify-content:flex-end;margin-top:6px}.en .acts button{border:0;background:none;color:var(--n-muted);font-size:14px;font-weight:600;min-height:36px;padding:0 8px}
 /* 줄 */
 .rw{padding:11px 0;border-top:1px solid var(--n-line);cursor:pointer}.rw:first-of-type{border-top:0}
 .rw .a{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .rw .nm{font-weight:700;font-size:16px;min-width:0;overflow-wrap:anywhere}.rw .nm>a:first-child{color:inherit;text-decoration:none}
 .rw .v{font-weight:700;white-space:nowrap}
-.rw .why{margin:3px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rw .why{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .acts{display:flex;gap:7px;margin-top:8px}
 .gh{border:1px solid var(--n-line2);background:none;border-radius:10px;min-height:36px;padding:0 13px;font-weight:600;font-size:14px;white-space:nowrap;flex:none}
 .empty{text-align:center;padding:22px 0}.empty p{margin:0 0 14px;color:var(--n-muted)}
@@ -88,15 +107,17 @@ textarea.in{min-height:84px;resize:vertical;margin-top:10px;display:block}
 .err{color:var(--up);font-size:14px;font-weight:600}.err:empty{display:none}
 #msg:not(:empty){background:var(--n-panel);border-radius:12px;padding:10px 13px;margin-bottom:10px}
 .del{width:100%;border:0;background:none;color:var(--up);min-height:44px;font-weight:600}
-@media (min-width:860px){.wrap{max-width:1040px;padding-top:22px}.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;align-items:start}.cal button{height:74px;padding-top:8px;font-size:15px}.cal i{font-size:13px}.seg{max-width:420px}
+#p-cal{display:flex;flex-direction:column}#p-cal .side{display:contents}#cal{order:1}#p-cal .main{order:2}#sum{order:3;margin-top:10px}
+@media (min-width:860px){.wrap{max-width:1040px;padding-top:20px}.bar{margin:0 0 14px;gap:12px}.bar .seg{order:0;flex:0 0 330px}h1{margin:0 8px 0 0}.bar .sp{flex:1}
+ #p-cal{display:grid;grid-template-columns:320px minmax(0,1fr);gap:14px;align-items:start}#p-cal .side{display:block;position:sticky;top:14px;max-height:calc(100dvh - 84px);overflow:auto}#sum{margin-top:0}.dg:first-child>h2{margin-top:6px}
+ #p-list,#p-ana{max-width:720px}
  dialog{height:min(860px,94dvh);margin:auto;border-radius:20px;overflow:hidden}}
 </style></head>
 <body>
 <main class="wrap">
-  <div class="bar"><h1>매매일지</h1><button class="pri" onclick="openForm()">+ 쓰기</button></div>
-  <div class="seg" role="tablist"><button role="tab" data-t="cal" onclick="tab('cal')">달력</button><button role="tab" data-t="list" onclick="tab('list')">거래기록</button><button role="tab" data-t="ana" onclick="tab('ana')">분석</button></div>
+  <div class="bar"><h1>매매일지</h1><div class="seg" role="tablist"><button role="tab" data-t="cal" onclick="tab('cal')">일지</button><button role="tab" data-t="list" onclick="tab('list')">거래기록</button><button role="tab" data-t="ana" onclick="tab('ana')">분석</button></div><span class="sp"></span><button class="gh" onclick="goNote()">메모 쓰기</button><button class="pri" onclick="openForm()">+ 거래</button></div>
   <div id="msg" class="sm" role="status"></div>
-  <section id="p-cal" class="two"><div class="box" id="cal"></div><div><div class="box" id="day"></div><div class="box" id="sum"></div></div></section>
+  <section id="p-cal"><div class="side"><div class="box" id="cal"></div><div class="box" id="sum"></div></div><div class="main"><div class="box note" id="wr"></div><div id="feed"></div></div></section>
   <section id="p-list" hidden><input class="find" id="fq" placeholder="종목 이름으로 찾기" aria-label="종목 이름으로 찾기" oninput="drawList()"><div id="list"></div></section>
   <section id="p-ana" hidden><div id="ana"></div></section>
   <p class="foot"><a href="/#tab=추추일지">예전 일지 보기</a></p>
@@ -136,9 +157,14 @@ function sum(recs,ym,mkt){const o={pnl:0,cost:0,n:0,win:0};recs.forEach(r=>{if(r
 // 판 적 있는 종목 기록만 묶어서 평균 수익률(기록 하나 = 한 번)
 function group(recs,keys){const o={};recs.forEach(r=>{if(r.calc.pct==null)return;keys(r).forEach(k=>{const x=o[k]||(o[k]={k,n:0,win:0,t:0});x.n++;x.t+=r.calc.pct;if(r.calc.pct>0)x.win++})});
   return Object.values(o).map(x=>({k:x.k,n:x.n,win:x.win,avg:x.t/x.n}))}
+// 그 달 일지: 날짜마다 {거래(기록 하나가 하루에 한 장), 글}, 최근 날부터. 사진은 그 기록의 마지막 날에 한 번만
+function feed(recs,notes,ym){const o={},g=d=>o[d]||(o[d]={d,trades:[],notes:[]}),on=d=>d.slice(0,7)===ym;
+  recs.forEach(r=>{const ds=[...new Set([...r.buys,...r.sells].map(x=>x.d))].sort();ds.filter(on).forEach(d=>g(d).trades.push({r,buys:r.buys.filter(b=>b.d===d),sold:(r.calc.sold||[]).filter(b=>b.d===d),last:d===ds[ds.length-1]}))});
+  notes.filter(n=>on(n.d)).forEach(n=>g(n.d).notes.push(n));
+  return Object.values(o).map(x=>({...x,notes:x.notes.sort((a,b)=>b.id-a.id)})).sort((a,b)=>a.d<b.d?1:-1)}
 // ── 순수 함수 끝 ──
 const $=id=>document.getElementById(id),EM=['🔥','😰','😐','🤔','🧘'],MIN_N=20;
-let J=null,YM='',SEL='',PX={},F=null,dirty=false,armX=false,armD=false,busy=0;
+let J=null,YM='',SEL='',PX={},F=null,dirty=false,armX=false,armD=false;
 const kst=()=>new Date(Date.now()+324e5).toISOString().slice(0,10);
 function nameLink(r){return `<a href="https://www.tradingview.com/chart/?symbol=${r.mkt==='KR'?'KRX:':''}${encodeURIComponent(r.code)}" target="_blank" rel="noopener">${esc(r.name)}</a>`}
 async function api(u,o){const r=await fetch(u,{cache:'no-store',...o});let j;try{j=await r.json()}catch(e){throw new Error('서버 응답을 못 읽었어요 ('+r.status+')')}if(!j.ok){const e=new Error(j.error||'실패 ('+r.status+')');e.code=j.code;throw e}return j}
@@ -148,32 +174,65 @@ function tab(t){['cal','list','ana'].forEach(k=>{$('p-'+k).hidden=k!==t});docume
 function mkts(){const s=new Set(J.records.map(r=>r.mkt));return ['KR','US'].filter(m=>s.has(m)).length?['KR','US'].filter(m=>s.has(m)):['KR']}
 function drawCal(){const D=byDay(J.records),t=J.today,[y,m]=YM.split('-').map(Number);
   const tot=mkts().map(k=>[k,sum(J.records,YM,k)]).filter(([k,s],i,a)=>s.n||a.length===1);
-  const head=(tot.length?tot:[['KR',{pnl:0}]]).map(([k,s])=>`<div class="t num ${cl(s.pnl)}">${s.pnl?money(s.pnl,k):price(0,k)}${s.pct!=null?`<small>${pct(s.pct)}</small>`:''}</div>`).join('');
-  $('cal').innerHTML=`<div class="mh"><button aria-label="이전 달" onclick="mv(-1)">‹</button><div><div class="m">${y}년 ${m}월에 번 돈</div>${head}</div><button aria-label="다음 달" onclick="mv(1)">›</button></div><div class="cal">`+
+  const head=(tot.length?tot:[['KR',{pnl:0}]]).map(([k,s])=>`<b class="num ${cl(s.pnl)}">${s.pnl?money(s.pnl,k):price(0,k)}</b>`).join('');
+  const N=new Set(J.notes.map(n=>n.d));
+  $('cal').innerHTML=`<div class="mh"><button aria-label="이전 달" onclick="mv(-1)">‹</button><div class="m">${y}년 ${m}월</div><button aria-label="다음 달" onclick="mv(1)">›</button></div><p class="mt">번 돈${head}</p><div class="cal">`+
    [...'일월화수목금토'].map(w=>`<div class="w">${w}</div>`).join('')+grid(YM).map((d,i)=>{if(!d)return '<button class="out" disabled tabindex="-1"></button>';
-    const x=D[d],ks=x?Object.keys(x.pnl):[],main=ks.length?x.pnl[ks[0]]:0,lab=x?[...ks.map(k=>money(x.pnl[k],k)),x.buys?'매수 '+x.buys+'건':''].filter(Boolean).join(', '):'';
-    return `<button class="${i%7%6?'':'we'} ${d===t?'today':''} ${ks.length===1?(main>0?'g':main<0?'l':''):''}" aria-pressed="${d===SEL}" aria-label="${md(d)} ${lab}" onclick="pick('${d}')"><b>${+d.slice(8)}</b>${ks.map(k=>`<i class="num ${cl(x.pnl[k])}">${short(x.pnl[k],k)}</i>`).join('')}${x&&!ks.length?'<i class="b">매수</i>':''}</button>`}).join('')+'</div>'}
-function mv(n){YM=shiftYm(YM,n);SEL=J.today.slice(0,7)===YM?J.today:YM+'-01';draw()}
-function pick(d){SEL=d;drawCal();drawDay()}
-function drawDay(){const rows=[];J.records.forEach(r=>{r.buys.filter(b=>b.d===SEL).forEach(b=>rows.push([r,`<div class="a"><span class="nm">${nameLink(r)}</span><span class="v">샀음</span></div><div class="mut sm num">${price(b.px,r.mkt)} × ${qtyT(b.qty)}${r.buy_mood?`, ${EM[r.buy_mood-1]} ${esc(J.moods[r.buy_mood-1])}`:''}</div>${r.buy_why?`<div class="why sm">${esc(r.buy_why)}</div>`:''}`]));
-   (r.calc.sold||[]).filter(b=>b.d===SEL).forEach(b=>rows.push([r,`<div class="a"><span class="nm">${nameLink(r)}</span><span class="v num ${cl(b.pnl)}">${money(b.pnl,r.mkt)} ${pct(b.pct)}</span></div><div class="mut sm num">${price(b.px,r.mkt)} × ${qtyT(b.qty)} 팔았음${r.sell_mood?`, ${EM[r.sell_mood-1]} ${esc(J.moods[r.sell_mood-1])}`:''}</div>${r.sell_why?`<div class="why sm">${esc(r.sell_why)}</div>`:''}`]))});
-  $('day').innerHTML=`<h2>${md(SEL)}</h2>`+(rows.length?rows.map(([r,h])=>`<div class="rw" data-id="${r.id}">${h}</div>`).join(''):`<div class="empty"><p>${SEL>J.today?'아직 오지 않은 날이에요.':'이날은 거래가 없어요.'}</p>${SEL>J.today?'':`<button class="gh" onclick="openForm(null,{d:'${SEL}'})">이날 거래 쓰기</button>`}</div>`)}
+    const x=D[d],ks=x?Object.keys(x.pnl):[],main=ks.length?x.pnl[ks[0]]:0,lab=x?[...ks.map(k=>money(x.pnl[k],k)),x.buys?'매수 '+x.buys+'건':''].filter(Boolean).join(', '):'',nt=N.has(d);
+    return `<button class="${i%7%6?'':'we'} ${d===t?'today':''} ${nt?'nt':''} ${ks.length===1?(main>0?'g':main<0?'l':''):''}" aria-pressed="${d===SEL}" aria-label="${md(d)} ${lab}${nt?' 글 있음':''}" onclick="pick('${d}')"><b>${+d.slice(8)}</b>${ks.map(k=>`<i class="num ${cl(x.pnl[k])}">${short(x.pnl[k],k)}</i>`).join('')}${x&&!ks.length?'<i class="b">매수</i>':''}</button>`}).join('')+'</div>'+([...N].some(d=>d.slice(0,7)===YM)?'<p class="key mut sm">글을 쓴 날</p>':'')}
+function mv(n){YM=shiftYm(YM,n);SEL=J.today.slice(0,7)===YM?J.today:YM+'-01';setD();draw()}
+function pick(d){SEL=d;setD();drawCal();drawFeed();const g=$('d-'+d);if(g)g.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
+const pics=(P,n)=>P&&P.length?`<div class="pics">${P.map((p,i)=>`<a href="/api/diary/photo/${p}" target="_blank" rel="noopener"><img src="/api/diary/photo/${p}" loading="lazy" alt="${esc(n)} 사진 ${i+1}"></a>`).join('')}</div>`:'';
+function whyT(r,s,h){const t=[(r[s+'_mood']?EM[r[s+'_mood']-1]+' '+J.moods[r[s+'_mood']-1]:''),...(r[s+'_reasons']||[])].filter(Boolean).join(', '),w=r[s+'_why'];return t||w?`<div class="tx"><b>${h}${t?': '+esc(t):''}</b>${esc(w)}</div>`:''}
+function card(x){const r=x.r,p=x.sold.reduce((a,b)=>a+b.pnl,0),c=x.sold.reduce((a,b)=>a+b.cost,0);
+  return `<article class="en"><div class="a"><span class="nm">${nameLink(r)}</span><span class="v num ${x.sold.length?cl(p):''}">${x.sold.length?`${money(p,r.mkt)} ${pct(p/c*100)}`:'샀음'}</span></div><div class="mut sm num">${[...x.buys.map(b=>`매수 ${price(b.px,r.mkt)} × ${qtyT(b.qty)}`),...x.sold.map(b=>`매도 ${price(b.px,r.mkt)} × ${qtyT(b.qty)}`)].join('<br>')}${x.buys.length&&r.stop?`<br>손절 ${price(r.stop,r.mkt)}`:''}</div>${x.buys.length?whyT(r,'buy','산 이유'):''}${x.sold.length?whyT(r,'sell','판 이유'):''}${x.last?pics(r.photos,r.name):''}<div class="acts"><button data-review="${r.id}">복기 쓰기</button><button data-edit="${r.id}">고치기</button></div></article>`}
+function noteC(n){if(ED&&ED.id===n.id)return `<div class="box note" id="ed"></div>`;return `<article class="en"><div class="a"><span><span class="tag">${esc(n.tag)}</span>${n.code?` <span class="nm">${nameLink(n)}</span>`:''}</span></div>${n.text?`<div class="tx">${esc(n.text)}</div>`:''}${pics(n.photos,n.name||n.tag)}<div class="acts"><button data-nedit="${n.id}">고치기</button></div></article>`}
+const DOW=d=>'일월화수목금토'[new Date(d+'T00:00:00Z').getUTCDay()];
+function drawFeed(){const L=feed(J.records,J.notes,YM),has=L.some(x=>x.d===SEL);
+  $('feed').innerHTML=(!has&&L.length&&SEL!==J.today?`<p class="mut sm" style="margin:12px 4px 0">${md(SEL)}에는 쓴 것이 없어요.</p>`:'')+(L.length?L.map(x=>`<section class="dg ${x.d===SEL?'on':''}" id="d-${x.d}"><h2>${md(x.d)} <small>${DOW(x.d)}요일</small></h2>${x.trades.map(card).join('')}${x.notes.map(noteC).join('')}</section>`).join(''):`<div class="empty"><p>${+YM.slice(5)}월에 쓴 일지가 없어요. 위 칸에 적거나 거래를 추가하면 여기에 펼쳐져요.</p></div>`);
+  if(ED&&$('ed'))composer($('ed'),ED)}
 function drawSum(){const M=mkts();$('sum').innerHTML='<h2>수익 통계</h2>'+M.map(k=>{const a=sum(J.records,YM,k),b=sum(J.records,null,k),c=(l,f)=>`<tr><td>${l}</td>${[a,b].map(s=>`<td class="num ${f(s)[1]||''}">${f(s)[0]}</td>`).join('')}</tr>`;
   return `<table><tr><th>${M.length>1?(k==='KR'?'국장':'미장'):''}</th><th>${+YM.slice(5)}월</th><th>전체</th></tr>`+c('번 돈',s=>[s.pnl?money(s.pnl,k):price(0,k),cl(s.pnl)])+c('수익률',s=>[s.pct==null?'–':pct(s.pct),cl(s.pct)])+c('판 횟수',s=>[s.n+'번'])+c('그중 번 것',s=>[s.n?`${s.win}번 (${Math.round(s.win/s.n*100)}%)`:'–'])+'</table>'}).join('')+'<p class="mut sm" style="margin:8px 0 0">수수료와 세금은 빼지 않은 값이에요.</p>'}
 function drawList(){const q=$('fq').value.trim().toLowerCase(),R=J.records.filter(r=>!q||r.name.toLowerCase().includes(q)||r.code.toLowerCase().includes(q));
   const last=r=>[...r.buys,...r.sells].map(x=>x.d).sort().pop(),by=(a,b)=>last(b)<last(a)?-1:last(b)>last(a)?1:b.id-a.id,op=R.filter(r=>r.calc.open_qty).sort(by),cd=R.filter(r=>!r.calc.open_qty).sort(by);
   const why=r=>{const t=[...(r.buy_reasons||[]),r.buy_why].filter(Boolean).join(', ');return (r.buy_mood?EM[r.buy_mood-1]+' ':'')+(esc(t)||(r.buy_mood?esc(J.moods[r.buy_mood-1]):''))};
   const oh=r=>{const p=PX[r.code],g=p?(p/r.calc.avg-1)*100:null;return `<div class="rw" data-id="${r.id}"><div class="a"><span class="nm">${nameLink(r)}</span><span class="v num ${cl(g)}">${g==null?'<span class="mut sm">지금 가격 –</span>':`${money((p-r.calc.avg)*r.calc.open_qty,r.mkt)} ${pct(g)}`}</span></div><div class="mut sm num">평균 ${price(r.calc.avg,r.mkt)} × ${qtyT(r.calc.open_qty)}${r.stop?`, 손절 ${price(r.stop,r.mkt)}`:''}${r.stop&&p&&p<=r.stop?' <span class="warn">손절 자리 아래</span>':''}</div><div class="why sm">${why(r)}</div><div class="acts"><button class="gh" data-sell="${r.id}">팔았어요</button><button class="gh" data-more="${r.id}">더 샀어요</button></div></div>`};
-  const ch=r=>`<div class="rw" data-id="${r.id}"><div class="a"><span class="nm">${nameLink(r)}</span><span class="v num ${cl(r.calc.pnl)}">${money(r.calc.pnl,r.mkt)} ${pct(r.calc.pct)}</span></div><div class="mut sm num">${md(r.buys[0].d)} ~ ${md(last(r))}, ${price(r.calc.buy_avg,r.mkt)} → ${price(r.sells.reduce((a,x)=>a+x.px*x.qty,0)/r.sells.reduce((a,x)=>a+x.qty,0),r.mkt)}</div><div class="why sm">${why(r)}</div></div>`;
+  const ch=r=>`<div class="rw" data-id="${r.id}"><div class="a"><span class="nm">${nameLink(r)}</span><span class="v num ${cl(r.calc.pnl)}">${money(r.calc.pnl,r.mkt)} ${pct(r.calc.pct)}</span></div><div class="mut sm num">${md(r.buys[0].d)} ~ ${md(last(r))}, ${price(r.calc.buy_avg,r.mkt)} → ${price(r.sells.reduce((a,x)=>a+x.px*x.qty,0)/r.sells.reduce((a,x)=>a+x.qty,0),r.mkt)}</div><div class="why sm">${why(r)}</div>${r.sell_why?`<div class="why sm">판 이유: ${esc(r.sell_why)}</div>`:''}<div class="acts"><button class="gh" data-review="${r.id}">복기 쓰기</button></div></div>`;
   $('list').innerHTML=(op.length?`<div class="box"><h2>들고 있는 종목</h2>${op.map(oh).join('')}</div>`:'')+(cd.length?`<div class="box"><h2>다 판 종목</h2>${cd.map(ch).join('')}</div>`:'')||
    `<div class="box empty"><p>${q?'그 이름의 기록이 없어요.':'아직 기록이 없어요. 첫 거래를 적어 보세요.'}</p>${q?'':'<button class="gh" onclick="openForm()">첫 거래 쓰기</button>'}</div>`}
 function drawAna(){const R=J.records,n=R.filter(r=>r.calc.pct!=null).length;if(!n){$('ana').innerHTML='<div class="box empty"><p>판 기록이 생기면 어떤 마음, 어떤 이유로 샀을 때 벌었는지 보여 드려요.</p></div>';return}
   const T=(h,rows,ord)=>{if(!rows.length)return '';rows.sort(ord||((a,b)=>b.n-a.n||b.avg-a.avg));return `<div class="box"><h2>${h}</h2><table><tr><th></th><th>기록</th><th>번 것</th><th>평균</th></tr>${rows.map(x=>`<tr><td>${esc(x.k)}</td><td class="num">${x.n}</td><td class="num">${x.win}</td><td class="num ${cl(x.avg)}">${pct(x.avg)}</td></tr>`).join('')}</table></div>`};
   const mo=k=>J.moods.map((m,i)=>EM[i]+' '+m),L=mo(),mg=f=>T(f==='buy_mood'?'살 때 마음':'팔 때 마음',group(R,r=>r[f]?[L[r[f]-1]]:[]),(a,b)=>L.indexOf(a.k)-L.indexOf(b.k));
   $('ana').innerHTML=(n<MIN_N?`<div class="box sm"><span class="warn">판 기록 ${n}개.</span> <span class="mut">${MIN_N}개쯤 쌓이기 전에는 우연일 수 있으니 참고만 하세요.</span></div>`:'')+mg('buy_mood')+T('산 이유',group(R,r=>r.buy_reasons||[]))+mg('sell_mood')+T('판 이유',group(R,r=>r.sell_reasons||[]))+T('종목',group(R,r=>[r.name]))}
-function draw(){drawCal();drawDay();drawSum();drawList();drawAna()}
+function draw(){drawCal();drawFeed();drawSum();drawList();drawAna()}
 async function prices(){const o=J?J.records.filter(r=>r.calc.open_qty):[];if(!o.length)return;try{const r=await fetch('/api/prices',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tickers:[...new Set(o.map(r=>r.code+(r.mkt==='KR'?'.KS':'')))]})});const j=await r.json();for(const k in j.prices||{})PX[k.replace(/\.KS$/,'')]=j.prices[k];drawList()}catch(e){}}
-document.querySelector('main').addEventListener('click',e=>{if(e.target.closest('a'))return;const s=e.target.closest('[data-sell]'),m=e.target.closest('[data-more]'),w=e.target.closest('[data-id]');const id=+(s?s.dataset.sell:m?m.dataset.more:w?w.dataset.id:0);if(id)openForm(J.records.find(r=>r.id===id),{sell:!!s,more:!!m})});
+document.querySelector('main').addEventListener('click',e=>{if(e.target.closest('a'))return;const at=k=>{const x=e.target.closest(`[data-${k}]`);return x?+x.dataset[k]:0},rec=id=>J.records.find(r=>r.id===id);let id;
+  if(id=at('review')){const r=rec(id);goNote({tag:'복기',code:r.code,name:r.name,mkt:r.mkt});return}
+  if(id=at('nedit')){const o=J.notes.find(n=>n.id===id);ED=JSON.parse(JSON.stringify(o));drawFeed();const t=$('ed').querySelector('textarea');t.focus();return}
+  if(id=at('sell')){openForm(rec(id),{sell:1});return}if(id=at('more')){openForm(rec(id),{more:1});return}if(id=at('edit')||at('id'))openForm(rec(id))});
+
+// ── 메모 쓰는 칸(새 글 = W, 고치는 글 = ED) ──
+let W=null,ED=null;
+const blank=()=>({id:0,d:J.today,tag:'생각',text:'',code:'',name:'',mkt:'',photos:[]});
+function keep(){try{const e=!W.text&&!W.code&&!W.photos.length;e?localStorage.removeItem('diaryDraft'):localStorage.setItem('diaryDraft',JSON.stringify(W))}catch(e){}}
+function setD(){if(W&&SEL<=J.today){W.d=SEL;const i=$('wr').querySelector('[type=date]');if(i)i.value=SEL}}
+function goNote(o){if(!J)return;tab('cal');if(o){Object.assign(W,o);W.d=J.today;keep();composer($('wr'),W)}$('wr').scrollIntoView({block:'center'});$('wr').querySelector('textarea').focus()}
+function composer(e,N){const nw=N===W,ch=()=>{if(nw)keep()};let arm=false;
+  e.innerHTML=`<p class="err" role="alert" style="margin:0 0 6px"></p><div class="st"></div><textarea maxlength="5000" aria-label="복기, 생각, 메모" placeholder="오늘 든 생각, 복기, 아무 메모나 적어 보세요">${esc(N.text)}</textarea><div class="ph" style="margin:0 0 10px"></div><div class="tl">${J.note_tags.map(t=>`<button class="tg" aria-pressed="${N.tag===t}">${esc(t)}</button>`).join('')}<input type="date" aria-label="날짜" max="${J.today}" value="${esc(N.d)}"><button class="gh sk">+ 종목</button><label class="gh pu"><span>+ 사진</span><input type="file" accept="image/*" multiple></label><span class="sp"></span>${nw?'':'<button class="gh rm">지우기</button><button class="gh no">취소</button>'}<button class="pri ok">저장</button></div>`;
+  const q=c=>e.querySelector(c),t=q('textarea'),er=x=>{q('.err').textContent=x?x.message||String(x):''},fit=()=>{t.style.height='auto';t.style.height=Math.max(78,t.scrollHeight)+'px'};
+  t.oninput=()=>{N.text=t.value;fit();ch()};fit();q('[type=date]').onchange=x=>{N.d=x.target.value;ch()};
+  e.querySelectorAll('.tg').forEach((b,i)=>b.onclick=()=>{N.tag=J.note_tags[i];ch();e.querySelectorAll('.tg').forEach((x,k)=>x.setAttribute('aria-pressed',k===i))});
+  const st=open=>{const s=q('.st');q('.sk').hidden=!!(N.code||open);if(N.code){s.innerHTML=`<span class="pill">${esc(N.name)}<button aria-label="종목 떼기">×</button></span>`;s.querySelector('button').onclick=()=>{N.code=N.name=N.mkt='';ch();st()};return}
+    s.innerHTML=open?'<div class="sr"><input class="in" placeholder="삼성전자, 005930, NVDA" aria-label="종목 이름이나 코드" autocomplete="off" enterkeyhint="search"><button class="gh">찾기</button></div>':'';if(!open)return;
+    const n=s.querySelector('input'),go=async()=>{const v=n.value.trim();if(!v)return st();er();try{const j=await api('/api/diary/find?q='+encodeURIComponent(v));Object.assign(N,{code:j.code,name:j.name,mkt:j.mkt});ch();st()}catch(x){er(x)}};n.onkeydown=x=>{if(x.key==='Enter'&&!x.isComposing){x.preventDefault();go()}};s.querySelector('button').onclick=go;n.focus()};
+  st();q('.sk').onclick=()=>st(true);
+  const ph=()=>{q('.ph').hidden=!N.photos.length;q('.ph').innerHTML=N.photos.map((p,i)=>`<div><img src="/api/diary/photo/${p}" alt="붙인 사진 ${i+1}"><button aria-label="사진 ${i+1} 빼기">×</button></div>`).join('');q('.ph').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{N.photos.splice(i,1);ch();ph()});q('.pu').hidden=N.photos.length>=6;q('.pu span').textContent=UP.get(N)?'올리는 중…':'+ 사진'};
+  ph();q('.pu input').onchange=x=>{const f=[...x.target.files];x.target.value='';upload(N,f,()=>{ch();if(e.isConnected&&q('.ph'))ph()},er)};
+  if(!nw){q('.no').onclick=()=>{ED=null;drawFeed()};q('.rm').onclick=async()=>{if(!arm){arm=true;q('.rm').textContent='정말 지울까요?';return}try{await api('/api/diary/'+N.id,{method:'DELETE'});J.notes=J.notes.filter(n=>n.id!==N.id);ED=null;draw()}catch(x){er(x)}}}
+  q('.ok').onclick=async()=>{const b=q('.ok');er();if(UP.get(N)){er('사진을 올리는 중이에요. 잠깐 뒤에 저장해 주세요.');return}b.disabled=true;b.textContent='저장 중';
+    try{if(!N.id)N.id=Date.now();const {rev,updated_at,...rec}=N;const j=await send('/api/diary/'+N.id,'PUT',{record:{...rec,kind:'note'},base_rev:rev??null}),i=J.notes.findIndex(n=>n.id===j.record.id);
+      i<0?J.notes.push(j.record):J.notes[i]=j.record;SEL=j.record.d;YM=SEL.slice(0,7);if(nw){W=blank();keep();W.d=SEL;composer(e,W)}else ED=null;draw();const g=$('d-'+SEL);if(g&&g.getBoundingClientRect().top>innerHeight-90)g.scrollIntoView({block:'nearest'})}
+    catch(x){er(x.code==='conflict'||x.code==='gone'?x.message+'. 글을 복사해 두고 새로고침해 주세요.':x);b.disabled=false;b.textContent='저장'}}}
 
 // ── 쓰기 창 ──
 const leg=(d,qty)=>({d:d||J.today,px:'',qty:qty||''});
@@ -206,18 +265,20 @@ function fWhy(){const blk=(id,s,h,h2,ph,rs)=>{const e=$(id);e.hidden=s==='sell'&
   e.querySelectorAll('.chips button').forEach((b,i)=>b.onclick=()=>{const L=F[s+'_reasons'],k=L.indexOf(rs[i]);k<0?L.push(rs[i]):L.splice(k,1);touch();b.setAttribute('aria-pressed',k<0)});
   e.querySelector('textarea').oninput=x=>{F[s+'_why']=x.target.value;touch()};if(s==='buy')$('fs').oninput=x=>{F.stop=x.target.value;touch()}};
   blk('fBuyWhy','buy','살 때 마음','왜 샀어요?','예: 박스 위를 거래량 싣고 뚫었다',J.buy_reasons);blk('fSellWhy','sell','팔 때 마음','왜 팔았어요?','예: 5일선이 깨져서 계획대로 정리',J.sell_reasons)}
-function fPh(){const e=$('fPh');e.innerHTML=F.photos.map((p,i)=>`<div><a href="/api/diary/photo/${p}" target="_blank" rel="noopener"><img src="/api/diary/photo/${p}" alt="붙인 사진 ${i+1}"></a><button aria-label="사진 ${i+1} 빼기">×</button></div>`).join('')+(F.photos.length<6?`<label>${busy?'올리는 중…':'+ 사진'}<input type="file" accept="image/*" multiple></label>`:'');
+function fPh(){const e=$('fPh');e.innerHTML=F.photos.map((p,i)=>`<div><a href="/api/diary/photo/${p}" target="_blank" rel="noopener"><img src="/api/diary/photo/${p}" alt="붙인 사진 ${i+1}"></a><button aria-label="사진 ${i+1} 빼기">×</button></div>`).join('')+(F.photos.length<6?`<label>${UP.get(F)?'올리는 중…':'+ 사진'}<input type="file" accept="image/*" multiple></label>`:'');
   e.querySelectorAll('div button').forEach((b,i)=>b.onclick=()=>{F.photos.splice(i,1);touch();fPh()});const n=e.querySelector('input');if(n)n.onchange=()=>addPh([...n.files])}
 function shrink(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const k=Math.min(1,1600/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?ok(b):no(new Error('사진을 줄이지 못했어요')),'image/jpeg',.82)};i.onerror=()=>{URL.revokeObjectURL(u);no(new Error('이 사진은 열 수 없어요'))};i.src=u})}
-async function addPh(fs){const form=F;busy++;$('er').textContent='';fPh();try{for(const f of fs){if(form.photos.length>=6)break;const j=await api('/api/diary/photo',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:await shrink(f)});if(!form.photos.includes(j.id))form.photos.push(j.id);if(form===F)touch()}}catch(e){if(form===F)fail(e)}busy--;if(form===F)fPh()}
+const UP=new WeakMap();
+async function upload(O,fs,after,er){UP.set(O,(UP.get(O)||0)+1);er();after();try{for(const f of fs){if(O.photos.length>=6)break;const j=await api('/api/diary/photo',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:await shrink(f)});if(!O.photos.includes(j.id))O.photos.push(j.id)}}catch(e){er(e)}UP.set(O,UP.get(O)-1);after()}
+function addPh(fs){const form=F;upload(form,fs,()=>{if(form===F){touch();fPh()}},e=>{if(form===F){$('er').textContent='';if(e)fail(e)}})}
 function fail(e){$('er').textContent=e.message||String(e);document.querySelector('.db').scrollTop=0}
-async function save(){const b=$('sv');if(b.disabled)return;$('er').textContent='';if(busy){fail(new Error('사진을 올리는 중이에요. 잠깐 뒤에 저장해 주세요.'));return}b.disabled=true;b.textContent='저장 중';
+async function save(){const b=$('sv');if(b.disabled)return;$('er').textContent='';if(UP.get(F)){fail(new Error('사진을 올리는 중이에요. 잠깐 뒤에 저장해 주세요.'));return}b.disabled=true;b.textContent='저장 중';
   try{if(!F.code&&$('fq2')&&$('fq2').value.trim()&&!await find())throw new Error('종목을 먼저 찾아 주세요');const {calc,rev,updated_at,...rec}=F;const j=await send('/api/diary/'+F.id,'PUT',{record:rec,base_rev:rev??null});
     const i=J.records.findIndex(r=>r.id===j.record.id);i<0?J.records.push(j.record):J.records[i]=j.record;dirty=false;$('dlg').close();
     const L=[...j.record.buys,...j.record.sells].map(x=>x.d).sort().pop();SEL=L;YM=L.slice(0,7);draw();prices()}
   catch(e){if(e.code==='conflict'||e.code==='gone'){fail(new Error(e.message+'. 닫고 다시 열어 주세요.'));load()}else fail(e)}b.disabled=false;b.textContent='저장'}
 async function del(){const b=$('del');if(!armD){armD=true;b.textContent='정말 지울까요? 한 번 더 누르면 지워져요';return}try{await api('/api/diary/'+F.id,{method:'DELETE'});J.records=J.records.filter(r=>r.id!==F.id);dirty=false;$('dlg').close();draw()}catch(e){fail(e)}}
-async function load(){try{J=await api('/api/diary');$('msg').textContent=''}catch(e){$('msg').textContent='일지를 못 불러왔어요: '+e.message;return false}if(!YM){YM=J.today.slice(0,7);SEL=J.today}draw();return true}
+async function load(){try{J=await api('/api/diary');$('msg').textContent=''}catch(e){$('msg').textContent='일지를 못 불러왔어요: '+e.message;return false}if(!YM){YM=J.today.slice(0,7);SEL=J.today}if(!W){W=blank();try{const d=JSON.parse(localStorage.getItem('diaryDraft')||'null');if(d&&Array.isArray(d.photos))W={...W,...d,d:J.today}}catch(e){}composer($('wr'),W)}draw();return true}
 (async()=>{const h=location.hash.slice(1);tab(['cal','list','ana'].includes(h)?h:'cal');const add=new URLSearchParams(location.search).get('add');if(!await load())return;prices();if(add){history.replaceState(null,'',location.pathname+location.hash);openForm(null,{add:1});$('fq2').value=add;find(add)}})();
 </script>
 <script src="/static/ui.js?v=5.492" defer></script>
