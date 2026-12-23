@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.497 [매매일지에 ATR 자동 — 사용자 2026-12-23 "atr을 자동으로 붙여줄수있어? 매매일지쓸때 종목 넣으면"] 종목을 넣으면 14일 ATR(Wilder, 첫 매수일 전날까지
+  확정 일봉), 손절 가격 옆에 평균 매수가에서 %·ATR 몇 배·깨지면 잃는 돈, 누르면 채워지는 ATR 1.5·2·3배 자리(배수는 Claude 제안, 1.5 = 스캐너 손절폭 기준).
+  일지 카드·거래기록에도 표시(옛 기록 포함). GET /api/diary/atr · diary.atr. 저장하지 않는다. 표시 전용.
 v5.496 [매매일지 저장 버튼이 사라지던 것 — 사용자 2026-12-23 "매매일지 썼는데 완료버튼이 없어"] 원인: 숨긴 사진 입력(position:absolute)의 기준이 창(dialog)이라
   "+ 사진"을 누르면 창 자체가 밀려 머리줄(저장)이 위로 나갔다 → 기준을 버튼으로(label relative) + 창은 overflow:clip. 맨 아래에도 저장 버튼.
 v5.495 [매매일지 — 펼쳐서 보기 · 복기/생각/메모 · 작은 달력] 사용자 2026-12-23 "접지말고 열려서 보이게 해주고, 매매기록말고 복기나 생각을 쓸수있게도해줘.
@@ -9760,7 +9763,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.496"
+VERSION = "v5.497"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -24664,6 +24667,53 @@ async def diary_find(q: str = ""):
     if not q.strip():
         return JSONResponse({"ok": False, "error": "종목 이름이나 코드를 넣어 주세요"})
     return JSONResponse(await asyncio.get_event_loop().run_in_executor(_executor, _diary_find_blocking, q.strip()))
+
+
+_DIARY_ATR_CACHE: dict = {}
+
+
+def _diary_atr_blocking(code: str, d: str) -> dict:
+    """v5.497 산 날 **전날까지** 확정된 일봉으로 ATR — 살 때 알 수 있던 값이라 나중에 다시 봐도 같다. 미장 가격은 배당 미조정(실제 체결가와 비교)."""
+    import diary
+    us = not code[0].isdigit()
+    through = _lp_watch_mod().confirmed_through("US" if us else "KR", datetime.now(KST).isoformat())
+    last = min(through, (datetime.fromisoformat(d) - timedelta(days=1)).strftime("%Y-%m-%d"))
+    key = (code, last)
+    if key in _DIARY_ATR_CACHE:
+        return _DIARY_ATR_CACHE[key]
+    start = datetime.fromisoformat(last) - timedelta(days=400)            # 14일 평균이 충분히 자리 잡는 길이(AI 판단)
+    try:
+        if us:
+            df = yf.Ticker(code.replace(".", "-")).history(start=start.strftime("%Y-%m-%d"), interval="1d", auto_adjust=False)
+        else:
+            df = naver_kr.fetch_history(code + ".KS", days=(datetime.now(KST).replace(tzinfo=None) - start).days)
+    except Exception as e:
+        print(f"[diary-atr] {code} 일봉 실패: {e}")
+        df = None
+    if df is None or df.empty:
+        return {"ok": False, "error": "일봉을 못 받아서 ATR을 못 구했어요"}
+    df = df[[str(i)[:10] <= last for i in df.index]]                      # 확정·산 날 전까지 먼저 자르고 정제한다(뒤의 거래정지가 앞을 지우지 않게)
+    df = _downcast(df) if len(df) else df
+    r = diary.atr([(str(i)[:10], float(x.High), float(x.Low), float(x.Close)) for i, x in df.iterrows()]) if df is not None and len(df) else None
+    if not r:
+        return {"ok": False, "error": "상장한 지 얼마 안 돼 ATR이 없어요"}
+    if len(_DIARY_ATR_CACHE) > 500:
+        _DIARY_ATR_CACHE.clear()
+    _DIARY_ATR_CACHE[key] = out = {"ok": True, **r}
+    return out
+
+
+@app.get("/api/diary/atr")
+async def diary_atr(code: str = "", d: str = ""):
+    import re
+    code = code.strip().upper()
+    try:
+        datetime.strptime(d, "%Y-%m-%d")
+    except ValueError:
+        d = ""
+    if not d or not re.fullmatch(r"\d[0-9A-Z]{5}|[A-Z][A-Z.\-]{0,6}", code):
+        return JSONResponse({"ok": False, "error": "종목과 날짜가 필요해요"}, status_code=400)
+    return JSONResponse(_clean_nan(await asyncio.get_event_loop().run_in_executor(_executor, _diary_atr_blocking, code, d)))
 
 
 @app.post("/api/diary/calc")

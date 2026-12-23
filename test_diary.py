@@ -155,3 +155,33 @@ def test_feed_shows_everything_of_month():
     js = blk + f"const F=feed([{json.dumps(r)}],{json.dumps(notes)},'2026-12');console.log(JSON.stringify(F.map(x=>[x.d,x.trades.map(t=>[t.buys.length,t.sold.length,t.last]),x.notes.map(n=>n.id)])))"
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out == [["2026-12-20", [], [6]], ["2026-12-09", [[0, 1, True]], [7, 5]], ["2026-12-03", [[1, 1, False]], []]]
+
+
+def test_atr():
+    bars = [("2026-01-%02d" % i, 110, 100, 105) for i in range(1, 16)]
+    assert diary.atr(bars[:14]) is None and diary.atr(bars)["atr"] == 10
+    up = diary.atr(bars + [("2026-01-16", 150, 140, 145)])                    # 갭: 어제 종가 105 → 고가 150 = 45
+    assert abs(up["atr"] - (10 * 13 + 45) / 14) < 1e-9 and up["day"] == "2026-01-16" and abs(up["pct"] - up["atr"] / 145 * 100) < 1e-9
+
+
+def test_atr_uses_only_bars_before_buy_day(monkeypatch):
+    import pandas as pd
+    idx = pd.bdate_range("2026-11-02", "2026-12-23")
+    df = pd.DataFrame({"Open": 100.0, "High": 105.0, "Low": 95.0, "Close": 100.0, "Volume": 1.0}, index=idx)
+    df.loc["2026-12-22":, "High"] = 500.0                                     # 산 날과 그 뒤는 크게 튀어도 안 섞인다
+    monkeypatch.setattr(app.naver_kr, "fetch_history", lambda t, days=0: df.copy())
+    monkeypatch.setattr(app, "_DIARY_ATR_CACHE", {})
+    r = app._diary_atr_blocking("005930", "2026-12-22")
+    assert r["ok"] and r["day"] == "2026-12-21" and abs(r["atr"] - 10) < 1e-6
+    monkeypatch.setattr(app.naver_kr, "fetch_history", lambda t, days=0: None)
+    assert app._diary_atr_blocking("000660", "2026-12-22")["ok"] is False and len(app._DIARY_ATR_CACHE) == 1      # 실패는 캐시하지 않는다
+    assert _c(app.diary_atr("<b>", "2026-12-22"))[0] == 400 and _c(app.diary_atr("005930", "x"))[0] == 400
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_stop_distance():
+    blk = SRC[SRC.index("// ── 순수 함수("):SRC.index("// ── 순수 함수 끝")]
+    js = blk + """const x=stopDist(109766,'101,900',5246,3);console.log(JSON.stringify([x,distT(x,'KR'),stopDist(100,'',5,1),stopDist(null,90,5,1),distT(stopDist(100,90,null,0),'KR'),distT(stopDist(100,101,5,1),'KR'),tick(101897,'KR'),tick(3563,'KR'),tick(12.349,'US'),tick(200000,'KR')]))"""
+    x, t, n1, n2, t2, t3, k1, k2, k3, k4 = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert round(x["pct"], 1) == -7.2 and round(x["x"], 2) == 1.5 and x["pnl"] == -23598 and t == "-7.2%, ATR 1.5배, 깨지면 -23,598원"
+    assert n1 is None and n2 is None and t2 == "-10.0%" and t3 == "평균 매수가보다 위" and [k1, k2, k3, k4] == [101800, 3560, 12.34, 200000]

@@ -15,6 +15,7 @@ MOODS = ["충동", "불안", "보통", "신중", "계획대로"]               #
 SELL_REASONS = ["목표 도달", "손절 자리 깨짐", "흐름이 꺾임", "무서워서", "지루해서", "다른 종목 사려고", "계획대로"]     # AI 판단
 MAX_LEGS, MAX_PHOTOS, MAX_TEXT = 30, 6, 2000
 NOTE_TAGS, MAX_NOTE = ["복기", "생각", "메모"], 5000             # v5.495 거래 없이 쓰는 글(이름은 사용자 말 그대로, 길이는 AI 어림값)
+ATR_N = 14                                                     # 트레이딩뷰 기본값
 _EPS = 1e-9
 
 
@@ -95,6 +96,18 @@ def clean(b: dict, today: str) -> "tuple[dict | None, str | None]":
            "sell_reasons": [r for r in SELL_REASONS if r in (b.get("sell_reasons") or [])] if sells else [],
            "sell_why": text("sell_why") if sells else "", "photos": photos}
     return (None, err) if (err := calc(rec).get("error")) else (rec, None)
+
+
+def atr(bars: list) -> "dict | None":
+    """v5.497 일봉 [(날짜, 고가, 저가, 종가)] 오래된 순 → {atr, pct, day}. 14일 Wilder(첫 값은 14개 단순평균) = 트레이딩뷰 기본 ATR과 같은 식.
+    스캐너 카드의 atr(14일 중앙값, scanner.atr)과는 정의가 달라 값이 조금 다르다. 15봉이 안 되면 None."""
+    tr = [max(h - lo, abs(h - pc), abs(lo - pc)) for (_, _, _, pc), (_, h, lo, _) in zip(bars, bars[1:])]
+    if len(tr) < ATR_N:
+        return None
+    v = sum(tr[:ATR_N]) / ATR_N
+    for x in tr[ATR_N:]:
+        v = (v * (ATR_N - 1) + x) / ATR_N
+    return {"atr": v, "pct": v / bars[-1][3] * 100, "day": bars[-1][0]}
 
 
 def calc(rec: dict) -> dict:
