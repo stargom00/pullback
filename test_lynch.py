@@ -122,3 +122,56 @@ def test_wired():
     assert hub.count('href="/lynch"') == 1
     src = open(os.path.join(HERE, "app.py"), encoding="utf-8").read()
     assert src.count("await _maybe_collect_lynch_news()") == 1
+
+
+THINK = {"one": "한 줄", "why": "왜", "next": "앞", "counter": "반대", "watch": "확인", "spread": [{"path": "a", "names": "b"}]}
+
+
+def test_think_rules():
+    assert ly.think_invalid(THINK) is None and ly.think_invalid({**THINK, "word": {"t": "PNG", "m": "배관 가스"}}) is None
+    for bad in ({"one": ""}, {"why": "가" * 171}, {"spread": []}, {"spread": [{"path": "a"}]}, {"counter": None}, {"word": {"t": "x"}}):
+        assert ly.think_invalid({**THINK, **bad}), bad
+    good = {"id": "x", "made_at": "2026-12-21T11:05:00+09:00", "article": {"title": "t"}, "funnel": ["a", "b", "c"],
+            "picks": [{"code": "000000", "name": "n", "why": "w", "role": "장비"}]}
+    assert ly.invalid({**good, "think": THINK}) is None and ly.invalid({**good, "think": {}}) and ly.invalid({**good, "think": None})
+
+
+def test_check_store(tmp_path, monkeypatch):
+    import asyncio
+    import app
+    rec = {"id": "2026-12-23-06", "made_at": "2026-12-23T12:40:00+09:00", "article": {"title": "t"}, "funnel": ["a", "b", "c"],
+           "picks": [{"code": "000000", "name": "n", "why": "w", "role": "장비"}], "think": THINK}
+    p = tmp_path / "picks.json"
+    p.write_text(json.dumps({"records": [rec, {**rec, "id": "2026-12-23-01", "think": {}}, {k: v for k, v in rec.items() if k != "think"} | {"id": "2026-12-23-02"}]}), encoding="utf-8")
+    monkeypatch.setattr(app, "LYNCH_PICKS_PATH", str(p))
+    monkeypatch.setattr(app, "LYNCH_CHECKS_PATH", str(tmp_path / "c.json"))
+
+    class Rq:
+        def __init__(self, b):
+            self.b = b
+
+        async def json(self):
+            return self.b
+
+    def put(rid, b):
+        r = asyncio.run(app.lynch_check_put(rid, Rq(b)))
+        return r.status_code, json.loads(r.body)
+    g = lambda: json.loads(asyncio.run(app.lynch_think_api()).body)          # noqa: E731
+    assert [r["id"] for r in g()["records"]] == ["2026-12-23-06"] and g()["bad"] == ["2026-12-23-01"]
+    st, j = put("2026-12-23-06", {"note": " 재사용이면 덜 만들지 않나 "})
+    assert st == 200 and j["record"]["note"] == "재사용이면 덜 만들지 않나" and j["record"]["rev"] == 1
+    first = j["record"]["read_at"]
+    assert put("2026-12-23-06", {"note": "x", "base_rev": None})[0] == 409                  # 낡은 화면이 덮지 않는다
+    assert put("2026-12-23-06", {"note": "y", "base_rev": 1})[1]["record"]["read_at"] == first
+    assert put("2026-12-23-02", {"note": ""})[0] == 404 and put("2026-12-23-06", {"note": "가" * 501, "base_rev": 2})[0] == 400
+    assert g()["checks"][0]["note"] == "y"
+    assert not any("lynch/check" in x or "lynch/think" in x for x in app._BOT_READ_EXACT_PATHS)
+
+
+def test_days_node():
+    if not shutil.which("node"):
+        pytest.skip("node 없음")
+    js = _pure_js() + "console.log(JSON.stringify([lyDays([{id:'2026-12-22-01'},{id:'2026-12-23-02'},{id:'2026-12-23-01'}],[{id:'2026-12-23-02'}]),lyDay('2026-12-23')]))"
+    d, w = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert [(x["d"], [i["id"][-2:] for i in x["items"]], x["read"]) for x in d] == [("2026-12-23", ["01", "02"], 1), ("2026-12-22", ["01"], 0)]
+    assert w == "12월 23일 수요일"

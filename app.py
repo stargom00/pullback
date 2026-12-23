@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.499 [기사 연결 /lynch — 사용자 2026-12-23 책 "투자 사고력을 키워주는 경제신문" 쪽을 보내며 "내가 아직 이런 사고 연결이 잘 안되니까 니가 공부해서 매일
+  기사랑 연결지은 생각을 알려줘. 페이지를 만들어서 매일 내가 체크할수있게하는것도 좋고"] 피터린치 페이지에 "연결 생각" 탭(왜 · 앞으로 · 번지는 곳 · 반대로 · 확인할 것
+  + 읽었어요 + 내 생각 한 줄). 글 = lynch_picks.json 레코드의 think(아침 07:47 예약 작업이 커밋), 읽음 = lynch_checks.json. GET /api/lynch/think ·
+  PUT /api/lynch/check/{id}(로그인). 홈 이름 "피터린치" → "기사 연결". 성적·채점 규칙은 그대로.
 v5.498 [매매일지 하루 안 순서 = 거래와 글을 섞어 나중에 쓴 것부터 + 쓴 시각 — 사용자 2026-12-23 "A로"(거래만 먼저 쓴 게 위였던 것 통일)]
   거래 줄마다 처음 저장한 시각 at(ms)을 남긴다(고쳐도 그대로). 옛 줄은 기록을 만든 날의 것만 시각을 안다. 시각은 체결이 아니라 저장한 때.
 v5.497 [매매일지에 ATR 자동 — 사용자 2026-12-23 "atr을 자동으로 붙여줄수있어? 매매일지쓸때 종목 넣으면"] 종목을 넣으면 14일 ATR(Wilder, 첫 매수일 전날까지
@@ -9765,7 +9769,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.498"
+VERSION = "v5.499"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -23974,6 +23978,47 @@ async def lynch_news_api(days: int = 3):
         return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
     keep = sorted(d)[-max(1, min(days, LYNCH_NEWS_KEEP_DAYS)):]
     return JSONResponse({"ok": True, "days": {k: d[k] for k in reversed(keep)}, "n_days": len(d)})
+
+
+# v5.499 기사 연결 생각 확인 — 사용자 2026-12-23 "매일 기사랑 연결지은 생각을 알려줘. 페이지를 만들어서 매일 내가 체크할수있게".
+# 생각 글은 lynch_picks.json 레코드의 think(레포), 읽음·내 한 줄은 lynch_checks.json(영구 볼륨, 레코드 단위 rev).
+LYNCH_CHECKS_PATH = _resolve_persistent_path("lynch_checks.json")
+LYNCH_THINK_KEEP = 40            # 화면에 내려주는 최근 생각 수(AI 어림값)
+
+
+@app.get("/api/lynch/think")
+async def lynch_think_api():
+    import lynch as ly
+    try:
+        recs, checks = _lynch_picks_load(), _rec_list_load(LYNCH_CHECKS_PATH)
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"읽기 실패: {e}"}, status_code=500)
+    keep = sorted((r for r in recs if r.get("think") and not ly.invalid(r)), key=lambda r: r["id"], reverse=True)[:LYNCH_THINK_KEEP]
+    ids = {r["id"] for r in keep}
+    return JSONResponse({"ok": True, "today": datetime.now(KST).strftime("%Y-%m-%d"), "records": keep, "checks": [c for c in checks if c.get("id") in ids],
+                         "bad": [r.get("id") for r in recs if "think" in r and ly.invalid(r)]})
+
+
+@app.put("/api/lynch/check/{rid}")
+async def lynch_check_put(rid: str, request: Request):
+    """읽음 표시 + 내 생각 한 줄(로그인 필요 — 봇 경로에 넣지 않는다)."""
+    b = await _json_dict(request)
+    if rid not in {r.get("id") for r in _lynch_picks_load() if r.get("think")}:
+        return JSONResponse({"ok": False, "error": "없는 글이에요"}, status_code=404)
+    note = str(b.get("note") or "").strip()
+    if len(note) > 500:
+        return JSONResponse({"ok": False, "error": "500자까지 적을 수 있어요"}, status_code=400)
+    try:
+        with _LYNCH_LOCK:
+            recs = _rec_list_load(LYNCH_CHECKS_PATH)
+            old = next((c for c in recs if c.get("id") == rid), None)
+            st, payload, changed = _rev_store_put(recs, rid, {"id": rid, "note": note, "read_at": (old or {}).get("read_at") or datetime.now(KST).isoformat(timespec="seconds")},
+                                                  b.get("base_rev"))
+            if changed:
+                _rec_list_write(LYNCH_CHECKS_PATH, recs)
+    except (OSError, ValueError, TypeError) as e:
+        return JSONResponse({"ok": False, "error": f"저장 실패: {e}"}, status_code=500)
+    return JSONResponse(payload, status_code=st)
 
 
 @app.get("/lynch")

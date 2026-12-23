@@ -21,6 +21,28 @@ PHASE_LATE = "후반 · 3차 이상"
 ROLES = ("직접", "부품·소재", "장비", "인프라", "2차 수혜", "피해")   # 깔때기 끝 종목이 기사와 어떤 줄로 이어지나
 
 
+THINK_MAX = {"one": 60, "why": 170, "next": 170, "counter": 170, "watch": 90}      # 글자 수 상한 — 길면 안 읽힌다(사용자 선호 "한눈에", 숫자는 AI 어림값)
+
+
+def think_invalid(t) -> "str | None":
+    """v5.499 기사 연결 생각(책 238~239쪽의 질문: 왜 · 앞으로 · 어디로 번지나 · 다르게 읽으면) 검사."""
+    if not isinstance(t, dict):
+        return "think는 dict"
+    for k, n in THINK_MAX.items():
+        v = t.get(k)
+        if not isinstance(v, str) or not v.strip():
+            return f"think.{k} 없음"
+        if len(v) > n:
+            return f"think.{k}가 {n}자를 넘음({len(v)})"
+    sp = t.get("spread")
+    if not isinstance(sp, list) or not 1 <= len(sp) <= 4 or any(not isinstance(x, dict) or not x.get("path") or not x.get("names") for x in sp):
+        return "think.spread는 {path, names} 1~4개"
+    w = t.get("word")
+    if w is not None and (not isinstance(w, dict) or not w.get("t") or not w.get("m")):
+        return "think.word는 {t, m}"
+    return None
+
+
 def invalid(rec: dict) -> "str | None":
     """lynch_picks.json 한 건 검사 — 문제 있으면 사유."""
     for k in ("id", "made_at", "article", "funnel", "picks"):
@@ -39,7 +61,7 @@ def invalid(rec: dict) -> "str | None":
             return f"role은 {ROLES} 중 하나"
         if p.get("dir", "up") not in ("up", "down"):
             return "dir은 up/down"
-    return None
+    return think_invalid(rec["think"]) if "think" in rec else None
 
 
 def base_day(made_at: str, trading_days: list, made_is_trading: bool) -> "str | None":

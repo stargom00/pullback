@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>피터린치 종목</title>
+<title>기사 연결</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="스캐너">
 <link rel="manifest" href="/static/manifest.json">
@@ -34,13 +34,27 @@ a.nm{color:var(--n-text);font-weight:600;text-decoration:none}
 .why{font-size:12px;color:var(--n-muted)}
 .note{font-size:12px;color:var(--n-muted);margin-top:6px}
 .news li{margin:3px 0;font-size:13px}.news a{color:var(--n-text);text-decoration:none}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--n-line);border-radius:12px;padding:3px;margin:12px 0 0;max-width:360px}.seg button{border:0;background:none;color:var(--n-muted);font:inherit;font-weight:600;min-height:38px;border-radius:10px;cursor:pointer}.seg button[aria-selected=true]{background:var(--n-panel);color:var(--n-text)}
+.dayh{display:flex;justify-content:space-between;align-items:baseline;margin:20px 2px 0;font-weight:700;font-size:15px}.dayh span{font-weight:500;color:var(--n-muted);font-size:13px}
+.tk{background:var(--n-panel);border-radius:16px;padding:16px;margin-top:10px}.tk.done{opacity:.82}
+.tk .src{font-size:13px;color:var(--n-muted)}.tk .src a{color:var(--n-muted)}
+.tk h2{font-size:18px;line-height:1.4;margin:3px 0 12px;word-break:keep-all}
+.tk dl{margin:0;display:grid;grid-template-columns:76px 1fr;gap:9px 10px;font-size:15px;line-height:1.55}.tk dt{color:var(--n-accent);font-weight:700}.tk dd{margin:0;word-break:keep-all;overflow-wrap:anywhere}.tk dd p{margin:0 0 4px}.tk dd small{display:block;color:var(--n-muted);font-size:13px}
+.tk .wd{margin:12px 0 0;padding:9px 12px;background:var(--n-bg);border-radius:10px;font-size:14px}
+.tk .me{display:flex;gap:8px;margin-top:14px;align-items:flex-end}.tk textarea{flex:1;min-width:0;font:inherit;font-size:16px;color:inherit;background:var(--n-bg);border:1px solid var(--n-line2);border-radius:11px;padding:9px 11px;min-height:44px;resize:vertical}
+.tk .ok{border:0;border-radius:11px;background:var(--n-accent);color:var(--n-panel);font:inherit;font-weight:700;min-height:44px;padding:0 15px;cursor:pointer;white-space:nowrap}.tk.done .ok{background:none;border:1px solid var(--n-line2);color:var(--n-text)}
+.tk .st{font-size:13px;color:var(--n-muted);margin:7px 0 0}.tk .st.bad{color:var(--up);font-weight:600}
+:focus-visible{outline:2px solid var(--n-accent);outline-offset:2px}
 details summary{cursor:pointer;color:var(--n-accent);font-size:13px}
 .help{font-size:12px;color:var(--n-muted)}
 </style></head>
 <body data-ui-help="1">
 <div class="wrap">
-<h1>🔎 피터린치 종목</h1>
-<p class="sub">기사 → 큰 흐름 → 섹터 → 세부 → 종목. 기록한 뒤 주가가 어떻게 갔나(코스닥 대비)와 지금 위치.</p>
+<h1>기사 연결</h1>
+<p class="sub">Claude가 매일 아침 기사를 읽고 종목까지 이어 본 생각이에요.</p>
+<div class="seg" role="tablist"><button role="tab" data-t="think" onclick="tab('think')">연결 생각</button><button role="tab" data-t="score" onclick="tab('score')">고른 종목 성적</button></div>
+<section id="p-think"><div id="think"><p class="sub" style="margin-top:14px">불러오는 중…</p></div></section>
+<section id="p-score" hidden>
 <div class="box help">
   <b>읽는 법</b> — 플스포 37강 「관점 투자법」 깔때기를 Claude가 매일 연습한 기록이에요. 기사에 이름이 나온 종목은 빼고, 깔때기로 <b>새로 찾은 종목만</b> 채점해요.
   기준 = 기록한 날 종가(장 시작 전 기록이면 전날 종가) → D1·D5·D20 = 그 뒤 1·5·20번째 거래일 종가. 초과 = 종목 − 코스닥.
@@ -50,6 +64,7 @@ details summary{cursor:pointer;color:var(--n-accent);font-size:13px}
 <div id="sum" class="box"><span class="mut">불러오는 중…</span></div>
 <div id="recs"></div>
 <div class="box"><details><summary>📰 쌓이는 기사(훈련 재료 — 한 시간에 한 번 주요 뉴스)</summary><div id="news" class="news mut">불러오는 중…</div></details></div>
+</section>
 </div>
 <script>
 // ── 순수 함수(test_lynch.py가 node로 실행) ─────────────────────────────
@@ -75,6 +90,10 @@ function lyRet(o,dir){
   return{t:(o.ret>0?'+':'')+o.ret.toFixed(1)+'% ('+(o.ex>0?'+':'')+o.ex.toFixed(1)+')',c:ex>0?'up':ex<0?'dn':''};
 }
 function lyAgg(a){if(!a||!a.n)return'—';return(a.ex>0?'+':'')+a.ex.toFixed(2)+'%p · 맞힘 '+a.win_pct+'% · '+a.n+'건'}
+// 생각 글을 날짜별로(최근 날부터, 하루 안은 번호순) + 읽은 수
+function lyDays(recs,checks){const C={};checks.forEach(c=>C[c.id]=c);const o={};recs.forEach(r=>{const d=r.id.slice(0,10);(o[d]||(o[d]={d,items:[],read:0})).items.push(r);if(C[r.id])o[d].read++});
+  return Object.values(o).map(x=>({...x,items:x.items.sort((a,b)=>a.id<b.id?-1:1)})).sort((a,b)=>a.d<b.d?1:-1)}
+function lyDay(d){const x=d.split('-');return `${+x[1]}월 ${+x[2]}일 ${'일월화수목금토'[new Date(d+'T00:00:00Z').getUTCDay()]}요일`}
 // ── 화면 ───────────────────────────────────────────────────────────
 function rowHTML(p){
   const b=(p.baskets||[])[0];
@@ -107,7 +126,22 @@ async function load(){
     document.getElementById('news').innerHTML=ds.length?ds.map(d=>`<div style="margin-top:6px"><b>${lyEsc(d)}</b><ul>${n.days[d].map(a=>`<li><a href="${/^https:\/\//.test(a.url)?lyEsc(a.url):'#'}" target="_blank" rel="noopener">${lyEsc(a.title)}</a> <span class="mut">${lyEsc(a.src||'')} ${lyEsc((a.dt||'').slice(8,10))}:${lyEsc((a.dt||'').slice(10,12))}</span></li>`).join('')}</ul></div>`).join(''):'아직 쌓인 기사가 없어요(서버가 한 시간에 한 번 모아요).';
   }catch(e){document.getElementById('news').textContent='⚠️ '+e.message}
 }
-load();
+let T=null;
+function tkHTML(r){const t=r.think,a=r.article||{},c=T.checks.find(x=>x.id===r.id),ok=/^https:\/\//.test(a.url||'');
+  return `<article class="tk ${c?'done':''}" data-id="${lyEsc(r.id)}"><div class="src">${lyEsc(a.source||'')} ${ok?`<a href="${lyEsc(a.url)}" target="_blank" rel="noopener">${lyEsc(a.title)}</a>`:lyEsc(a.title)}</div><h2>${lyEsc(t.one)}</h2>
+  <dl><dt>왜?</dt><dd>${lyEsc(t.why)}</dd><dt>앞으로</dt><dd>${lyEsc(t.next)}</dd><dt>번지는 곳</dt><dd>${t.spread.map(s=>`<p>${lyEsc(s.path)}<small>${lyEsc(s.names)}</small></p>`).join('')}</dd><dt>반대로</dt><dd>${lyEsc(t.counter)}</dd><dt>확인할 것</dt><dd>${lyEsc(t.watch)}</dd><dt>고른 종목</dt><dd>${r.picks.map(p=>`<a class="nm ui-nochip" href="https://www.tradingview.com/chart/?symbol=KRX:${encodeURIComponent(p.code)}" target="_blank" rel="noopener">${lyEsc(p.name)}</a>${p.dir==='down'?' (내림)':''}`).join(', ')}<small>맞았는지는 성적 탭에서 확인해요</small></dd></dl>
+  ${t.word?`<p class="wd"><b>${lyEsc(t.word.t)}</b> ${lyEsc(t.word.m)}</p>`:''}
+  <div class="me"><textarea rows="1" maxlength="500" aria-label="내 생각 한 줄" placeholder="내 생각 한 줄 (비워도 돼요)">${lyEsc(c?c.note:'')}</textarea><button class="ok">${c?'고쳐 저장':'읽었어요'}</button></div><p class="st" role="status">${c?`${+c.read_at.slice(5,7)}월 ${+c.read_at.slice(8,10)}일 ${c.read_at.slice(11,16)}에 읽음`:''}</p></article>`}
+function drawThink(){const D=lyDays(T.records,T.checks);document.getElementById('think').innerHTML=(D.length&&D[0].d!==T.today?'<p class="sub" style="margin:14px 2px 0">오늘 글은 아직 없어요. 거래일 아침 8시쯤 올라와요.</p>':'')+(D.map(x=>`<div class="dayh">${lyDay(x.d)}<span>${x.items.length}개 중 ${x.read}개 읽음</span></div>${x.items.map(tkHTML).join('')}`).join('')||'<div class="box mut">아직 글이 없어요.</div>')+(T.bad.length?`<p class="sub">⚠️ 형식 오류로 숨긴 글 ${T.bad.length}개</p>`:'')}
+document.getElementById('think').addEventListener('click',async e=>{const b=e.target.closest('.ok');if(!b)return;const k=b.closest('.tk'),id=k.dataset.id,c=T.checks.find(x=>x.id===id),st=k.querySelector('.st');b.disabled=true;
+  try{const r=await fetch('/api/lynch/check/'+encodeURIComponent(id),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({note:k.querySelector('textarea').value,base_rev:c?c.rev:null})}),j=await r.json();
+    if(!j.ok)throw new Error(j.code==='conflict'?'다른 기기에서 먼저 저장했어요. 새로고침해 주세요':j.error||'저장 실패');T.checks=T.checks.filter(x=>x.id!==id).concat(j.record);
+    const n=document.createElement('div');n.innerHTML=tkHTML(T.records.find(x=>x.id===id));k.replaceWith(n.firstElementChild);const D=lyDays(T.records,T.checks);document.querySelectorAll('.dayh span').forEach((s,i)=>s.textContent=`${D[i].items.length}개 중 ${D[i].read}개 읽음`)}
+  catch(x){st.textContent=x.message;st.className='st bad';b.disabled=false}});
+async function loadThink(){try{const j=await (await fetch('/api/lynch/think',{cache:'no-store'})).json();if(!j.ok)throw new Error(j.error||'실패');T=j;drawThink()}catch(e){document.getElementById('think').innerHTML='<div class="box">⚠️ 글을 못 불러왔어요: '+lyEsc(e.message)+'</div>'}}
+let scored=false;
+function tab(t){['think','score'].forEach(k=>document.getElementById('p-'+k).hidden=k!==t);document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));history.replaceState(null,'','#'+t);if(t==='score'&&!scored){scored=true;load()}}
+tab(location.hash==='#score'?'score':'think');loadThink();
 </script>
 <script src="/static/ui.js?v=5.492" defer></script>
 </body></html>
