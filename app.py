@@ -5,6 +5,8 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.496 [매매일지 저장 버튼이 사라지던 것 — 사용자 2026-12-23 "매매일지 썼는데 완료버튼이 없어"] 원인: 숨긴 사진 입력(position:absolute)의 기준이 창(dialog)이라
+  "+ 사진"을 누르면 창 자체가 밀려 머리줄(저장)이 위로 나갔다 → 기준을 버튼으로(label relative) + 창은 overflow:clip. 맨 아래에도 저장 버튼.
 v5.495 [매매일지 — 펼쳐서 보기 · 복기/생각/메모 · 작은 달력] 사용자 2026-12-23 "접지말고 열려서 보이게 해주고, 매매기록말고 복기나 생각을 쓸수있게도해줘.
   그냥 메모도 가능하도록" + "달력크기가 너무 크니까 줄여줘. 화면을 정렬해서 디자인적으로 정리해봐". 첫 탭 = 작은 달력·통계 + 그 달 일지 전부(글·사진 안 접음).
   글은 diary.json에 kind="note"(diary.clean_note), GET /api/diary의 notes. 보유 목록은 note를 건너뛴다.
@@ -9758,7 +9760,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.495"
+VERSION = "v5.496"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집

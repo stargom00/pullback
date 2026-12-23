@@ -123,6 +123,8 @@ def test_wiring():
     assert {"/diary", "/api/diary", "/api/diary/{rid}"} <= paths and not any(p.startswith("/api/diary") for p in app._BOT_READ_EXACT_PATHS)
     s = open(app.__file__, encoding="utf-8").read()
     assert s.count('_daily_backup(DIARY_PATH, "diary"') == 2
+    assert ".ph label{position:relative" in SRC and ".tl label.gh{position:relative" in SRC and "overflow:clip" in SRC    # v5.496 숨긴 입력이 창을 밀지 않게
+    assert SRC.count('onclick="save()"') == 2                                    # 위·아래 저장
     assert "line-clamp" not in SRC                                               # 일지는 접지 않는다(사용자 2026-12-23)
     assert SRC.count("prompt(") == 0 and SRC.count("confirm(") == 0
 
