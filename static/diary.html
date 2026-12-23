@@ -159,11 +159,15 @@ function sum(recs,ym,mkt){const o={pnl:0,cost:0,n:0,win:0};recs.forEach(r=>{if(r
 // 판 적 있는 종목 기록만 묶어서 평균 수익률(기록 하나 = 한 번)
 function group(recs,keys){const o={};recs.forEach(r=>{if(r.calc.pct==null)return;keys(r).forEach(k=>{const x=o[k]||(o[k]={k,n:0,win:0,t:0});x.n++;x.t+=r.calc.pct;if(r.calc.pct>0)x.win++})});
   return Object.values(o).map(x=>({k:x.k,n:x.n,win:x.win,avg:x.t/x.n}))}
-// 그 달 일지: 날짜마다 {거래(기록 하나가 하루에 한 장), 글}, 최근 날부터. 사진은 그 기록의 마지막 날에 한 번만
-function feed(recs,notes,ym){const o={},g=d=>o[d]||(o[d]={d,trades:[],notes:[]}),on=d=>d.slice(0,7)===ym;
-  recs.forEach(r=>{const ds=[...new Set([...r.buys,...r.sells].map(x=>x.d))].sort();ds.filter(on).forEach(d=>g(d).trades.push({r,buys:r.buys.filter(b=>b.d===d),sold:(r.calc.sold||[]).filter(b=>b.d===d),last:d===ds[ds.length-1]}))});
-  notes.filter(n=>on(n.d)).forEach(n=>g(n.d).notes.push(n));
-  return Object.values(o).map(x=>({...x,notes:x.notes.sort((a,b)=>b.id-a.id)})).sort((a,b)=>a.d<b.d?1:-1)}
+// 언제 적었나(ms). 거래는 그날 적은 줄 중 마지막, 옛 줄(at 없음)은 기록을 만든 날의 것만 안다. 모르면 0
+const kd=t=>new Date(t+324e5).toISOString();
+function legT(r,L,d){const a=Math.max(0,...L.map(x=>x.at||0));return a||(r.id>1e12&&kd(r.id).slice(0,10)===d?r.id:0)}
+function when(t,d){if(!(t>1e12))return '';const k=kd(t);return k.slice(0,10)===d?k.slice(11,16):md(k.slice(0,10))+'에 씀'}
+// 그 달 일지: 날짜마다 거래(기록 하나가 하루에 한 장)와 글을 섞어 나중에 쓴 것부터, 최근 날부터. 사진은 그 기록의 마지막 날에 한 번만
+function feed(recs,notes,ym){const o={},on=d=>d.slice(0,7)===ym,add=(d,x)=>(o[d]||(o[d]={d,items:[]})).items.push(x);
+  recs.forEach(r=>{const ds=[...new Set([...r.buys,...r.sells].map(x=>x.d))].sort();ds.filter(on).forEach(d=>{const buys=r.buys.filter(b=>b.d===d),sold=(r.calc.sold||[]).filter(b=>b.d===d);add(d,{r,buys,sold,last:d===ds[ds.length-1],t:legT(r,[...buys,...sold],d)})})});
+  notes.filter(n=>on(n.d)).forEach(n=>add(n.d,{n,t:n.id}));
+  return Object.values(o).map(x=>({...x,items:x.items.sort((a,b)=>b.t-a.t)})).sort((a,b)=>a.d<b.d?1:-1)}
 // 손절 자리가 평균 매수가에서 얼마나 먼가: %, ATR 몇 배, 깨지면 잃는 돈
 function stopDist(avg,stop,atr,qty){const s=+String(stop??'').replace(/,/g,'');if(!(avg>0&&s>0))return null;return {pct:(s/avg-1)*100,x:atr>0?(avg-s)/atr:null,pnl:(s-avg)*(qty||0)}}
 // 국장 호가 단위로 내림
@@ -192,12 +196,13 @@ function pick(d){SEL=d;setD();drawCal();drawFeed();const g=$('d-'+d);if(g)g.scro
 const pics=(P,n)=>P&&P.length?`<div class="pics">${P.map((p,i)=>`<a href="/api/diary/photo/${p}" target="_blank" rel="noopener"><img src="/api/diary/photo/${p}" loading="lazy" alt="${esc(n)} 사진 ${i+1}"></a>`).join('')}</div>`:'';
 function whyT(r,s,h){const t=[(r[s+'_mood']?EM[r[s+'_mood']-1]+' '+J.moods[r[s+'_mood']-1]:''),...(r[s+'_reasons']||[])].filter(Boolean).join(', '),w=r[s+'_why'];return t||w?`<div class="tx"><b>${h}${t?': '+esc(t):''}</b>${esc(w)}</div>`:''}
 const atrL=r=>{const a=atrOf(r),t=r.stop?distT(stopDist(r.calc.avg||r.calc.buy_avg,r.stop,a&&a.atr,r.calc.open_qty),r.mkt):'';return (r.stop?`<br>손절 ${price(r.stop,r.mkt)}${t?` <span>(${t})</span>`:''}`:'')+(a?`<br>ATR ${atrT(a,r.mkt)}`:'')};
-function card(x){const r=x.r,p=x.sold.reduce((a,b)=>a+b.pnl,0),c=x.sold.reduce((a,b)=>a+b.cost,0);
-  return `<article class="en"><div class="a"><span class="nm">${nameLink(r)}</span><span class="v num ${x.sold.length?cl(p):''}">${x.sold.length?`${money(p,r.mkt)} ${pct(p/c*100)}`:'샀음'}</span></div><div class="mut sm num">${[...x.buys.map(b=>`매수 ${price(b.px,r.mkt)} × ${qtyT(b.qty)}`),...x.sold.map(b=>`매도 ${price(b.px,r.mkt)} × ${qtyT(b.qty)}`)].join('<br>')}${x.buys.length?atrL(r):''}</div>${x.buys.length?whyT(r,'buy','산 이유'):''}${x.sold.length?whyT(r,'sell','판 이유'):''}${x.last?pics(r.photos,r.name):''}<div class="acts"><button data-review="${r.id}">복기 쓰기</button><button data-edit="${r.id}">고치기</button></div></article>`}
-function noteC(n){if(ED&&ED.id===n.id)return `<div class="box note" id="ed"></div>`;return `<article class="en"><div class="a"><span><span class="tag">${esc(n.tag)}</span>${n.code?` <span class="nm">${nameLink(n)}</span>`:''}</span></div>${n.text?`<div class="tx">${esc(n.text)}</div>`:''}${pics(n.photos,n.name||n.tag)}<div class="acts"><button data-nedit="${n.id}">고치기</button></div></article>`}
+function card(x,d){const r=x.r,p=x.sold.reduce((a,b)=>a+b.pnl,0),c=x.sold.reduce((a,b)=>a+b.cost,0);
+  return `<article class="en"><div class="a"><span class="nm">${nameLink(r)}</span><span class="v num ${x.sold.length?cl(p):''}">${x.sold.length?`${money(p,r.mkt)} ${pct(p/c*100)}`:'샀음'}</span></div>${wt(x.t,d)}<div class="mut sm num">${[...x.buys.map(b=>`매수 ${price(b.px,r.mkt)} × ${qtyT(b.qty)}`),...x.sold.map(b=>`매도 ${price(b.px,r.mkt)} × ${qtyT(b.qty)}`)].join('<br>')}${x.buys.length?atrL(r):''}</div>${x.buys.length?whyT(r,'buy','산 이유'):''}${x.sold.length?whyT(r,'sell','판 이유'):''}${x.last?pics(r.photos,r.name):''}<div class="acts"><button data-review="${r.id}">복기 쓰기</button><button data-edit="${r.id}">고치기</button></div></article>`}
+const wt=(t,d)=>{const w=when(t,d);return w?`<div class="mut sm num">${w}</div>`:''};
+function noteC(n){if(ED&&ED.id===n.id)return `<div class="box note" id="ed"></div>`;return `<article class="en"><div class="a"><span><span class="tag">${esc(n.tag)}</span>${n.code?` <span class="nm">${nameLink(n)}</span>`:''}</span><span class="mut sm num" style="white-space:nowrap">${when(n.id,n.d)}</span></div>${n.text?`<div class="tx">${esc(n.text)}</div>`:''}${pics(n.photos,n.name||n.tag)}<div class="acts"><button data-nedit="${n.id}">고치기</button></div></article>`}
 const DOW=d=>'일월화수목금토'[new Date(d+'T00:00:00Z').getUTCDay()];
 function drawFeed(){const L=feed(J.records,J.notes,YM),has=L.some(x=>x.d===SEL);
-  $('feed').innerHTML=(!has&&L.length&&SEL!==J.today?`<p class="mut sm" style="margin:12px 4px 0">${md(SEL)}에는 쓴 것이 없어요.</p>`:'')+(L.length?L.map(x=>`<section class="dg ${x.d===SEL?'on':''}" id="d-${x.d}"><h2>${md(x.d)} <small>${DOW(x.d)}요일</small></h2>${x.trades.map(card).join('')}${x.notes.map(noteC).join('')}</section>`).join(''):`<div class="empty"><p>${+YM.slice(5)}월에 쓴 일지가 없어요. 위 칸에 적거나 거래를 추가하면 여기에 펼쳐져요.</p></div>`);
+  $('feed').innerHTML=(!has&&L.length&&SEL!==J.today?`<p class="mut sm" style="margin:12px 4px 0">${md(SEL)}에는 쓴 것이 없어요.</p>`:'')+(L.length?L.map(x=>`<section class="dg ${x.d===SEL?'on':''}" id="d-${x.d}"><h2>${md(x.d)} <small>${DOW(x.d)}요일</small></h2>${x.items.map(i=>i.n?noteC(i.n):card(i,x.d)).join('')}</section>`).join(''):`<div class="empty"><p>${+YM.slice(5)}월에 쓴 일지가 없어요. 위 칸에 적거나 거래를 추가하면 여기에 펼쳐져요.</p></div>`);
   if(ED&&$('ed'))composer($('ed'),ED)}
 function drawSum(){const M=mkts();$('sum').innerHTML='<h2>수익 통계</h2>'+M.map(k=>{const a=sum(J.records,YM,k),b=sum(J.records,null,k),c=(l,f)=>`<tr><td>${l}</td>${[a,b].map(s=>`<td class="num ${f(s)[1]||''}">${f(s)[0]}</td>`).join('')}</tr>`;
   return `<table><tr><th>${M.length>1?(k==='KR'?'국장':'미장'):''}</th><th>${+YM.slice(5)}월</th><th>전체</th></tr>`+c('번 돈',s=>[s.pnl?money(s.pnl,k):price(0,k),cl(s.pnl)])+c('수익률',s=>[s.pct==null?'–':pct(s.pct),cl(s.pct)])+c('판 횟수',s=>[s.n+'번'])+c('그중 번 것',s=>[s.n?`${s.win}번 (${Math.round(s.win/s.n*100)}%)`:'–'])+'</table>'}).join('')+'<p class="mut sm" style="margin:8px 0 0">수수료와 세금은 빼지 않은 값이에요.</p>'}
@@ -243,7 +248,7 @@ function composer(e,N){const nw=N===W,ch=()=>{if(nw)keep()};let arm=false;
     catch(x){er(x.code==='conflict'||x.code==='gone'?x.message+'. 글을 복사해 두고 새로고침해 주세요.':x);b.disabled=false;b.textContent='저장'}}}
 
 // ── 쓰기 창 ──
-const leg=(d,qty)=>({d:d||J.today,px:'',qty:qty||''});
+const leg=(d,qty)=>({d:d||J.today,px:'',qty:qty||'',at:0});
 // 하루 움직임(ATR): 첫 매수일 전날까지의 일봉. 저장하지 않고 볼 때마다 같은 값을 받는다
 const AT={},d0=r=>r.buys.map(b=>b.d).filter(Boolean).sort()[0]||'',ak=r=>r.code&&d0(r)?r.code+'|'+d0(r):'';
 async function getAtr(r){const k=ak(r);if(!k)return null;if(!AT[k])AT[k]=api('/api/diary/atr?code='+encodeURIComponent(r.code)+'&d='+d0(r)).catch(e=>{setTimeout(()=>delete AT[k],3e4);return {error:e.message}}).then(j=>AT[k].v=j);return AT[k]}
@@ -292,7 +297,7 @@ async function upload(O,fs,after,er){UP.set(O,(UP.get(O)||0)+1);er();after();try
 function addPh(fs){const form=F;upload(form,fs,()=>{if(form===F){touch();fPh()}},e=>{if(form===F){$('er').textContent='';if(e)fail(e)}})}
 function fail(e){$('er').textContent=e.message||String(e);document.querySelector('.db').scrollTop=0}
 async function save(){const b=$('sv'),b2=$('sv2');if(b.disabled)return;$('er').textContent='';if(UP.get(F)){fail(new Error('사진을 올리는 중이에요. 잠깐 뒤에 저장해 주세요.'));return}b.disabled=b2.disabled=true;b.textContent=b2.textContent='저장 중';
-  try{if(!F.code&&$('fq2')&&$('fq2').value.trim()&&!await find())throw new Error('종목을 먼저 찾아 주세요');const {calc,rev,updated_at,...rec}=F;const j=await send('/api/diary/'+F.id,'PUT',{record:rec,base_rev:rev??null});
+  try{if(!F.code&&$('fq2')&&$('fq2').value.trim()&&!await find())throw new Error('종목을 먼저 찾아 주세요');const {calc,rev,updated_at,...rec}=F,now=Date.now(),st=L=>L.map(x=>x.at===0?{...x,at:now}:x);rec.buys=st(rec.buys);rec.sells=st(rec.sells);const j=await send('/api/diary/'+F.id,'PUT',{record:rec,base_rev:rev??null});
     const i=J.records.findIndex(r=>r.id===j.record.id);i<0?J.records.push(j.record):J.records[i]=j.record;dirty=false;$('dlg').close();
     const L=[...j.record.buys,...j.record.sells].map(x=>x.d).sort().pop();SEL=L;YM=L.slice(0,7);draw();prices()}
   catch(e){if(e.code==='conflict'||e.code==='gone'){fail(new Error(e.message+'. 닫고 다시 열어 주세요.'));load()}else fail(e)}b.disabled=b2.disabled=false;b.textContent=b2.textContent='저장'}

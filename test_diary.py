@@ -151,10 +151,20 @@ def test_feed_shows_everything_of_month():
     blk = SRC[SRC.index("// ── 순수 함수("):SRC.index("// ── 순수 함수 끝")]
     r = {"id": 1, "mkt": "KR", "name": "가", "buys": [leg("2026-11-30", 100, 10), leg("2026-12-03", 90, 10)], "sells": [leg("2026-12-03", 110, 5), leg("2026-12-09", 120, 15)]}
     r["calc"] = diary.calc(r)
-    notes = [{"id": 5, "d": "2026-12-09"}, {"id": 7, "d": "2026-12-09"}, {"id": 6, "d": "2026-12-20"}, {"id": 8, "d": "2026-11-01"}]
-    js = blk + f"const F=feed([{json.dumps(r)}],{json.dumps(notes)},'2026-12');console.log(JSON.stringify(F.map(x=>[x.d,x.trades.map(t=>[t.buys.length,t.sold.length,t.last]),x.notes.map(n=>n.id)])))"
+    T0 = 1796698800000                                                          # 2026-12-08 12:00 KST
+    D = 86400000
+    r["id"] = T0 - 8 * D                                                        # 11-30에 만든 옛 기록: 12-03 줄은 시각을 모른다
+    r["sells"][1]["at"] = r["calc"]["sold"][1]["at"] = T0 + D                   # 12-09 12:00에 적은 매도
+    notes = [{"id": T0 + D - 5, "d": "2026-12-09"}, {"id": T0 + D + 5, "d": "2026-12-09"}, {"id": T0, "d": "2026-12-03"}, {"id": 8, "d": "2026-11-01"}]
+    js = blk + f"const F=feed([{json.dumps(r)}],{json.dumps(notes)},'2026-12');console.log(JSON.stringify([F.map(x=>[x.d,x.items.map(i=>i.n?i.n.id-{T0}:[i.buys.length,i.sold.length,i.last,when(i.t,x.d)])]),when({T0},'2026-12-08'),when({T0},'2026-12-03'),when(8,'2026-12-03'),legT({{id:{T0}}},[{{}}],'2026-12-08')-{T0}]))"
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert out == [["2026-12-20", [], [6]], ["2026-12-09", [[0, 1, True]], [7, 5]], ["2026-12-03", [[1, 1, False]], []]]
+    assert out[0] == [["2026-12-09", [D + 5, [0, 1, True, "12:00"], D - 5]], ["2026-12-03", [0, [1, 1, False, ""]]]]
+    assert out[1:] == ["12:00", "12월 8일에 씀", "", 0]
+
+
+def test_leg_time_kept():
+    L = [{**leg(T, 1, 1), "at": 1796698800000}, {**leg(T, 1, 1), "at": 0}, {**leg(T, 1, 1), "at": "x"}]
+    assert [x.get("at") for x in diary.clean(base(buys=L), T)[0]["buys"]] == [1796698800000, None, None]
 
 
 def test_atr():

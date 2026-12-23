@@ -41,7 +41,9 @@ def _legs(raw, label: str, today: str) -> "tuple[list, str | None]":
             return [], f"{i + 1}차 {label} 날짜가 오늘보다 뒤예요"
         if px is None or qty is None:
             return [], f"{i + 1}차 {label}의 가격과 수량을 넣어 주세요"
-        out.append({"d": d, "px": px, "qty": qty})
+        at = x.get("at")                                        # v5.498 이 줄을 처음 저장한 시각(ms) — 일지 순서·표시용. 옛 줄엔 없다
+        ok = isinstance(at, int) and not isinstance(at, bool) and 1e12 < at < 1e13
+        out.append({"d": d, "px": px, "qty": qty, **({"at": at} if ok else {})})
     return sorted(out, key=lambda x: x["d"]), None
 
 
