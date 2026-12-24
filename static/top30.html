@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>오늘 몰린 곳</title>
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* v5.501 거래대금 상위 30 → 섹터 → 누가 먼저 → 3거래일. 색은 오름(빨강)·내림(파랑)에만 쓴다. */
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--n-row:#eef1ec;--on:#fff;--up:#c8402f;--dn:#2f62c8;--warn:#a05a00}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--n-row:#1b221f;--on:#0d1a15;--up:#ef6f5e;--dn:#6f9bf0;--warn:#e0a84a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.5}
+.wrap{max-width:760px;margin:0 auto;padding:14px max(14px,env(safe-area-inset-left)) 90px}
+.hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}h1{font-size:18px;margin:0}
+select{font:inherit;color:inherit;background:var(--n-panel);border:1px solid var(--n-line2);border-radius:8px;padding:5px 8px;margin-left:auto}
+.mut{color:var(--n-muted);font-size:12.5px}.warn{color:var(--warn)}.u{color:var(--up)}.d{color:var(--dn)}
+.box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:14px;padding:12px 14px;margin-top:12px}
+h2{font-size:15px;margin:0 0 8px}
+.st{display:flex;align-items:baseline;gap:8px}.st b{font-size:17px}.st .x{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
+.it{padding:10px 0;border-top:1px solid var(--n-line)}.it:first-of-type{border-top:0}
+.r1{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.r1 a{color:var(--n-text);font-weight:700;text-decoration:none;font-size:15px}.r1 .v{margin-left:auto;font-variant-numeric:tabular-nums}
+.first{background:var(--n-accent);color:var(--on);border-radius:6px;padding:0 7px;font-size:12px;font-weight:700;line-height:20px}
+.why a{color:var(--n-muted)}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}td,th{padding:6px 5px;border-top:1px solid var(--n-line);text-align:right;vertical-align:top}th{color:var(--n-muted);font-weight:600;font-size:12px;border-top:0}td:first-child,th:first-child{text-align:left}
+summary{cursor:pointer;font-weight:600;padding:4px 0}
+</style></head><body data-ui-help>
+<div class="wrap">
+<div class="hd"><h1>🔎 오늘 몰린 곳</h1><select id="day" aria-label="날짜" onchange="load()"></select></div>
+<div class="mut" id="sub" style="margin-top:4px">불러오는 중…</div>
+<div id="body"></div>
+<div class="help mut" style="margin-top:12px">거래대금 상위 30(ETF·우선주 제외) 중 오른 종목을 섹터로 묶었다. <b>평소</b> = 앞 20거래일 평균 거래대금. 섹터 순서는 평소보다 더 들어온 돈이 큰 순(평소를 넘은 종목이 2개 이상일 때만).
+<b>먼저</b> = 그날 최고 상승폭의 절반에 처음 닿은 시각이 가장 이른 종목. 같은 분이면 가리지 않는다. <b>고점 뒤 30분</b> = 먼저 움직인 종목이 고점을 찍은 뒤 30분 동안의 등락.
+기사는 그날 제목에 종목 이름과 "강세·급등" 같은 말이 함께 든 가장 이른 것이고 진짜 이유인지는 직접 확인할 것. 거래대금은 관심의 크기만 말하고 방향은 종가가 말한다. 기준 숫자는 어림값, 표시 전용, 측정 전.</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+// ── 순수 함수(test_top30.py가 node로 실행) ──
+function eok(v){return v==null?'-':v>=10000?(v/10000).toFixed(1)+'조':Math.round(v).toLocaleString('ko-KR')+'억'}
+function pct(v){return v==null?'-':`<span class="${v>0?'u':v<0?'d':''}">${v>0?'+':''}${v.toFixed(1)}%</span>`}
+function hm(t){return t?t.slice(0,2)+':'+t.slice(2):'-'}
+function times(r){return r.usual?`평소의 ${(r.value/r.usual).toFixed(1)}배`:'신규상장'}
+function whenText(o,first){if(o.miss)return '1분봉을 못 받음';if(!o.half)return '장중에 +3%를 못 넘음';
+  return (o.gap?'시가부터 뜀':hm(o.half)+'에 움직임')+(o.code!==first&&o.lag>0?` (${o.lag}분 뒤)`:'')+`, 고점 ${hm(o.peak)}, 종가까지 ${o.fade.toFixed(1)}%`}
+function together(sync,name){const f=sync.order.filter(o=>o.after!=null);if(!f.length||!sync.peak)return '';
+  const dn=f.filter(o=>o.after<0).length;return `${hm(sync.peak)} 고점 뒤 30분: ${f.map(o=>esc(name(o.code))+' '+pct(o.after)).join(', ')} → ${dn===f.length?'같이 밀림':dn?'일부만 밀림':'안 밀림'}`}
+function safe(u){return /^https:\/\//.test(u||'')?u:null}
+function link(c,n){return `<a href="/company?q=${esc(c)}">${esc(n)}</a>`}
+function whyHtml(w){const u=w&&safe(w.url);return w?`<div class="mut why">${u?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(w.title)}</a>`:esc(w.title)}</div>`:'<div class="mut">오른 이유를 말한 기사 못 찾음</div>'}
+function secHtml(s,by,why){const nm=c=>by[c]?by[c].name:c,sy=s.sync||{order:[]};
+  return `<div class="box"><div class="st"><b>${esc(s.name)}</b><span class="mut">평소보다 많은 종목 ${s.n_hot}개</span><span class="x">+${eok(s.extra)}</span></div>`+
+  sy.order.map(o=>{const r=by[o.code];return `<div class="it"><div class="r1">${link(o.code,r.name)}${o.code===sy.first?'<span class="first">먼저</span>':''}<span class="v">${pct(r.chg)}</span></div>`+
+   `<div class="mut">${eok(r.value)}, ${times(r)}</div><div class="mut">${whenText(o,sy.first)}</div>${whyHtml((why||{})[o.code])}</div>`}).join('')+
+  `<div class="mut" style="margin-top:4px">${together(sy,nm)}</div></div>`}
+function sizeText(sec){const a=sec.by_size[0],b=sec.by_extra[0];if(!a||!b)return '';
+  return a.name===b.name?`종목 수와 금액으로만 묶어도 1위는 같은 ${esc(a.name)}.`:`종목 수와 금액으로만 묶으면 1위는 <b>${esc(a.name)}</b>(${a.n}종목 ${eok(a.value)}). 평소와 견주면 <b>${esc(b.name)}</b>이 1위.`}
+function pastHtml(p){const rows=[];p.forEach(d=>d.sec.forEach(s=>s.top.forEach((c,i)=>{const f=(d.follow[c]||{}).days||[];
+  rows.push(`<tr><td>${i?'':`<b>${esc(s.name)}</b> <span class="mut">${esc(d.day.slice(5))}</span><br>`}${link(c,d.names[c]||c)}</td>`+[0,1,2].map(k=>f[k]?`<td>${pct(f[k].chg)}<br><span class="mut">돈 ${Math.round(f[k].keep)}%</span></td>`:'<td class="mut">-</td>').join('')+'</tr>')})));
+  return rows.length?'<table><tr><th>종목</th><th>1일 뒤</th><th>2일 뒤</th><th>3일 뒤</th></tr>'+rows.join('')+'</table>':'<div class="mut">확정된 기록이 쌓이면 여기에 나와요.</div>'}
+function cmpText(c){return c.n<20?`두 순서 비교: ${c.n}/20일 쌓임. 20일 전에는 결론 없음.`:`3일 뒤 가운데 값: 평소보다 순 ${pct(c.extra)}, 종목 수·금액 순 ${pct(c.size)} (${c.n}일 중 ${c.extra_better}일은 평소보다 순이 나음)`}
+// ── 순수 함수 끝 ──
+async function load(){try{const q=$('day').value;const r=await fetch('/api/top30'+(q?'?day='+q:''));if(r.status===401){location.href='/';return}const j=await r.json();if(!j.ok)throw new Error(j.error);
+  if(j.days.length!==$('day').options.length)$('day').innerHTML=j.days.map(d=>`<option value="${esc(d)}">${esc(d.slice(5))}</option>`).join('');
+  if(!j.rec){$('sub').innerHTML=j.error?`<span class="warn">못 만들었어요: ${esc(j.error)}</span>`:j.running?'만드는 중이에요(1분쯤).':'아직 기록이 없어요. 거래일 15:40 뒤에 처음 만들어져요.';return}
+  $('day').value=j.day;const x=j.rec,by=Object.fromEntries(x.rows.map(r=>[r.code,r])),S=x.sec,one=a=>a.map(c=>`<div class="it"><div class="r1">${link(c,by[c].name)}<span class="v">${pct(by[c].chg)}</span></div><div class="mut">${eok(by[c].value)}, ${times(by[c])}</div>${x.why&&c in x.why?whyHtml(x.why[c]):''}</div>`).join('');
+  $('sub').innerHTML=(x.final?'종가 확정.':'잠정(저녁 8시 10분 뒤 확정). ')+' '+sizeText(S)+(x.lost&&x.lost.length?` <span class="warn">일봉 실패: ${esc(x.lost.join(', '))}</span>`:'');
+  $('body').innerHTML=(S.by_extra.slice(0,3).map(s=>secHtml(s,by,x.why)).join('')||'<div class="box mut">평소보다 돈이 더 들어온 종목이 둘 이상인 섹터가 없어요.</div>')+
+   (S.solo.length?`<div class="box"><h2>혼자 튄 종목</h2>${one(S.solo)}</div>`:'')+(S.fresh.length?`<div class="box"><h2>신규상장</h2>${one(S.fresh)}</div>`:'')+
+   `<div class="box"><h2>다음 3거래일</h2><div class="mut">그날 종가 대비 등락, 돈 = 그날 거래대금을 100%로 봤을 때.</div>${pastHtml(j.past)}<div class="mut" style="margin-top:8px">${cmpText(j.compare)}</div></div>`+
+   `<details class="box"><summary>상위 30 전부</summary><table><tr><th>종목</th><th>등락</th><th>거래대금</th><th>평소 대비</th></tr>${x.rows.map(r=>`<tr><td>${r.rank}. ${link(r.code,r.name)}<br><span class="mut">${esc((r.themes||[]).join(', '))}</span></td><td>${pct(r.chg)}</td><td>${eok(r.value)}</td><td>${r.usual?(r.value/r.usual).toFixed(1)+'배':'신규'}</td></tr>`).join('')}</table></details>`
+ }catch(e){$('sub').innerHTML='<span class="warn">못 불러왔어요: '+esc(e.message)+'</span>'}}
+load();
+</script>
+<script src="/static/ui.js?v=5.492" defer></script>
+</body></html>

@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.501 [오늘 돈이 몰린 곳 — 사용자 2026-12-24 스레드 글을 보내며 "관련내용 정리해서 업데이트하고, 현재 정보와 비교한 뒤 더 나은 방법을 찾아"]
+  /market 첫 탭 "오늘 몰린 곳"(/top30, top30.py): 거래대금 상위 30 중 오른 종목을 섹터로 묶어 평소(20일 평균)보다 더 들어온 돈 순으로,
+  섹터마다 대표 3종목이 언제 움직였는지(1분봉)·고점 뒤 30분·그날 기사 제목·다음 3거래일 거래대금과 종가. 글의 순서(종목 수·금액)도 같이 보이고
+  어느 순서가 나았는지 쌓는다(docs/top30_track.md). GET /api/top30(봇 읽기). 표시 전용 · 측정 전.
 v5.500 [바구니 "희토류" 17종목 — 사용자 2026-12-23 플스포 희토류 오전장 요약을 보냄, 넣을지 묻자 "응"] theme_baskets_seed.json tb2_rareearth(한 번 심음,
   뿌리 테마 298) + themes_kr.json "희토류"(업종/테마 탭). 종목·코드는 naver 테마 298 목록 그대로.
   기사 연결 /lynch "내 생각" 칸이 글 길이만큼 커진다 — 사용자 2026-12-23 "이거 한줄쓰기가 창이 작아서 안보여".
@@ -9564,6 +9568,7 @@ _BOT_READ_EXACT_PATHS = {
     # v5.403: 거래대금 상위 순위 읽기(GET·읽기 전용 — turnover_rank_api 본문에 쓰기 없음).
     "/api/turnover-rank",
     "/api/close-auction",
+    "/api/top30",               # v5.501 오늘 돈이 몰린 곳(GET·읽기 전용)
     "/api/theme-money",
     "/api/fib-pullback",       # v5.460 눌림 추적(GET·읽기 전용)
     "/api/held-list",           # v5.462 보유 목록(토스 + 저점 기록 + 직접, GET)
@@ -9774,7 +9779,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.500"
+VERSION = "v5.501"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14114,6 +14119,7 @@ async def _scheduler_loop():
             if money_flow_report.ENABLED:
                 await _maybe_run_weekly_money_flow()
             await _maybe_record_turnover_rank()   # v5.403: 거래대금 상위 순위 하루 1회(KR 종가 확정 뒤)
+            await _maybe_build_top30()   # v5.501: 거래대금 상위 30 섹터·먼저 움직인 종목(15:40 잠정 · 20:10 확정)
             await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
             await _maybe_build_screen_daily()   # v5.474: 조건검색 스윙·장투 하루 1회(KR 종가 확정 뒤)
             await _maybe_update_one_pick()   # v5.490: 원픽 기준값·다음 5거래일(15:40 뒤)
@@ -24377,6 +24383,162 @@ async def close_auction_api(day: str = "", min_mil: float = 1000):
 @app.get("/auction")
 async def auction_page():
     return FileResponse("static/auction.html", headers=_NO_CACHE_HEADERS)
+
+
+# ── v5.501 오늘 돈이 몰린 곳(거래대금 상위 30 → 섹터 → 누가 먼저 → 3거래일) — top30.py ──
+TOP30_PATH = _resolve_persistent_path("top30.json")
+_TOP30_LOCK = _threading.RLock()
+_top30_running = False
+_top30_state = {"error": None, "at": 0.0}
+TOP30_FROM_HM = 15 * 60 + 40                     # 정규장이 끝나고 동시호가 체결이 반영된 뒤 1차(잠정), 종가 확정 뒤 한 번 더
+TOP30_RETRY_SEC = 900
+TOP30_TRACK_FROM = "2026-12-28"                  # 순서 비교는 등록 뒤 첫 거래일부터(docs/top30_track.md)
+
+
+def _top30_load() -> dict:
+    if not os.path.exists(TOP30_PATH):
+        return {}
+    with open(TOP30_PATH, encoding="utf-8") as f:
+        return (_json.load(f) or {}).get("days") or {}
+
+
+def _top30_series(ticker: str) -> "list | None":
+    """일봉 [(날짜, 종가, 거래대금 억 = 종가×거래량)] — 못 받으면 None."""
+    try:
+        df = naver_kr.fetch_history(ticker, days=70)
+        df = _downcast(df) if df is not None and len(df) else None
+    except Exception as e:
+        print(f"[top30] {ticker} 일봉 실패: {type(e).__name__}: {e}", flush=True)
+        return None
+    if df is None or df.empty:
+        return None
+    return [(i.strftime("%Y-%m-%d"), float(c), float(c) * float(v) / 1e8) for i, c, v in zip(df.index, df["Close"], df["Volume"])]
+
+
+def _top30_build_blocking(day: str, final: bool, through: str) -> str:
+    """하루 판 — 결과 한 줄(로그용). 시세 날짜가 day가 아니거나 전 종목 목록이 덜 왔으면 저장하지 않는다."""
+    import company_info
+    import minute_bank as mb
+    import requests
+    import top30 as t3
+    from concurrent.futures import ThreadPoolExecutor
+    lw = _lp_watch_mod()
+    rows, st = naver_kr.fetch_market_rows()
+    top = t3.pick(rows, day)
+    if st["failed_pages"] or len(top) < t3.TOP:
+        raise RuntimeError(f"시세 부족 — {day} 상위 {len(top)}개, 페이지 실패 {st['failed_pages']}")
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        ser = dict(zip([r["code"] for r in top], ex.map(_top30_series, [r["ticker"] for r in top])))
+    lost = [r["name"] for r in top if ser[r["code"]] is None]
+    if len(lost) > 3:
+        raise RuntimeError(f"일봉 실패 {len(lost)}종목")
+    top = [r for r in top if ser[r["code"]] is not None]
+    for r, t in zip(top, _with_tags(top)):
+        r["themes"], r["usual"] = t["tag"]["themes"], t3.usual(ser[r["code"]], day)
+    sec = t3.sectors(top)
+    show = sec["by_extra"][:t3.N_SECTOR]
+    codes = list(dict.fromkeys(c for s in show for c in s["top"]))
+    d0 = datetime.strptime(day, "%Y-%m-%d").date()
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        bars = {c: mb.session(mb.compact(b, day)) for c, b in zip(codes, ex.map(lambda c: lw.fetch_minutes(c, d0), codes))}
+    # 전일 종가 = 화면 등락률의 기준(전일 정규장 종가)
+    prev = {r["code"]: r["close"] / (1 + r["chg"] / 100) for r in top if r["chg"] is not None and r["chg"] > -99}
+    for s in show:
+        s["sync"] = t3.sync(s["top"], bars, prev)
+    why = {}
+    byc = {r["code"]: r for r in top}
+    for c in codes + sec["solo"]:
+        try:
+            nr = []
+            for pg in range(1, 5):                # 큰 종목은 그날 기사가 60건을 넘는다 — 그날보다 앞 기사가 나오면 멈춘다
+                js = requests.get(f"https://m.stock.naver.com/api/news/stock/{c}", params={"pageSize": 20, "page": pg}, headers=naver_kr._HEADERS, timeout=10).json()
+                got = company_info.news_rows(js, 60)
+                nr += got
+                if not got or str(got[-1]["datetime"] or "")[:8] < day.replace("-", ""):
+                    break
+            why[c] = t3.news(nr, byc[c]["name"], day)
+        except Exception as e:
+            print(f"[top30] {c} 뉴스 실패: {type(e).__name__}: {e}", flush=True)
+    with _TOP30_LOCK:
+        days = _top30_load()
+        days[day] = {"final": final, "at": datetime.now(KST).isoformat(timespec="minutes"), "rows": top, "sec": sec, "why": why, "lost": lost,
+                     "watch": list(dict.fromkeys(codes + (sec["by_size"][0]["size_top"] if sec["by_size"] else []))), "follow": {}}
+        for old in sorted(days)[:-t3.KEEP_DAYS]:
+            days.pop(old)
+        n_fw = 0
+        if final:
+            for d in sorted(days)[-(t3.FOLLOW + 3):]:
+                r = days[d]
+                if d >= day:
+                    continue
+                tk = {x["code"]: x["ticker"] for x in r["rows"]}
+                for c in r["watch"]:
+                    if len(((r["follow"].get(c) or {}).get("days")) or []) >= t3.FOLLOW:
+                        continue
+                    f = t3.follow(ser.get(c) or _top30_series(tk[c]) or [], d, through)
+                    if f:
+                        r["follow"][c], n_fw = f, n_fw + 1
+        _save_json_atomic(TOP30_PATH, {"days": days})
+    return (f"{day} {'확정' if final else '잠정'} — 섹터 {[s['name'] for s in show]} · 분봉 {sum(bool(b) for b in bars.values())}/{len(codes)} · "
+            f"이유 {sum(bool(w) for w in why.values())}건 · 뒤따라가기 {n_fw}건" + (f" · 일봉 실패 {lost}" if lost else ""))
+
+
+async def _maybe_build_top30():
+    """스케줄러(4분마다) — 거래일 15:40 뒤 잠정, 20:10 뒤 확정. 마지막 확정 거래일이 비었으면 그날 판. 유료 API 아님(naver)."""
+    global _top30_running
+    now = datetime.now(KST)
+    if _top30_running or time.time() - _top30_state["at"] < TOP30_RETRY_SEC and _top30_state["error"]:
+        return
+    today, hm = now.strftime("%Y-%m-%d"), now.hour * 60 + now.minute
+    through = _lp_watch_mod().confirmed_through("KR", now.isoformat())
+    if is_trading_day("kr", today) and hm < KR_CLOSE_CONFIRMED_HM:
+        if hm < TOP30_FROM_HM and hm >= 8 * 60:
+            return                                # 장중엔 시세 날짜가 오늘이라 지난 판도 못 만든다
+        day, final = (today, False) if hm >= TOP30_FROM_HM else (None, True)
+    else:
+        day, final = None, True
+    if day is None:
+        d = datetime.strptime(through, "%Y-%m-%d")
+        while not is_trading_day("kr", d.strftime("%Y-%m-%d")):
+            d -= timedelta(days=1)
+        day = d.strftime("%Y-%m-%d")
+    try:
+        have = _top30_load().get(day)
+    except (OSError, ValueError) as e:
+        print(f"[top30] 파일 읽기 실패: {e}", flush=True)
+        return
+    if have and (have["final"] or not final):
+        return
+    _top30_running = True
+    try:
+        msg = await asyncio.get_event_loop().run_in_executor(_executor, _top30_build_blocking, day, final, through)
+        _top30_state.update(error=None, at=time.time())
+        print(f"[top30] {msg}", flush=True)
+    except Exception as e:
+        _top30_state.update(error=f"{type(e).__name__}: {e}", at=time.time())
+        print(f"[top30] ⚠️ 실패: {type(e).__name__}: {e}", flush=True)
+    finally:
+        _top30_running = False
+
+
+@app.get("/api/top30")
+async def top30_api(day: str = ""):
+    """오늘 돈이 몰린 곳(봇 읽기 개방 — GET·읽기 전용). day 없으면 마지막 기록일."""
+    import top30 as t3
+    try:
+        days = _top30_load()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+    d = day if day in days else (max(days) if days else None)
+    past = [{"day": k, "sec": [{"name": s["name"], "top": s["top"]} for s in days[k]["sec"]["by_extra"][:t3.N_SECTOR]],
+             "names": {r["code"]: r["name"] for r in days[k]["rows"]}, "follow": days[k]["follow"]} for k in sorted(days, reverse=True) if days[k]["final"]][:6]
+    return JSONResponse(_clean_nan({"ok": True, "day": d, "days": sorted(days, reverse=True), "rec": days.get(d), "past": past,
+                                    "compare": t3.compare(days, TOP30_TRACK_FROM), "error": _top30_state["error"], "running": _top30_running}))
+
+
+@app.get("/top30")
+async def top30_page():
+    return FileResponse("static/top30.html", headers=_NO_CACHE_HEADERS)
 
 
 # ── v5.473 조건검색 · 스캘핑/단타(국장) — scalp_screen.py ─────────────────────────────────
