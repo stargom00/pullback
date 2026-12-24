@@ -86,7 +86,7 @@ def main():
     ma = etf["Close"].rolling(200).mean()
     pos = pd.Series(range(len(cal)), index=cal)
     ends = [g.index[-1] for _, g in pos.groupby(cal.strftime("%Y-%m"))]
-    ends = [d for d in ends if "2018-12" <= d.strftime("%Y-%m") <= "2026-11"] + [cal[-1]]
+    ends = [d for d in ends if "2019-01" <= d.strftime("%Y-%m") <= "2026-11"] + [cal[-1]]
     R = {k: [] for k in ("C2", "C3", "C2f", "C3f", "base", "C4", "hold")}
     months, prev, nsel = [], {k: {} for k in ("C2", "C3", "C2f", "C3f")}, []
     for a, b in zip(ends, ends[1:]):
