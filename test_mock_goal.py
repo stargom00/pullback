@@ -50,4 +50,4 @@ def test_goal_js():
     js = blk + "\nconsole.log(JSON.stringify([needKrw(3e7,1),needKrw(3e7,0),monthsTo(1e7,0,3,1e9),monthsTo(0,0,3,1e9),monthsTo(2e9,0,1,1e9),monthsTo(0,1e6,0,3e6),spanText(27),spanText(0),spanText(null),eokT(1.875e9),goalHTML(3e7,1e7,0),evBadge({status:'fail'})]))"
     o = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert o[0] == 3e9 and o[1] is None and o[2] == 156 and o[3] is None and o[4] == 0 and o[5] == 3
-    assert o[6:10] == ["2년 3개월", "지금 가능", "100년 넘게", "18.8억"] and "13년" in o[10] and "18.8억" in o[10] and "기각" in o[11]
+    assert o[6:10] == ["2년 3개월", "지금 가능", "100년 넘게", "18.8억"] and "13년" in o[10] and "18.8억" in o[10] and "연습" in o[11] and "기각" in o[11]
