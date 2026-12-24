@@ -96,7 +96,7 @@ def test_market_page_v5460():
     import subprocess
     import pytest
     src = open(os.path.join(ROOT, "static", "market.html"), encoding="utf-8").read()
-    for k in ("top30", "money", "leaders", "auction"):
+    for k in ("calendar", "top30", "money", "leaders", "auction"):
         assert src.count(f'data-src="/{k}?embed=1"') == 1, k
     assert src.count('<script src="/static/ui.js?v=') == 1 and src.count("'/api/fib-pullback'") == 1
     ui = open(os.path.join(ROOT, "static", "ui.js"), encoding="utf-8").read()
@@ -107,7 +107,7 @@ def test_market_page_v5460():
     row = {"ticker": "443670.KQ", "name": "가<b>", "mine": True, "leg": 1, "today": ["start", 0.5], "stage": "눌림", "start": 10000, "start_date": "2026-11-23",
            "peak": 23710, "peak_date": "2026-12-08", "gain_pct": 137.1, "close": 17000, "days": 5, "vol_keep_pct": 85, "depth": 0.489, "deepest": 0.5,
            "levels": {"0.382": 18473, "0.5": 16855, "0.618": 15237}}
-    js = ("const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);const TABS=['top30','money','pullback','leaders','auction'];\n" + blk
+    js = ("const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);const TABS=['calendar','top30','money','pullback','leaders','auction'];\n" + blk
           + f"\nconsole.log(JSON.stringify([tabOf('#pullback'),tabOf('#없는것'),tabOf(''),evText('start'),evText(0.5,{{'0.5':52.8}}),evText('broke'),"
           f"rowHtml({json.dumps(row, ensure_ascii=False)},{{'0.5':52.8}}),rowHtml({json.dumps({**row, 'stage': '무효', 'today': ['broke']}, ensure_ascii=False)},{{}}),listHtml([],{{}},'없어'),waveText({{wave_prev_pct:73,wave_top_eok:1088}}),waveText({{wave_prev_pct:140,wave_top_eok:null}}),waveText({{}}),"
           "[0.2,0.382,0.49,0.5,0.618,0.95].map(d=>[zone(d).k,zone(d).label]),"
@@ -118,7 +118,7 @@ def test_market_page_v5460():
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     o = json.loads(r.stdout)
-    assert o[:6] == ["pullback", "top30", "top30", "눌림 시작", "0.5 닿음 · 과거 52.8%", "무효(시작점 이탈)"]
+    assert o[:6] == ["pullback", "calendar", "calendar", "눌림 시작", "0.5 닿음 · 과거 52.8%", "무효(시작점 이탈)"]
     assert "가&lt;b&gt;" in o[6] and "내 종목" in o[6] and "1번째 눌림" in o[6] and 'left:48.9%' in o[6] and 'class="c m" style="left:50%">0.5<b>16,855</b>' in o[6] and "거래대금 상승 때의 <b>85%</b>" in o[6]
     # v5.464 눈에 들어오게 — 구간 색 막대 + "지금 가격" 꼬리표 + 깊이 알약(깊이 0.489 = 0.382 지남 구간)
     assert 'class="dp z2">깊이 0.49 · 0.382 지남' in o[6] and o[6].count('class="sg ') == 4 and o[6].count(' cur"') == 1 and 'class="sg z2 cur"' in o[6]

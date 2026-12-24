@@ -51,8 +51,9 @@ h1{font-size:18px;margin:0 0 4px}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 6px;border-top:1px solid var(--n-line);text-align:right}th{color:var(--n-muted);font-weight:600;font-size:12px}td:first-child,th:first-child{text-align:left}
 </style></head><body data-ui-help>
 <div class="bar"><nav class="tabs" id="tabs">
-  <a href="#top30" data-t="top30">🔎 오늘 몰린 곳</a><a href="#money" data-t="money">💸 테마 돈</a><a href="#pullback" data-t="pullback">↩️ 눌림 추적</a><a href="#leaders" data-t="leaders">🧭 주도 섹터·수급</a><a href="#auction" data-t="auction">🔔 동시호가</a>
+  <a href="#calendar" data-t="calendar">📅 섹터 달력</a><a href="#top30" data-t="top30">🔎 오늘 몰린 곳</a><a href="#money" data-t="money">💸 테마 돈</a><a href="#pullback" data-t="pullback">↩️ 눌림 추적</a><a href="#leaders" data-t="leaders">🧭 주도 섹터·수급</a><a href="#auction" data-t="auction">🔔 동시호가</a>
 </nav></div>
+<iframe id="f_calendar" data-src="/calendar?embed=1" title="섹터 달력"></iframe>
 <iframe id="f_top30" data-src="/top30?embed=1" title="오늘 몰린 곳"></iframe>
 <iframe id="f_money" data-src="/money?embed=1" title="테마 돈"></iframe>
 <iframe id="f_leaders" data-src="/leaders?embed=1" title="주도 섹터·수급"></iframe>
@@ -72,9 +73,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 6px;b
 <script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const $=id=>document.getElementById(id);
-const TABS=['top30','money','pullback','leaders','auction'];
+const TABS=['calendar','top30','money','pullback','leaders','auction'];
 // ── 순수 함수(test_market_page.py가 node로 실행) ──
-function tabOf(hash){const h=String(hash||'').replace(/^#/,'');return TABS.includes(h)?h:'top30'}
+function tabOf(hash){const h=String(hash||'').replace(/^#/,'');return TABS.includes(h)?h:'calendar'}
 function evText(t,again){if(t==='start')return'눌림 시작';if(t==='again')return'전고점 돌파';if(t==='broke')return'무효(시작점 이탈)';
   const a=again&&again[String(t)];return`${t} 닿음`+(a!=null?` · 과거 ${a}%`:'')}
 function won(x){return x==null?'—':Math.round(x).toLocaleString('ko-KR')}
@@ -110,7 +111,7 @@ async function loadPullback(){if(PB)return;PB=true;try{const r=await fetch('/api
   $('pbToday').className='';$('pbToday').innerHTML=listHtml(ev,j.again,'오늘은 없어');
   $('pbRows').className='';$('pbRows').innerHTML=listHtml(rest,j.again,'없어')}catch(e){PB=false;$('pbToday').innerHTML='<span class="warn">못 불러왔어 — '+esc(e.message)+'</span>';$('pbRows').textContent=''}}
 function show(){const t=tabOf(location.hash);document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.t===t));
-  ['top30','money','leaders','auction'].forEach(k=>{const f=$('f_'+k);f.classList.toggle('on',k===t);if(k===t&&!f.src)f.src=f.dataset.src});
+  ['calendar','top30','money','leaders','auction'].forEach(k=>{const f=$('f_'+k);f.classList.toggle('on',k===t);if(k===t&&!f.src)f.src=f.dataset.src});
   $('pullback').classList.toggle('on',t==='pullback');if(t==='pullback')loadPullback()}
 window.addEventListener('hashchange',show);show();
 </script>

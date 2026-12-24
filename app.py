@@ -5,6 +5,8 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.504 [섹터 달력 /market#calendar — 사용자 2026-12-25 손글씨 달력 사진 + "달력을 만들어서 매일 주도주와 섹터를 한눈에 볼수잇게해줘"]
+  월~금 다섯 칸 달력에 날마다 주도 섹터 3개와 주도주. +10%·50억 종목이 많이·몰려 나온 순(theme_calendar.py, 어림값·측정 전). 최근 100거래일은 되짚어 채운다.
 v5.503 [모의 계좌에 연습/본선 표시 — 사용자 2026-12-25 "그렇게해"(기각된 책 계좌는 멈추지 않고 연습으로, KODEX 200보다 나은 방법만 본선)]
 v5.502 [모의투자 목표판 + 눌림 비율 정정 — 사용자 2026-12-25 "내 목표는 주식투지로 한달에 3000만원 수익 … 쌓이는 데이터를 보고 고쳐가면서 더 나은 투자법을 찾아내"]
   /mock 맨 위 목표판(지금 돈·매달 넣을 돈 → 필요한 돈·걸리는 시간, KODEX 200 기준선, 과거에 재 본 방법), 계좌마다 과거 검증 표시(mock_goal.EVIDENCE).
@@ -9555,6 +9557,7 @@ _SYNC_TOKEN_GATED_PATHS = {"/api/positions/sync", "/api/positions/sync_error"}
 # 여기 없는 경로(예: POST /api/moneyflow/{market}/run)는 봇이 안 쓰므로
 # 의도적으로 제외, 세션 쿠키 없이는 여전히 막힘.
 _BOT_READ_EXACT_PATHS = {
+    "/api/theme-calendar",      # v5.504 섹터 달력(GET만)
     "/api/one-pick",            # v5.490 오늘의 원픽(GET만 — 쓰기 PUT은 로그인 필요, _is_bot_read_path가 GET만 통과시킨다)
     "/api/watch/positions", "/api/watch/pending", "/api/opening-surge",
     "/api/jongga/candidates", "/api/positions", "/api/market/gate", "/api/journal",
@@ -9783,7 +9786,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.503"
+VERSION = "v5.504"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -25538,14 +25541,107 @@ def _fib_pullback_save(day: str, dfs: dict, themes: list) -> str:
             f"{[(r['name'], r['today']) for r in ev[:6]]}")
 
 
+# ── v5.504 섹터 달력 — theme_calendar.py (사용자 2026-12-25 손글씨 달력 사진 + "달력을 만들어서 매일 주도주와 섹터를 한눈에 볼수잇게해줘") ──
+THEME_CAL_PATH = _resolve_persistent_path("theme_calendar.json")
+_THEME_CAL_LOCK = _threading.RLock()
+_theme_cal_state = {"error": None, "at": 0.0}
+_theme_cal_now = {"at": 0.0, "date": None, "rec": None}
+THEME_CAL_RETRY_SEC = 1800                 # 실패하면 2,400종목 일봉을 다시 받아야 해서 30분 쉰다(AI 판단)
+
+
+def _theme_cal_load() -> dict:
+    if not os.path.exists(THEME_CAL_PATH):
+        return {}
+    with open(THEME_CAL_PATH, encoding="utf-8") as f:
+        return (_json.load(f) or {}).get("days") or {}
+
+
+def _theme_cal_baskets(themes: list) -> list:
+    import theme_money as tm
+    with _THEME_BASKETS_LOCK:
+        own = [b for b in _theme_baskets_load() if b.get("status") != "종료"]
+    return own + tm.wide_baskets(themes)
+
+
+def _theme_cal_save(day: str, dfs: dict, themes: list) -> str:
+    """그날 칸을 적는다. 기록이 적으면(첫 실행) 최근 100거래일을 되짚어 같이 채운다. 이미 적힌 지난날은 안 바꾼다."""
+    import theme_calendar as tc
+    import theme_money as tm
+    baskets = _theme_cal_baskets(themes)
+    names = {m["ticker"]: m.get("name") or m["ticker"] for b in baskets for m in b["members"]}
+    series = {t: tm.member_series(d) for t, d in dfs.items() if d is not None and len(d)}
+    rows, st = naver_kr.fetch_market_rows()
+    screen = {} if st.get("failed_pages") else {r["ticker"]: r["chg_pct"] for r in rows if r["date"] == day and r["chg_pct"] is not None}
+    with _THEME_CAL_LOCK:
+        stored = _theme_cal_load()
+        gap = (datetime.fromisoformat(day) - datetime.fromisoformat(max(stored))).days if stored else 999
+        fresh = tc.board(baskets, series, names, day, tc.BACK if len(stored) < tc.FULL_MIN else min(tc.BACK, max(1, gap)), screen)
+        if day not in fresh:
+            raise RuntimeError(f"{day} 봉이 없다")
+        _json_write_atomic(THEME_CAL_PATH, {"days": tc.merge(stored, fresh, day)})
+    r = fresh[day]
+    return f"{day} — {[(s['name'], s['lead'][0]['n']) for s in r['sectors']]} · 따로 {[m['n'] for m in r['solo']]} · 등락률 {'화면' if screen else '일봉'} · 계산 {len(fresh)}일"
+
+
+def _theme_cal_now_blocking(day: str) -> "dict | None":
+    """장중·확정 전 오늘 칸(3분 캐시) — 전 종목 시세 목록으로. 시세 날짜가 오늘이 아니거나 목록이 덜 왔으면 None."""
+    import theme_calendar as tc
+    c = _theme_cal_now
+    if c["date"] == day and time.time() - c["at"] < THEME_MONEY_LIVE_TTL:
+        return c["rec"]
+    rows, st = naver_kr.fetch_market_rows()
+    q = {r["ticker"]: (r["value_mil"] / 100, r["chg_pct"]) for r in rows if r["is_stock"] and r["date"] == day and r["chg_pct"] is not None}
+    rec = None
+    if not st.get("failed_pages") and len(q) >= 1000:
+        rec = {**tc.day_record(_theme_cal_baskets(_naver_themes_load().get("themes") or []), q, {r["ticker"]: r["name"] for r in rows}), "live": True}
+    c.update(at=time.time(), date=day, rec=rec)
+    return rec
+
+
+@app.get("/api/theme-calendar")
+async def theme_calendar_api(ym: str = ""):
+    """섹터 달력 한 달(봇 읽기 개방 — GET·읽기 전용). ym 없으면 이번 달."""
+    import calendar as _cal
+    import theme_calendar as tc
+    try:
+        days = _theme_cal_load()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+    now = datetime.now(KST)
+    today, live_err = now.strftime("%Y-%m-%d"), None
+    months = sorted({d[:7] for d in days} | {today[:7]})
+    ym = ym if ym in months else today[:7]
+    if ym == today[:7] and today not in days and is_trading_day("kr", today) and now.hour * 60 + now.minute >= 9 * 60 + 3:
+        try:
+            r = await asyncio.get_event_loop().run_in_executor(_executor, _theme_cal_now_blocking, today)
+            if r:
+                days = {**days, today: r}
+        except Exception as e:
+            live_err = f"지금 시세: {type(e).__name__}: {e}"
+            print(f"[theme-cal] ⚠️ {live_err}", flush=True)
+    y, m = map(int, ym.split("-"))
+    wd = [f"{ym}-{i:02d}" for i in range(1, _cal.monthrange(y, m)[1] + 1) if _cal.weekday(y, m, i) < 5]
+    runs = tc.runs(days)
+    return JSONResponse(_clean_nan({"ok": True, "ym": ym, "months": months, "today": today, "first": min(days) if days else None,
+                                    "days": {d: days[d] for d in wd if d in days}, "runs": {d: runs[d] for d in wd if d in runs},
+                                    "closed": [d for d in wd if d not in days and not is_trading_day("kr", d)],
+                                    "error": live_err or _theme_cal_state["error"], "running": _theme_wide_running}))
+
+
+@app.get("/calendar")
+async def theme_calendar_page():
+    return FileResponse("static/calendar.html", headers=_NO_CACHE_HEADERS)
+
+
 def _fib_pullback_only_blocking(day: str) -> str:
-    """테마 기록은 있는데 눌림 추적만 없는 날(배포 첫날 · 앞 차례 실패) — 일봉을 따로 받아 만든다."""
+    """테마 기록은 있는데 눌림 추적이나 섹터 달력(v5.504)이 없는 날(배포 첫날 · 앞 차례 실패) — 일봉을 따로 받아 없는 것만 만든다."""
     import pandas as pd
     from concurrent.futures import ThreadPoolExecutor
     themes = _naver_themes_load().get("themes") or []
     if not themes:
         raise RuntimeError("네이버 테마 목록이 없다")
-    allowed = _get_mcap_allowed()
+    need_fib, need_cal = day not in _fib_pullback_load(), day not in _theme_cal_load()
+    allowed = None if need_cal else _get_mcap_allowed()          # 달력은 테마 종목 전부를 본다(눌림은 _fib_pullback_save가 다시 거른다)
     tks = sorted({m["ticker"] for t in themes for m in t["members"] if not allowed or m["ticker"] in allowed})
 
     def one(t):
@@ -25558,7 +25654,12 @@ def _fib_pullback_only_blocking(day: str) -> str:
     failed = sum(1 for d in dfs.values() if d is None)
     if failed > len(tks) * 0.05:
         raise RuntimeError(f"일봉 실패 {failed}/{len(tks)}")
-    return _fib_pullback_save(day, dfs, themes)
+    out = []
+    if need_fib:
+        out.append("[fib-pullback] " + _fib_pullback_save(day, dfs, themes))
+    if need_cal:
+        out.append("[theme-cal] " + _theme_cal_save(day, dfs, themes))
+    return " / ".join(out)
 
 
 def _theme_wide_build_blocking(day: str) -> str:
@@ -25593,6 +25694,12 @@ def _theme_wide_build_blocking(day: str) -> str:
         print(f"[fib-pullback] {_fib_pullback_save(day, dfs, themes)}", flush=True)
     except Exception as e:
         print(f"[fib-pullback] ⚠️ 만들기 실패: {type(e).__name__}: {e}", flush=True)
+    try:                                                    # v5.504 섹터 달력 — 같은 일봉으로
+        print(f"[theme-cal] {_theme_cal_save(day, dfs, themes)}", flush=True)
+        _theme_cal_state.update(error=None, at=time.time())
+    except Exception as e:
+        _theme_cal_state.update(error=f"{type(e).__name__}: {e}", at=time.time())
+        print(f"[theme-cal] ⚠️ 만들기 실패: {type(e).__name__}: {e}", flush=True)
     with _THEME_MONEY_LOCK:
         _json_write_atomic(THEME_WIDE_PATH, {"days": tm.merge(stored, fresh, day, keep=tm.WIDE_KEEP)})
         own = _theme_money_load()
@@ -25615,16 +25722,22 @@ async def _maybe_build_theme_wide():
     day = _last_kr_trading_day(thru)
     try:
         have_wide, have_fib = day in _theme_wide_load(), day in _fib_pullback_load()
+        have_cal = day in _theme_cal_load()
     except (OSError, ValueError) as e:
         print(f"[theme-wide] 파일 읽기 실패: {e}", flush=True)
         return
-    if have_wide and have_fib:
+    if have_wide and have_fib and (have_cal or _theme_cal_state["error"] and time.time() - _theme_cal_state["at"] < THEME_CAL_RETRY_SEC):
         return
     _theme_wide_running = True
     try:
-        if have_wide:                                       # v5.460 눌림 추적만 없는 날 — 따로 만든다(실패하면 다음 차례에 다시)
-            msg = await asyncio.get_event_loop().run_in_executor(_executor, _fib_pullback_only_blocking, day)
-            print(f"[fib-pullback] {msg}", flush=True)
+        if have_wide:                                       # v5.460 눌림 추적·v5.504 달력만 없는 날 — 따로 만든다
+            try:
+                msg = await asyncio.get_event_loop().run_in_executor(_executor, _fib_pullback_only_blocking, day)
+                _theme_cal_state.update(error=None, at=time.time())
+                print(msg, flush=True)
+            except Exception as e:
+                _theme_cal_state.update(error=f"{type(e).__name__}: {e}", at=time.time())
+                raise
             return
         msg = await asyncio.get_event_loop().run_in_executor(_executor, _theme_wide_build_blocking, day)
         _theme_wide_state.update(error=None, at=datetime.now(KST).isoformat(timespec="seconds"))
