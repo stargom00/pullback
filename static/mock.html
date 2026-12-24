@@ -52,12 +52,18 @@ details.c>summary::-webkit-details-marker{display:none}
 .warnbar{margin-top:10px;background:var(--warnbg);color:var(--warn);border-radius:10px;padding:8px 12px;font-size:13px}
 .help{font-size:13px;color:var(--n-muted);margin-top:12px;background:var(--n-panel);border:1px solid var(--n-line);border-radius:12px;padding:10px 12px}
 .help table{border-collapse:collapse;width:100%;margin:6px 0}.help td{border-top:1px solid var(--n-line);padding:4px 6px;font-size:12px;vertical-align:top}.help td:first-child{white-space:nowrap;color:var(--n-text)}
+.gin{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.gin label{font-size:12px;color:var(--n-muted)}.gin input{width:100%;font:inherit;font-size:16px;color:var(--n-text);background:var(--n-bg);border:1px solid var(--n-line2);border-radius:8px;padding:6px 9px;margin-top:2px}
+.gt{width:100%;border-collapse:collapse;font-size:13px}.gt td,.gt th{padding:5px 4px;border-top:1px solid var(--n-line);text-align:right}.gt th{border-top:0;color:var(--n-muted);font-weight:500;font-size:12px}.gt td:first-child,.gt th:first-child{text-align:left}
 a.lk{color:var(--n-accent);text-decoration:none;font-size:12px}
 @media (max-width:520px){.tiles{grid-template-columns:repeat(2,1fr)}.kv{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head><body data-ui-help>
 <div class="wrap">
 <div class="top"><h1>🧪 모의투자</h1></div>
+<div class="sec" id="goal"><h2>목표 월 3,000만 원 <em id="gBench"></em></h2><div class="pad">
+<div class="gin"><label>지금 돈(만 원)<input id="gSeed" inputmode="numeric"></label><label>매달 더 넣을 돈(만 원)<input id="gAdd" inputmode="numeric"></label></div>
+<div id="gOut"></div><div class="help" style="margin-top:8px">계산은 매달 같은 비율로 벌고 전부 다시 넣는다고 가정한 산수다. 실제로는 잃는 달이 섞이고 세금이 붙어 더 오래 걸린다. 월 1.6%는 KODEX 200을 2019-02부터 2026-12까지 들고 있었을 때의 평균인데, 유난히 많이 오른 기간이라 앞으로도 그렇다는 뜻이 아니다(그 사이 -41.5%까지 빠졌다). 지금 돈은 이 기기에만 저장된다.</div>
+<div id="gEv" style="margin-top:8px"></div></div></div>
 <div class="tabs" id="grp" style="margin:6px 0 4px"><button id="gP" onclick="group('P')"><b>플스포 돌려차기</b><span>계좌 3</span></button><button id="gB" onclick="group('B')"><b>책 기법</b><span>스윙·장투·스캘핑</span></button></div>
 <div class="mut" id="sub">불러오는 중…</div>
 <div id="warn"></div>
@@ -88,7 +94,7 @@ a.lk{color:var(--n-accent);text-decoration:none;font-size:12px}
 <tr><td>계좌</td><td>가상 1,000만 원 · 동시 3종목 · 종목당 계좌의 20% · 매도 비용 0.25%</td></tr>
 </table>
 <b>탭 3개</b> — L 테마 신호가 뜬 테마의 거래대금 1위만 · P 눌림 추적 목록 전부 · W 내 관찰종목만. 같은 규칙, 종목 고르는 범위만 다르다.
-<br><b>한계</b> — 측정에서 0.5·0.618에 눌림이 멈춘다는 증거는 없었다(다시 간 비율 0.382 62.7% · 0.5 52.8% · 0.618 41.7%, 살아남은 종목 기준). 연기신(연속성·기대감·신선함)과 뉴스는 못 본다 — 숫자로 잡히는 것만 따라 한다. 가격은 naver 통합 일봉 · 호가 단위는 안 본다 · <span id="vr"></span>
+<br><b>한계</b> — 측정에서 0.5·0.618에 눌림이 멈춘다는 증거는 없었다(다시 간 비율 0.382 51.6% · 0.5 41.3% · 0.618 31.2%). 연기신(연속성·기대감·신선함)과 뉴스는 못 본다 — 숫자로 잡히는 것만 따라 한다. 가격은 naver 통합 일봉 · 호가 단위는 안 본다 · <span id="vr"></span>
 </div>
 </div>
 </div>
@@ -119,6 +125,13 @@ function timeline(p){
 // 세 수준 중 어디까지 샀나 → [['0.382',true],…]
 function levelMarks(p){return ['0.382','0.5','0.618'].map(L=>[L,(p.bought||[]).map(String).includes(L),(p.levels||{})[L]])}
 function orderText(o){return o.type==='buy'?o.name+' '+o.level+' 매수':o.name+(o.kind==='stop'?' 손절':' 5일선 정리')}
+// 목표 계산 — 월 r%로 벌고 다시 넣을 때 (필요한 돈 = 목표 ÷ r, 그 돈이 될 때까지 몇 달)
+function needKrw(goal,r){return r>0?goal/(r/100):null}
+function monthsTo(seed,add,r,need){if(!(need>0)||(seed<=0&&add<=0))return null;let v=seed,m=0;while(v<need){v=v*(1+r/100)+add;m++;if(m>1200)return null}return m}
+function spanText(m){if(m==null)return '100년 넘게';if(m===0)return '지금 가능';const y=Math.floor(m/12),k=m%12;return (y?y+'년':'')+(k?(y?' ':'')+k+'개월':'')}
+function eokT(v){return v==null?'-':v>=1e8?(Math.round(v/1e7)/10)+'억':Math.round(v/1e4).toLocaleString('en-US')+'만'}
+function goalHTML(goal,seed,add){return '<table class="gt"><tr><th>한 달 평균</th><th>필요한 돈</th><th>걸리는 시간</th></tr>'+[1,1.6,3,5].map(r=>{const n=needKrw(goal,r);return `<tr><td>${r}%${r===1.6?' <span class="mut">KODEX 200 과거</span>':r===5?' <span class="mut">확인된 방법 없음</span>':''}</td><td>${eokT(n)}</td><td>${seed>0||add>0?spanText(monthsTo(seed,add,r,n)):'-'}</td></tr>`}).join('')+'</table>'}
+function evBadge(e){return e.status==='fail'?'<span class="chip w">과거 검증 기각</span>':e.status==='pass'?'<span class="chip a">통과</span>':'<span class="chip">과거 검증 못 함</span>'}
 // ── 순수 함수 끝 ──
 // 책 기법 카드
 const EVB={buy:'매수',half:'머리 절반',take:'1/3 익절',exit:'5일선 이탈 정리',stop:'손절',time:'기한 정리',close:'장 마감 전 청산'};
@@ -129,6 +142,7 @@ function bookOrderText(o){return o.type==='buy'?o.name+' 매수':o.name+' '+(EVB
 function nmLink(code,name){return /^[0-9][0-9A-Z]{5}$/.test(String(code||''))?`<a href="https://www.tradingview.com/chart/?symbol=KRX:${code}" target="_blank" rel="noopener">${esc(name)}</a>`:esc(name)}
 function tvChip(code,cls,text){return /^[0-9][0-9A-Z]{5}$/.test(String(code||''))?`<a class="chip ui-nochip ${cls}" href="https://www.tradingview.com/chart/?symbol=KRX:${code}" target="_blank" rel="noopener">${text}</a>`:`<span class="chip ${cls}">${text}</span>`}
 function bookWatchText(w,key){return w.name+(key==='S1'?' · 5일선 밑 기다림':' · 발바닥 '+won(w.stop))}
+let GD=null;
 let PD=null,BD=null,G='P',D=null,K='L';
 try{K=localStorage.getItem('mockAcct2')||'L';G=localStorage.getItem('mockGroup')||'P'}catch(e){}
 function tlHTML(p){return '<ul class="tl">'+(G==='B'?bookTL(p):timeline(p)).map(e=>`<li class="${e.t}"><span>${esc(e.label)} <span class="mut">${md(e.day)}</span>${e.note?`<span class="w">${esc(e.note)}</span>`:''}</span><span class="mono">${won(e.px)}원${e.sh?' × '+e.sh+'주':''}</span></li>`).join('')+'</ul>'}
@@ -162,7 +176,8 @@ function render(){
 <div class="t"><div class="k">코스닥 같은 기간</div><div class="v ${cls(s.bench_pct)}">${pct(s.bench_pct)}</div><div class="s">${gap==null?'&nbsp;':'계좌가 '+pct(gap,1)+'p'}</div></div>
 <div class="t"><div class="k">최대 낙폭</div><div class="v">${pct(s.mdd_pct,1)}</div><div class="s">실현 ${s.realized>0?'+':''}${won(s.realized)}원</div></div>
 <div class="t"><div class="k">자리 · 현금</div><div class="v">${s.slots}/${s.slots_max}</div><div class="s">현금 ${s.cash_pct==null?'—':s.cash_pct+'%'}</div></div>`;
-  let h=`<div class="mut" style="margin-top:8px">${esc(a.desc)}</div>`;
+  const ev=GD&&GD.evidence&&GD.evidence[K];
+  let h=(ev?`<div style="margin-top:8px">${evBadge(ev)} <span class="mut">${esc(ev.text)}</span></div>`:'')+`<div class="mut" style="margin-top:8px">${esc(a.desc)}</div>`;
   if(a.orders.length)h+=`<div class="sec"><h2>내일 시가 주문 ${a.orders.length} <em>오늘 종가로 정해짐</em></h2><div class="pad"><div class="chips">${a.orders.map(o=>tvChip(o.code,o.type==='buy'?'a':'w',esc(G==='B'?bookOrderText(o):orderText(o)))).join('')}</div></div></div>`;
   if(G==='B'&&(a.watch||[]).length)h+=`<div class="sec"><h2>기다리는 후보 ${a.summary.watching} <em>${K==='S1'?'종가가 5일선 밑으로 오면 다음 날 산다':'저가가 발바닥에 닿으면 산다'}</em></h2><div class="pad"><div class="chips">${a.watch.map(w=>tvChip(w.code,'',esc(bookWatchText(w,K)))).join('')}</div></div></div>`;
   const cp=curvePaths(a.curve,D.bench,D.seed,720,110);
@@ -176,6 +191,14 @@ function render(){
 }
 function pick(k){K=k;try{localStorage.setItem('mockAcct2',k)}catch(e){}render()}
 function group(g){G=g;K=g==='B'?'S1':'L';try{localStorage.setItem('mockGroup',g);localStorage.setItem('mockAcct2',K)}catch(e){}render()}
+const num=s=>Math.max(0,+String(s||'').replace(/[^0-9.]/g,'')||0);
+function drawGoal(){const s=num($('gSeed').value),a=num($('gAdd').value);try{localStorage.setItem('mockGoal',JSON.stringify([s,a]))}catch(e){}
+  $('gOut').innerHTML=goalHTML(GD?GD.goal:3e7,s*1e4,a*1e4);if(!GD)return;const b=GD.bench;
+  $('gBench').innerHTML=b?`KODEX 200 ${md(b.start)}부터 <span class="${cls(b.ret_pct)}">${pct(b.ret_pct)}</span>`:'KODEX 200 못 받음';
+  $('gEv').innerHTML='<table class="gt"><tr><th>과거에 재 본 방법 (2019~)</th><th>한 달 평균</th><th>가장 크게 빠짐</th></tr>'+GD.methods.map(m=>`<tr><td>${esc(m.name)}${m.status==='fail'?' <span class="mut">기각</span>':m.status==='base'?' <span class="mut">기준선</span>':''}</td><td class="${cls(m.month)}">${pct(m.month,1)}</td><td>${pct(m.mdd,0)}</td></tr>`).join('')+'</table>'}
+async function loadGoal(){try{const v=JSON.parse(localStorage.getItem('mockGoal')||'[1000,0]');$('gSeed').value=v[0]||'';$('gAdd').value=v[1]||''}catch(e){}
+  $('gSeed').oninput=$('gAdd').oninput=drawGoal;drawGoal();
+  try{const r=await fetch('/api/mock-goal',{credentials:'same-origin'});const j=await r.json();if(j.ok){GD=j;drawGoal();render()}}catch(e){$('gBench').textContent='기준선을 못 받음'}}
 async function load(){
   try{const [r1,r2]=await Promise.all([fetch('/api/mock',{credentials:'same-origin'}),fetch('/api/book-mock',{credentials:'same-origin'})]);
     if(r1.status===401){location.href='/';return}
@@ -183,7 +206,7 @@ async function load(){
     if(!PD.ok&&G==='P'){$('sub').textContent=PD.error||'불러오기 실패';return}if(!BD.ok&&G==='B'){$('sub').textContent=BD.error||'불러오기 실패';return}render()}
   catch(e){$('sub').textContent='불러오기 실패 — '+e.message}
 }
-load();
+load();loadGoal();
 </script>
 <script src="/static/ui.js?v=5.492" defer></script>
 </body></html>

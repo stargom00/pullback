@@ -24,9 +24,9 @@ def df_of(t, n=None):
 def test_uses_measurement_functions():
     assert fp.M.__file__.endswith(os.path.join("scripts", "measurements", "2026-12-16_theme_fib_pullback.py"))
     assert (fp.M.LOOK, fp.M.GAIN, fp.M.RET, fp.M.BASE, fp.M.VAL_X) == (20, 1.5, 0.25, 60, 3.0) and fp.LEVELS == (0.382, 0.5, 0.618)
-    assert fp.AGAIN == {0.382: 62.7, 0.5: 52.8, 0.618: 41.7}
-    res = json.load(open(os.path.join(HERE, "scripts", "measurements", "2026-12-16_theme_fib_pullback.json"), encoding="utf-8"))
-    assert {float(k): v["again_pct"] for k, v in res["all"]["touch"].items() if float(k) in fp.AGAIN} == fp.AGAIN      # 화면·알림에 붙는 비율 = 측정 결과 파일
+    assert fp.AGAIN == {0.382: 51.6, 0.5: 41.3, 0.618: 31.2}
+    res = json.load(open(os.path.join(HERE, "scripts", "measurements", "2026-12-25_touch_all_listed.json"), encoding="utf-8"))
+    assert {float(k): v["again_pct"] for k, v in res["cap_then_1000"]["touch"].items() if float(k) in fp.AGAIN} == fp.AGAIN      # 화면·알림에 붙는 비율 = 측정 결과 파일
 
 
 def test_real_states_1215():
@@ -91,7 +91,7 @@ def test_app_wiring(monkeypatch, tmp_path, capsys):
     assert "대상 4(mcap1000)" in msg and "살아 있는 눌림 3" in msg and "오늘 일 3" in msg
     j = json.loads(asyncio.run(app.fib_pullback_api()).body)
     assert j["ok"] and j["snapshot"]["day"] == "2026-12-15" and {r["name"] for r in j["snapshot"]["rows"]} == {"이름060", "이름443", "이름481"}
-    assert j["again"] == {"0.382": 62.7, "0.5": 52.8, "0.618": 41.7} and all("mine" in r for r in j["snapshot"]["rows"]) and j["rule"]["gain"] == 1.5
+    assert j["again"] == {"0.382": 51.6, "0.5": 41.3, "0.618": 31.2} and all("mine" in r for r in j["snapshot"]["rows"]) and j["rule"]["gain"] == 1.5
     monkeypatch.setattr(app, "_get_mcap_allowed", lambda: set())                        # 허용목록을 못 받으면 전부 보고 그 사실을 남긴다
     assert "대상 5(themes_all)" in app._fib_pullback_save("2026-12-15", dfs, themes)
     assert "/api/fib-pullback" in app._BOT_READ_EXACT_PATHS and "/market" in {getattr(r, "path", None) for r in app.app.routes}

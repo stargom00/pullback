@@ -4,7 +4,7 @@
 
 사건·꼭지·눌림 정의는 측정 스크립트(scripts/measurements/2026-12-16_theme_fib_pullback.py — docs/theme_fib_pullback.md 사전등록)의
 함수를 **그대로 불러 쓴다**(사본 없음). 여기는 "마지막 봉에서 무슨 일이 있었나"만 뽑는다.
-AGAIN = 그 측정의 첫 눌림 결과(닿은 날 뒤 전고점을 다시 넘은 비율 %, 1,303종목 2018~2026-12-16). 살아남은 종목만 본 값이라 실제보다 높다.
+AGAIN = 첫 눌림이 닿은 날 뒤 전고점을 다시 넘은 비율 %(2018~2026-12, 꼭지 때 추정 시총 1,000억 이상 2,112건 — docs/evidence_gate.md). 상장폐지 종목은 여전히 빠져 있다.
 표시·알림 전용 — 0.5·0.618에서 멈춘다는 증거는 없었다(H1 기각). 깊이를 알려 줄 뿐 매수 신호가 아니다.
 """
 import importlib.util
@@ -18,7 +18,7 @@ M = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(M)
 
 LEVELS = (0.382, 0.5, 0.618)
-AGAIN = {0.382: 62.7, 0.5: 52.8, 0.618: 41.7}      # docs/theme_fib_pullback.md §4 닿은 수준별 "다시 간 비율"
+AGAIN = {0.382: 51.6, 0.5: 41.3, 0.618: 31.2}      # v5.502 scripts/measurements/2026-12-25_touch_all_listed.json "cap_then_1000"(옛 62.7·52.8·41.7은 지금 큰 회사만 본 값)
 NEED_BARS = M.BASE + M.LOOK + 2                    # 사건 하나를 찾는 데 필요한 최소 봉 수(평소 60 + 상승 20 + 여유)
 EOK = 1e8
 

@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.502 [모의투자 목표판 + 눌림 비율 정정 — 사용자 2026-12-25 "내 목표는 주식투지로 한달에 3000만원 수익 … 쌓이는 데이터를 보고 고쳐가면서 더 나은 투자법을 찾아내"]
+  /mock 맨 위 목표판(지금 돈·매달 넣을 돈 → 필요한 돈·걸리는 시간, KODEX 200 기준선, 과거에 재 본 방법), 계좌마다 과거 검증 표시(mock_goal.EVIDENCE).
+  0.5 눌림 채택 철회: 전 상장 종목으로 재면 평균 -0.39%(docs/evidence_gate.md). 눌림 추적·봇의 "과거 n%"를 62.7·52.8·41.7 → 51.6·41.3·31.2로 정정.
 v5.501 [오늘 돈이 몰린 곳 — 사용자 2026-12-24 스레드 글을 보내며 "관련내용 정리해서 업데이트하고, 현재 정보와 비교한 뒤 더 나은 방법을 찾아"]
   /market 첫 탭 "오늘 몰린 곳"(/top30, top30.py): 거래대금 상위 30 중 오른 종목을 섹터로 묶어 평소(20일 평균)보다 더 들어온 돈 순으로,
   섹터마다 대표 3종목이 언제 움직였는지(1분봉)·고점 뒤 30분·그날 기사 제목·다음 3거래일 거래대금과 종가. 글의 순서(종목 수·금액)도 같이 보이고
@@ -9779,7 +9782,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.501"
+VERSION = "v5.502"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -24096,6 +24099,35 @@ async def mock_api():
         return JSONResponse({"ok": True, "ready": False, "running": _mock_running,
                              "note": "아직 첫 실행 전 — 서버가 몇 분 안에 만든다"})
     return JSONResponse(_clean_nan({"ok": True, "ready": True, "running": _mock_running, **mi.view(st)}))
+
+
+_mock_goal_cache = {"key": None, "bench": None}
+
+
+def _mock_goal_bench():
+    """KODEX 200(069500) 시작일 이후 — 시세를 못 받으면 None(캐시 안 함). 10분 캐시."""
+    import mock_goal as mg
+    key = int(time.time() // 600)
+    if _mock_goal_cache["key"] != key:
+        try:
+            df = naver_kr.fetch_history("069500.KS", days=400)
+            df = _downcast(df) if df is not None and len(df) else None
+            b = mg.bench([(i.strftime("%Y-%m-%d"), float(c)) for i, c in df["Close"].items()]) if df is not None else None
+        except Exception as e:
+            print(f"[mock-goal] ⚠️ KODEX 200 실패: {type(e).__name__}: {e}", flush=True)
+            b = None
+        if b is None:
+            return None
+        _mock_goal_cache.update(key=key, bench=b)
+    return _mock_goal_cache["bench"]
+
+
+@app.get("/api/mock-goal")
+async def mock_goal_api():
+    """v5.502 모의투자 목표판(GET·읽기 전용) — 목표 · 계좌별 과거 검증 · 방법 표 · KODEX 200 기준선."""
+    import mock_goal as mg
+    b = await asyncio.get_event_loop().run_in_executor(_executor, _mock_goal_bench)
+    return JSONResponse(_clean_nan({"ok": True, "goal": mg.GOAL_KRW, "evidence": mg.EVIDENCE, "methods": mg.METHODS, "bench": b}))
 
 
 @app.get("/mock")
