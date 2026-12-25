@@ -95,10 +95,54 @@ def merge(stored: dict, fresh: dict, day: str) -> dict:
     return {d: out[d] for d in sorted(out)[-KEEP_DAYS:]}
 
 
-def runs(days: dict) -> dict:
-    """{날짜: {섹터 이름: 며칠째}} — 기록된 거래일이 이어지는 동안 상위 3에 든 날 수."""
-    out, prev = {}, {}
-    for d in sorted(days):
-        prev = {s["name"]: prev.get(s["name"], 0) + 1 for s in days[d]["sectors"]}
-        out[d] = prev
+# ── v5.505 섹터 신호 시작 · 며칠째 (사용자 2026-12-25 "섹터 신호시작 이라고 판단될때는 그 정보도 넣어줘. 그리고 섹터 시작한지 며칠이 지났는지도") ──
+# 신호 = theme_money.strong(강한 날), 한 흐름 = 강한 날 사이가 IGN_QUIET(10)거래일 이상 비지 않는 동안 — 알림봇 테마 신호와 같은 정의(사본 없음).
+# 며칠째 = 첫 강한 날을 1일째로 센 거래일. 마지막 강한 날 뒤 10거래일이 조용하면 흐름이 끝난 것으로 보고 떼어 낸다.
+FLOW_BACK = 170                     # 흐름을 되짚는 거래일 수
+N_START = 4
+
+
+def flows(rows: dict) -> dict:
+    """rows = theme_money.board 결과 {날짜: [줄]} → {날짜: {테마 id: {since, n, hit, gap}}}. gap = 마지막 강한 날 뒤 지난 거래일."""
+    from theme_money import IGN_MIN_PREV, IGN_QUIET, strong
+    out, cur, seen = {}, {}, {}
+    for d in sorted(rows):
+        by = {r["id"]: r for r in rows[d]}
+        nxt = {}
+        for i, f in cur.items():
+            if i in by and strong(by[i]):
+                nxt[i] = {"since": f["since"], "n": f["n"] + 1, "hit": True, "gap": 0}
+            elif f["gap"] + 1 < IGN_QUIET:
+                nxt[i] = {"since": f["since"], "n": f["n"] + 1, "hit": False, "gap": f["gap"] + 1}
+        for i, r in by.items():
+            if i not in nxt and strong(r) and seen.get(i, 0) >= IGN_MIN_PREV:
+                nxt[i] = {"since": d, "n": 1, "hit": True, "gap": 0}
+            seen[i] = seen.get(i, 0) + (r.get("mult") is not None)
+        out[d] = cur = nxt
     return out
+
+
+def attach(rec: dict, rows: list, flow: dict) -> dict:
+    """하루 기록에 흐름을 붙인다 — 섹터마다 flow{since, n}, starts = 오늘 신호가 시작됐는데 위 3개에 없는 섹터(겹치는 테마는 하나로)."""
+    from theme_money import _group
+    secs = [{**{k: v for k, v in s.items() if k != "flow"}, **({"flow": {k: flow[s["id"]][k] for k in ("since", "n")}} if s["id"] in flow else {})}
+            for s in rec["sectors"]]
+    lead = [{m["t"] for m in s["lead"]} for s in secs]
+    ids = {s["id"] for s in secs}
+    out = []
+    for g in _group([r for r in rows if (flow.get(r["id"]) or {}).get("n") == 1 and not any(w in r["name"] for w in _SKIP)]):
+        top = g.get("top") or []
+        if g["id"] in ids or any(len(x & {t["ticker"] for t in top}) >= DUP for x in lead):
+            continue
+        out.append({"id": g["id"], "name": short(g["name"]), "mult": round(g["mult"], 1), "med": round(g["chg_med"], 1), "eok": round(g["value_eok"]),
+                    "lead": [{"t": t["ticker"], "n": t["name"], "chg": round(t["chg"] or 0, 1), "eok": round(t["value_eok"])}
+                             for t in sorted(top, key=lambda t: -(t["chg"] or 0))]})
+    return {**rec, "sectors": secs, "starts": out[:N_START]}
+
+
+def live_flow(state: dict, rows: list, today: str) -> dict:
+    """장중 오늘의 흐름 — state = {테마 id: 직전 거래일의 흐름}. 저장하지 않는다."""
+    from theme_money import IGN_QUIET, strong
+    hot = {r["id"] for r in rows if strong(r)}
+    out = {i: {"since": f["since"], "n": f["n"] + 1} for i, f in state.items() if i in hot or f["gap"] + 1 < IGN_QUIET}
+    return {**{i: {"since": today, "n": 1} for i in hot if i not in out}, **out}

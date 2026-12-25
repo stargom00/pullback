@@ -62,7 +62,33 @@ def test_board_merge_runs():
     old = {"d21": {"sectors": [], "solo": []}, "d22": {"sectors": [], "solo": []}}
     m = tc.merge(old, b, "d22")
     assert m["d21"]["sectors"] == [] and m["d22"]["sectors"] and "d20" in m
-    assert tc.runs(m) == {"d20": {"가": 1}, "d21": {}, "d22": {"가": 1}} and tc.runs(b)["d22"] == {"가": 3}
+
+
+def _r(i, mult, med=5.0, name=None, tops="ABC"):
+    return {"id": i, "name": name or i, "mult": mult, "chg_med": med, "value_eok": 500, "n": 5,
+            "top": [{"ticker": t, "name": t, "value_eok": 9, "chg": 7.0} for t in tops]}
+
+
+def test_flows_and_attach():
+    import theme_money as tm
+    D = [f"d{i:02d}" for i in range(40)]
+    hot = {8, 12, 22, 33}                                       # 8→12→22(사이 9일 조용 = 이어짐) → 33(사이 10일 조용 = 새 흐름)
+    rows = {d: [_r("x", 4.0 if i in hot else 1.0), _r("y", 4.0 if i == 2 else 1.0)] for i, d in enumerate(D)}
+    f = tc.flows(rows)
+    assert f["d08"]["x"] == {"since": "d08", "n": 1, "hit": True, "gap": 0} and f["d10"]["x"]["n"] == 3 and f["d22"]["x"]["n"] == 15
+    assert f["d31"]["x"]["n"] == 24 and "x" not in f["d32"] and f["d33"]["x"] == {"since": "d33", "n": 1, "hit": True, "gap": 0}
+    assert all("y" not in v for v in f.values())                # 앞 기록 5일이 안 되면 시작으로 안 본다
+    pd_ = lambda k: [rows[x] for x in D[:k]]                    # 알림봇 신호와 같은 날·같은 첫 신호인지
+    for k in hot:
+        g = tm.signals(rows[D[k]], pd_(k), D[:k])[0]
+        assert (g["since"] or D[k]) == f[D[k]]["x"]["since"] and (g["nth"] == 1) == (f[D[k]]["x"]["n"] == 1), k
+    rec = {"sectors": [{"id": "x", "name": "엑스", "lead": [{"t": "A"}, {"t": "B"}]}, {"id": "q", "name": "큐", "lead": []}], "solo": []}
+    day = [_r("x", 4), _r("겹침", 9, tops="ABZ"), _r("새테마(설명)", 8, tops="KLM"), _r("새테마2", 5, tops="KLN"), _r("시총 상위", 9, tops="UVW"), _r("오래됨", 9, tops="PQR")]
+    fl = {r["id"]: {"since": "d", "n": 1} for r in day} | {"x": {"since": "d01", "n": 4, "hit": True, "gap": 0}, "오래됨": {"since": "c", "n": 3}}
+    a = tc.attach(rec, day, fl)
+    assert a["sectors"][0]["flow"] == {"since": "d01", "n": 4} and "flow" not in a["sectors"][1] and [s["name"] for s in a["starts"]] == ["새테마"]
+    lv = tc.live_flow({"x": {"since": "a", "n": 4, "gap": 9}, "z": {"since": "b", "n": 2, "gap": 8}, "w": {"since": "c", "n": 7, "gap": 9}}, [_r("x", 4), _r("n", 4)], "t")
+    assert lv == {"x": {"since": "a", "n": 5}, "z": {"since": "b", "n": 3}, "n": {"since": "t", "n": 1}}
 
 
 def _env(monkeypatch, tmp_path, now="2026-12-28T10:00:00+09:00"):
@@ -94,11 +120,13 @@ def test_save_and_api(monkeypatch, tmp_path):
     idx = pd.bdate_range(end="2026-12-24", periods=30)
     df = pd.DataFrame({"Close": [10000.0 * 1.11 ** i for i in range(30)], "Volume": 1e7}, index=idx)
     msg = app._theme_cal_save("2026-12-24", {t["ticker"]: df for t in THEMES[0]["members"]}, THEMES)
+    saved = json.load(open(app.THEME_CAL_PATH, encoding="utf-8"))
+    assert saved["state"]["day"] == "2026-12-24" and all("starts" in r for r in saved["days"].values())
     assert "보안주" in msg and "화면" in msg and "계산 10일" in msg
     assert app._theme_cal_load()["2026-12-24"]["sectors"][0]["lead"][0]["chg"] == 15.0
     monkeypatch.setattr(app.naver_kr, "fetch_market_rows", lambda: _quotes("2026-12-28"))
     j = json.loads(asyncio.run(app.theme_calendar_api()).body)
-    assert j["ym"] == "2026-12" and j["days"]["2026-12-28"]["live"] and j["closed"] == ["2026-12-25", "2026-12-31"] and j["runs"]["2026-12-28"]["보안주"] == 11
+    assert j["ym"] == "2026-12" and j["days"]["2026-12-28"]["live"] and j["closed"] == ["2026-12-25", "2026-12-31"]
     assert "2026-12-28" not in app._theme_cal_load()                            # 장중 값은 저장하지 않는다
     monkeypatch.setattr(app, "_theme_cal_now", {"at": 0.0, "date": None, "rec": None})
     monkeypatch.setattr(app.naver_kr, "fetch_market_rows", lambda: _quotes("2026-12-24"))      # 시세 날짜가 어제면 오늘 칸은 비운다
@@ -117,12 +145,27 @@ def test_js():
     blk = SRC[SRC.index("// ── 순수 함수("):SRC.index("// ── 순수 함수 끝")]
     js = esc + blk + """
 const L=(n,c)=>({t:'000001.KQ',n,chg:c,eok:12345}),S=(name)=>({name,n:5,n_hot:3,mult:2.5,lead:[L('<b>',29.96),L('나',12)]});
-const J={today:'2026-12-28',first:'2026-12-01',closed:['2026-12-25'],days:{'2026-12-21':{sectors:[S('보안')],solo:[]},'2026-12-22':{sectors:[S('보안')],solo:[]},'2026-12-23':{sectors:[S('보안'),S('로봇')],solo:[]},'2026-12-24':{sectors:[],solo:[L('혼자',25)]}}};
+const J={today:'2026-12-28',first:'2026-12-01',closed:['2026-12-25'],days:{'2026-12-21':{sectors:[S('보안')],solo:[]},'2026-12-22':{sectors:[S('보안')],solo:[]},'2026-12-23':{sectors:[{...S('보안'),flow:{since:'2026-12-21',n:3}},{...S('로봇'),flow:{since:'2026-12-23',n:1}}],solo:[],starts:[{name:'희토류',mult:3.3,lead:[]}]},'2026-12-24':{sectors:[],solo:[L('혼자',25)]}}};
 const f=freq(J.days);
-console.log(JSON.stringify([weeks('2026-12'),weeks('2026-08')[0],f,cell('2026-12-23',J,f,'2026-12-23','보안'),cell('2026-12-23',J,f,null,'원전'),cell('2026-12-25',J,f),cell('2026-12-24',J,f),cell('2026-12-18',J,f),cell('2026-12-30',J,f),cell(null,J,f),sideHtml('2026-12-23',J.days['2026-12-23'],{'보안':3})]))"""
+console.log(JSON.stringify([weeks('2026-12'),weeks('2026-08')[0],f,cell('2026-12-23',J,f,'2026-12-23','보안'),cell('2026-12-23',J,f,null,'원전'),cell('2026-12-25',J,f),cell('2026-12-24',J,f),cell('2026-12-18',J,f),cell('2026-12-30',J,f),cell(null,J,f),sideHtml('2026-12-23',J.days['2026-12-23']),flow(null),flow({n:1}),cell('2026-12-23',J,f)]))"""
     o = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert o[0][0] == [None, "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"] and len(o[0]) == 5 and o[0][4][3] == "2026-12-31" and o[0][4][4] is None
     assert o[1][0] == "2026-08-03" and o[2] == [["보안", 3]]
     assert "--sc:var(--s0)" in o[3] and 'aria-pressed="true"' in o[3] and "dim" not in o[3] and "&lt;b&gt;<i> +30%</i><i>, 나 +12%</i>" in o[3] and " dim" in o[4]
     assert "휴장" in o[5] and "섹터 없이 혼자 +25%" in o[6] and "기록 전" in o[7] and "기록 전" not in o[8] and "c e" in o[9]
-    assert "12월 23일 수요일" in o[10] and "3일째" in o[10] and "KRX:000001" in o[10] and "1.2조" in o[10] and "2.5배" in o[10]
+    assert "12월 23일 수요일" in o[10] and "12월 21일 신호 시작" in o[10] and "희토류<span class=\"fl go\">시작" in o[10] and o[11] == "" and "시작" in o[12]
+    assert o[13].index("3일째") < o[13].index("보안") and 'class="dot">로봇' in o[13] and '<div class="st">시작 희토류' in o[13] and "KRX:000001" in o[10] and "1.2조" in o[10] and "2.5배" in o[10]
+
+
+def test_live_flow_wiring(monkeypatch, tmp_path):
+    _env(monkeypatch, tmp_path)
+    row = _r("nv_1", 4.0, name="보안주(정보)", tops=["000000.KQ", "000001.KQ", "000002.KQ"])
+    json.dump({"days": {}, "state": {"day": "2026-12-24", "flow": {"nv_1": {"since": "2026-12-22", "n": 3, "hit": True, "gap": 0}}}}, open(app.THEME_CAL_PATH, "w"))
+    monkeypatch.setattr(app, "_theme_money_load", lambda: {"2026-12-24": []})
+    monkeypatch.setattr(app, "_theme_wide_load", lambda: {"2026-12-24": [row]})
+    monkeypatch.setattr(app, "_theme_money_live_blocking", lambda a, b: {"rows": [], "wide": [row], "date": "2026-12-28"})
+    monkeypatch.setattr(app.naver_kr, "fetch_market_rows", lambda: _quotes("2026-12-28"))
+    r = json.loads(asyncio.run(app.theme_calendar_api()).body)["days"]["2026-12-28"]
+    assert r["sectors"][0]["flow"] == {"since": "2026-12-22", "n": 4}              # 금(12-25 휴장)·주말을 건너 다음 거래일
+    json.dump({"days": {}, "state": {"day": "2026-12-23", "flow": {}}}, open(app.THEME_CAL_PATH, "w"))      # 하루 빠졌으면 세지 않는다
+    assert "flow" not in app._theme_cal_live_flow({"sectors": [{"id": "nv_1", "name": "a", "lead": []}], "solo": []}, "2026-12-28")["sectors"][0]
