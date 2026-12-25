@@ -106,6 +106,7 @@ def test_log_manual_list_txt(srv):
     assert [i["tv"] for i in j["sections"][0]["items"]] == [d["tv"] for d in ab.DAILY_DEFAULT]
     assert [i["sym"] for i in j["sections"][1]["items"]] == ["247540"]          # 종료(closed) 기록은 보유 아님
     txt = c.get("/api/alert-board/tv.txt")
+    assert 'filename="Daily_' in txt.headers["content-disposition"]
     assert txt.status_code == 200 and "attachment" in txt.headers["content-disposition"]
     assert txt.text.startswith("###매일 보기,KRX:KOSPI,KRX:KOSDAQ,NASDAQ:IXIC,BINANCE:BTCUSDT.P,")
     assert "CME_MINI:NQ1!,###보유,KRX:247540,###직접 추가,KRX:030530,###" in txt.text

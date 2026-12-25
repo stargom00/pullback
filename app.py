@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.509 [트레이딩뷰 txt 파일 이름 alert_board_날짜 → Daily_날짜 — 사용자 2026-12-25 "A로 시작하지않게. AI랑 겹쳐서 … Daily등으로"]
+  - 트레이딩뷰가 파일 이름을 목록 이름으로 쓰고 첫 글자만 동그라미로 보여 줘서 AI_보안 목록과 둘 다 A였다.
+
 v5.508 [홈 알림 안내에 섹터 눌림(얼마냐봇 v3.38) — 사용자 2026-12-25 텔레그램 알림 "응"]
 v5.507 [시작된 섹터의 피보나치 눌림 추적 — 사용자 2026-12-25 "시작된 섹터를 피보나치 눌림에서 잡을꺼야. 추적하면서 눌림이 온 구간에 표시해줘"]
   sector_pullback.py: 시작 뒤 3거래일 안의 주도주 6개까지, 바닥(앞 20일 최저 종가)~꼭지 되돌림 0.382·0.5·0.618. 달력 칸 "눌림 n종목" + "지금 눌림 구간" 목록. 표시 전용·측정 전.
@@ -9792,7 +9795,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.508"
+VERSION = "v5.509"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -26468,7 +26471,7 @@ async def alert_board_txt():
         ex = await asyncio.get_event_loop().run_in_executor(_executor, _ab_us_exch)
     except (OSError, ValueError) as e:
         return JSONResponse({"ok": False, "error": f"종목판 읽기 실패: {e}"}, status_code=500)
-    fname = f"alert_board_{res['today'].replace('-', '')}.txt"
+    fname = f"Daily_{res['today'].replace('-', '')}.txt"
     return Response(ab.tv_txt(res["sections"], ex), media_type="text/plain; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{fname}"', **_NO_CACHE_HEADERS})
 
