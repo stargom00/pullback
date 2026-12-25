@@ -201,3 +201,44 @@ def test_nav_buttons_above_variable_boxes_v5468():
     assert src.index('<div class="side">') < src.index('id="navBox"') < nav < src.index('id="skipBtn"') < src.index('id="endBtn"')
     for vid in ('id="kv"', 'id="lineBox"', 'id="rrLb"', 'id="feed"'):
         assert nav < src.index(vid), vid
+
+
+# ── v5.511 지난 연습 합계 = 모든 판 ─────────────────────────────
+def test_totals_do_not_drop_old_rounds(srv):
+    """사용자 2026-12-25: 합계 −6만 원에서 +14만 원을 더했는데 −33만 원이 됐다. 원인 = 최근 50판만 더해서 옛 판(+41만 원)이 빠짐."""
+    app, c = srv
+    rest = [{"id": f"r{i}", "result_r": -0.1, "result_pct": -1.0} for i in range(47)] + [{"id": "skip1", "result_r": None}, {"id": "skip2", "result_r": None}]
+    app._rec_list_write(app.DRILL_LOG_PATH, [{"id": "old", "result_r": 3.0, "result_pct": 41.0}] + rest)
+    before = c.get("/api/drill/log").json()["items"]
+    assert len(before) == 50 and _node(f"wonOf(drillTotals({json.dumps(before)}).sumP, 1e6)") == -60000
+    assert c.post("/api/drill/log", json={"id": "new", "result_r": 1.0, "result_pct": 14.0}).json()["ok"]
+    after = c.get("/api/drill/log").json()["items"]
+    assert len(after) == 51
+    assert _node(f"wonOf(drillTotals({json.dumps(after)}).sumP, 1e6)") == 80000                      # −6 + 14 = +8
+    assert _node(f"wonOf(drillTotals({json.dumps(after[-50:])}).sumP, 1e6)") == -330000              # 옛 화면이 보여 준 값
+
+
+def test_log_keeps_more_than_500(srv):
+    app, c = srv
+    app._rec_list_write(app.DRILL_LOG_PATH, [{"id": str(i), "result_r": None} for i in range(500)])
+    assert c.post("/api/drill/log", json={"id": "x"}).json()["count"] == 501
+    assert len(c.get("/api/drill/log").json()["items"]) == 501
+
+
+def test_won_matches_share_account():
+    """한 판 수익금이 실제 계좌처럼 주식 수로 센 값(살 때마다 100만 원어치)과 같은가 — 나눠 팔기·여러 번 사기 무작위 200판."""
+    rnd, rounds, want = random.Random(511), [], []
+    for _ in range(200):
+        trades, cash = [], 0.0
+        for _ in range(rnd.randint(1, 4)):
+            e = rnd.uniform(1000, 90000); left, sells, shares = 1.0, [], 1e6 / e
+            for k in range(rnd.randint(1, 4)):
+                f = left if k == 3 else left / 2
+                sells.append({"frac": f, "px": e * rnd.uniform(0.7, 2)}); left -= f
+            if left:
+                sells.append({"frac": left, "px": e * rnd.uniform(0.7, 2)})
+            cash += sum(shares * s["frac"] * s["px"] for s in sells) - 1e6
+            trades.append({"entry": e, "stop0": e * 0.95, "sells": sells})
+        rounds.append(trades); want.append(cash)
+    got = _node(f"{json.dumps(rounds)}.map(t => wonOf(roundPct(t), 1e6))")
+    assert all(abs(g - w) <= 1 for g, w in zip(got, want))

@@ -141,6 +141,10 @@ function wonOf(pctSum, amt){ return pctSum == null || !isFinite(pctSum) || !(amt
 function fmtWon(w){ if (w == null) return '-'; const a = Math.abs(w), sg = w >= 0 ? '+' : '−'; return sg + (a >= 10000 ? (a / 10000).toFixed(a >= 1000000 ? 0 : 1).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '만 원' : a.toLocaleString() + '원'); }
 // v5.433 이하에서 한 판에 두 번 이상 산 기록: 마지막 진입가로만 계산돼 결과가 틀렸고, 앞 매수의 진입가가 안 남아 다시 계산할 수 없다.
 function oldMulti(rec){ if (!rec || rec.buys || !Array.isArray(rec.trades)) return false; let t = 0; for (const s of rec.trades) t += +s.frac || 0; return t > 1.0001; }
+// 지난 연습 합계: 받은 판 전부를 더한다(표에 몇 판을 보여 주는지와 무관). 매수 안 한 판과 oldMulti(계산 오류) 판은 뺀다.
+// noPct = 수익률이 안 남은 옛 기록 수(수익금 합에 못 들어간다).
+function drillTotals(items){ const n = (items || []).filter(r => r.result_r != null && !oldMulti(r));
+  return {all: (items || []).length, buys: n.length, wins: n.filter(r => r.result_r > 0).length, sumR: n.reduce((t, r) => t + r.result_r, 0), sumP: n.reduce((t, r) => t + (r.result_pct || 0), 0), noPct: n.filter(r => r.result_pct == null).length, bad: (items || []).filter(oldMulti).length}; }
 // 현재가에서 선까지 거리(%) — 위는 +, 아래는 −.
 function pctFrom(px, close){ return close > 0 && px != null && isFinite(px) ? (px / close - 1) * 100 : null; }
 // 내 선 목록: 오늘 값 기준, 위에서 아래로. [{k: 선 순번, v: 오늘 값, pct, trend}]
@@ -163,6 +167,8 @@ const AMT_DEFAULT = 100;   // 한 번 매수 금액(만 원) 기본값 — AI �
 function amtWon(){ const v = parseFloat($('amt').value); return (v > 0 ? v : AMT_DEFAULT) * 10000; }
 function stopModeSave(){ try{ localStorage.setItem('drill_stop_mode', $('stopMode').value); }catch(e){} }
 function amtSave(){ try{ localStorage.setItem('drill_amt', $('amt').value); }catch(e){} if (S) render(); loadLog(); }
+const LOG_ROWS = 50;   // 표에 보여 줄 판 수(합계와 무관)
+let TOT = null;
 let S = null, TOOL = null, PEND = null, LOGS = [];
 const vals = () => S.lines.map(l => lineVal(l, S.cur));
 const cv = $('cv'), ctx = cv.getContext('2d');
@@ -249,13 +255,15 @@ async function saveLog(){
     checks: Object.fromEntries(S.checksQ.map((q, k) => [q, !!document.querySelector(`#resChecks input[data-q="${k}"]`)?.checked]))};
   $('saveBtn').disabled = true;
   try{ const j = await getJ('/api/drill/log', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!j.ok) throw new Error(j.error);
-    $('saveBtn').textContent = '저장됨 ✓'; $('saveMsg').textContent = `누적 ${j.count}판`; loadLog(); }
+    const was = TOT, now = await loadLog(), A = amtWon();
+    $('saveBtn').textContent = '저장됨 ✓'; $('saveMsg').textContent = `누적 ${j.count}판` + (was && now && P != null ? ` · 합계 ${fmtWon(wonOf(was.sumP, A))} → ${fmtWon(wonOf(now.sumP, A))} (이번 판 ${fmtWon(wonOf(P, A))})` : ''); }
   catch(e){ $('saveMsg').innerHTML = `<span class="bad">저장 실패: ${esc(e.message)}</span>`; $('saveBtn').disabled = false; }
 }
 async function loadLog(){
-  try{ const j = await getJ('/api/drill/log'); if (!j.ok) throw new Error(j.error); const it = j.items.slice().reverse();
-    const n = it.filter(r => r.result_r != null && !oldMulti(r)), w = n.filter(r => r.result_r > 0).length, sumR = n.reduce((t, r) => t + r.result_r, 0), A = amtWon(), sumP = n.reduce((t, r) => t + (r.result_pct || 0), 0);
-    $('logBox').innerHTML = it.length ? `<div style="margin-bottom:6px">최근 ${it.length}판 · 매수 ${n.length}판 · 이긴 판 ${w} · 합계 ${(sumR >= 0 ? '+' : '') + sumR.toFixed(2)}R · 수익금 합 <b class="${sumP >= 0 ? 'up' : 'dn'}">${fmtWon(wonOf(sumP, A))}</b> (한 번에 ${fmt(A / 10000)}만 원 기준)</div><table><thead><tr><th>저장</th><th>모드</th><th>종목</th><th>기준일</th><th>결과</th><th>수익률</th><th>수익금</th><th>보유</th><th>메모</th></tr></thead><tbody>${it.map(r => `<tr><td class="mono">${esc((r.saved_at || '').slice(5, 16).replace('T', ' '))}</td><td>${r.mode === 'b' ? 'B' : r.kind === 'fail' ? 'A 못 넘음' : 'A'}</td><td>${r.ticker ? `<a class="ui-nochip" href="https://www.tradingview.com/chart/?symbol=KRX:${esc(String(r.ticker).split('.')[0])}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name || '?')}</td><td class="mono">${esc(r.break_date || '')}</td><td class="mono ${r.result_r == null || oldMulti(r) ? '' : r.result_r >= 0 ? 'up' : 'dn'}">${oldMulti(r) ? '계산 오류(합계에서 뺌)' : r.result_r == null ? '안 삼' : (r.result_r >= 0 ? '+' : '') + r.result_r.toFixed(2) + 'R'}</td>${r.result_pct == null || oldMulti(r) ? '<td></td><td></td>' : `<td class="mono ${r.result_pct >= 0 ? 'up' : 'dn'}">${pct(r.result_pct)}</td><td class="mono ${r.result_pct >= 0 ? 'up' : 'dn'}">${fmtWon(wonOf(r.result_pct, A))}</td>`}<td class="mono">${r.hold_days == null ? '' : r.hold_days + '일'}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</tbody></table>` : '아직 기록이 없어.';
+  try{ const j = await getJ('/api/drill/log'); if (!j.ok) throw new Error(j.error); const T = drillTotals(j.items), it = j.items.slice(-LOG_ROWS).reverse();
+    const {sumR, sumP} = T, A = amtWon();
+    $('logBox').innerHTML = it.length ? `<div style="margin-bottom:6px">전체 ${T.all}판 · 매수 ${T.buys}판 · 이긴 판 ${T.wins} · 합계 ${(sumR >= 0 ? '+' : '') + sumR.toFixed(2)}R · 수익금 합 <b class="${sumP >= 0 ? 'up' : 'dn'}">${fmtWon(wonOf(sumP, A))}</b> (한 번에 ${fmt(A / 10000)}만 원 기준)${T.noPct ? ` · 수익률이 안 남은 옛 기록 ${T.noPct}판은 수익금에서 뺌` : ''}${T.all > it.length ? ` · 아래 표는 최근 ${it.length}판` : ''}</div><table><thead><tr><th>저장</th><th>모드</th><th>종목</th><th>기준일</th><th>결과</th><th>수익률</th><th>수익금</th><th>보유</th><th>메모</th></tr></thead><tbody>${it.map(r => `<tr><td class="mono">${esc((r.saved_at || '').slice(5, 16).replace('T', ' '))}</td><td>${r.mode === 'b' ? 'B' : r.kind === 'fail' ? 'A 못 넘음' : 'A'}</td><td>${r.ticker ? `<a class="ui-nochip" href="https://www.tradingview.com/chart/?symbol=KRX:${esc(String(r.ticker).split('.')[0])}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name || '?')}</td><td class="mono">${esc(r.break_date || '')}</td><td class="mono ${r.result_r == null || oldMulti(r) ? '' : r.result_r >= 0 ? 'up' : 'dn'}">${oldMulti(r) ? '계산 오류(합계에서 뺌)' : r.result_r == null ? '안 삼' : (r.result_r >= 0 ? '+' : '') + r.result_r.toFixed(2) + 'R'}</td>${r.result_pct == null || oldMulti(r) ? '<td></td><td></td>' : `<td class="mono ${r.result_pct >= 0 ? 'up' : 'dn'}">${pct(r.result_pct)}</td><td class="mono ${r.result_pct >= 0 ? 'up' : 'dn'}">${fmtWon(wonOf(r.result_pct, A))}</td>`}<td class="mono">${r.hold_days == null ? '' : r.hold_days + '일'}</td><td>${esc(r.note || '')}</td></tr>`).join('')}</tbody></table>` : '아직 기록이 없어.';
+    TOT = T; return T;
   }catch(e){ $('logBox').innerHTML = `<span class="bad">기록을 못 받았어: ${esc(e.message)}</span>`; }
 }
 // ── 차트 ──

@@ -107,7 +107,7 @@ async function load(){
   try{const j=await (await fetch('/api/leaders')).json();const t=topSectors(j.snapshot,3);
     $('lead').className='';$('lead').innerHTML=t.length?`<table>${t.map((s,i)=>`<tr><td>${i+1}</td><td><b>${esc(s.name)}</b>${s.ret5!=null?` <span class="mut">5일 ${(s.ret5*100>=0?'+':'')+(s.ret5*100).toFixed(1)}%</span>`:''}</td><td>${s.leaders.map(l=>`<a class="go" href="/company?q=${esc(l.code)}">${esc(l.name)}</a>`).join(' ')}</td></tr>`).join('')}</table><div class="mut" style="margin-top:4px">${esc(j.snapshot.day||'')} 기준 · 관심 신호(측정 전)</div>`:'<span class="mut">아직 판이 없어</span>'
   }catch(e){$('lead').textContent='주도 섹터를 못 불러왔어 — '+e.message}
-  try{const j=await (await fetch('/api/drill/log')).json();if(!j.ok)throw new Error(j.error);const s=drillStage(j.items);
+  try{const j=await (await fetch('/api/drill/log')).json();if(!j.ok)throw new Error(j.error);const s=drillStage(j.items.slice(-50));
     $('prog').className='';$('prog').innerHTML=`<div class="big">지금 ${s.stage}단계</div><div class="bar"><i style="width:${Math.min(100,s.n/30*100)}%"></i></div>`+
       `연습 ${s.n}/30판 · 매수 ${s.buys}판 · 합계 ${(s.sumR>=0?'+':'')+s.sumR.toFixed(2)}R`+(s.kept!=null?` · 자가 체크 ${Math.round(s.kept*100)}% 지킴`:'')+
       (s.need?` · <b>${s.need}판 남음</b>`:(s.stage===1?' · <span class="warn">조건 미달 — 30판 더</span>':' · 소액 실전 가능'))+

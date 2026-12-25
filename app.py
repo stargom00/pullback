@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.511 [매매 연습 합계 = 모든 판 — 사용자 2026-12-25 "방금 -6만원정도였다가 1개 더해서 14만원을 벌었는데 오히려 -33만원인가로 내려갔어"]
+  - 원인: 합계가 최근 50판만 더해서, 새 판이 들어오면 가장 옛 판의 손익이 합계에서 빠졌다. GET /api/drill/log가 전체를 주고
+    합계는 전체(순수 함수 drillTotals), 표만 최근 50판. 저장하면 "합계 전 → 후"를 보여 준다. 500판에서 자르던 것도 없앰.
+  - /plan 단계 판정은 예전 그대로 최근 50판.
+
 v5.510 [종목판·Daily txt의 "보유"를 새 매매일지 기준으로 — 사용자 2026-12-25 "보유종목이 3개 뜨는데 … 지금 보유한것과 달라"]
   - 옛 추추일지(진입중)를 읽던 것을 매매일지(/diary)의 안 판 기록 + 직접 넣은 보유로 바꿈. /board 보유 줄에 출처와 고치는 버튼.
 
@@ -9798,7 +9803,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.510"
+VERSION = "v5.511"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -26519,7 +26524,7 @@ async def alert_board_spark(syms: str = ""):
 # ── 일봉 돌파 연습 (v5.425) ──────────────────────────────────────
 # 사용자 2026-12-13 "선을 넘을때 짧은 손절선으로 진입하기. 이걸 연습할래" → "일봉 연습 새로". 문제 정의는 breakout_drill.py.
 # 문제는 종목·날짜·저항을 숨기고 봉만 준다(답은 서버 메모리 _DRILL_SECRETS — 재시작하면 공개만 못 하고 연습은 계속 된다).
-# 기록은 drill_log.json(추가만, 500건). 훈련 전용 — 측정·판정에 쓰지 않는다.
+# 기록은 drill_log.json(추가만, 자르지 않음). 훈련 전용 — 측정·판정에 쓰지 않는다.
 DRILL_LOG_PATH = _resolve_persistent_path("drill_log.json")
 _DRILL_LOCK = _threading.RLock()
 _DRILL_SECRETS: dict = {}
@@ -26648,7 +26653,8 @@ async def drill_log_get():
             items = _rec_list_load(DRILL_LOG_PATH)
     except (OSError, ValueError) as e:
         return JSONResponse({"ok": False, "error": f"연습 기록 읽기 실패: {e}"}, status_code=500)
-    return JSONResponse({"ok": True, "items": items[-50:], "count": len(items)})
+    # v5.511 전체를 준다 — 최근 50판만 주면 화면 합계에서 새 판이 들어올 때마다 가장 옛 판이 빠졌다(번 판을 더했는데 합계가 줄어듦).
+    return JSONResponse({"ok": True, "items": items, "count": len(items)})
 
 
 @app.post("/api/drill/log")
@@ -26670,7 +26676,7 @@ async def drill_log_post(request: Request):
         if any(x.get("id") == pid for x in items if pid):
             return JSONResponse({"ok": False, "error": "이미 저장한 판이야"}, status_code=409)
         items.append(rec)
-        _rec_list_write(DRILL_LOG_PATH, items[-500:])
+        _rec_list_write(DRILL_LOG_PATH, items)      # v5.511 자르지 않는다 — 500판에서 자르면 합계가 다시 어긋난다
     return JSONResponse({"ok": True, "count": len(items)})
 
 
