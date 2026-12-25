@@ -169,3 +169,11 @@ def test_live_flow_wiring(monkeypatch, tmp_path):
     assert r["sectors"][0]["flow"] == {"since": "2026-12-22", "n": 4}              # 금(12-25 휴장)·주말을 건너 다음 거래일
     json.dump({"days": {}, "state": {"day": "2026-12-23", "flow": {}}}, open(app.THEME_CAL_PATH, "w"))      # 하루 빠졌으면 세지 않는다
     assert "flow" not in app._theme_cal_live_flow({"sectors": [{"id": "nv_1", "name": "a", "lead": []}], "solo": []}, "2026-12-28")["sectors"][0]
+
+
+def test_ko_names_and_bar_colors():
+    rec = {"sectors": [{"id": "nv_1", "name": "NI"}, {"id": "a", "name": "보안"}], "solo": [], "starts": [{"id": "b", "name": "SI"}]}
+    k = tc.ko(rec)
+    assert [s["name"] for s in k["sectors"] + k["starts"]] == ["네트워크 구축", "보안", "시스템 구축"] and rec["sectors"][0]["name"] == "NI"
+    assert "starts" not in tc.ko({"sectors": [], "solo": []})
+    assert "#b0721a" not in SRC and SRC.count("--s1:#2c7fa8") == 1            # 막대 색에 주황 없음

@@ -21,6 +21,16 @@ KEEP_DAYS, BACK, FULL_MIN = 250, 100, 40
 _SKIP = ("신규상장", "지수", "시총", "배당", "밸류업", "지주사")      # 무슨 이야기로 올랐는지 말해 주지 않는 묶음
 
 
+# 영어 줄임말만 남으면 무슨 섹터인지 모른다(사용자 2026-12-25 "NI는 뭐야?") — 화면에 쓰는 우리말
+KO = {"NI": "네트워크 구축", "SI": "시스템 구축", "STO": "토큰증권", "UAM": "도심항공", "GTX": "광역급행철도", "MLCC": "MLCC 부품", "PCB": "PCB 기판",
+      "CXL": "CXL 메모리", "LNG": "천연가스", "LPG": "LPG 가스", "SNS": "소셜미디어", "S7": "반도체 대형주"}
+
+
+def ko(rec: dict) -> dict:
+    """저장된 기록의 이름을 화면용으로 — 저장본은 안 바꾼다."""
+    return {**rec, **{k: [{**s, "name": KO.get(s["name"], s["name"])} for s in rec[k]] for k in ("sectors", "starts") if k in rec}}
+
+
 def short(name: str) -> str:
     """'보안주(정보)' → '보안주' — 달력 칸이 좁아 괄호 설명을 뗀다."""
     return re.sub(r"\s*\([^)]*\)?", "", name).strip() or name

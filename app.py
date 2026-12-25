@@ -5,6 +5,7 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.506 [섹터 달력 이름·색 — 사용자 2026-12-25 "NI는 뭐야? 그리고 섹터옆에 주황색 말고 초록색은뭐야?"] 영어 줄임말 섹터를 우리말로(theme_calendar.KO), 색 막대에서 주황을 뺌(주황 = 신호 시작만).
 v5.505 [섹터 달력에 신호 시작·며칠째 — 사용자 2026-12-25 "섹터 신호시작 이라고 판단될때는 그 정보도 넣어줘. 그리고 섹터 시작한지 며칠이 지났는지도"]
   알림봇 테마 신호와 같은 정의(theme_money.strong · 10거래일). 3등 밖에서 시작한 섹터는 칸 맨 아래 한 줄.
 v5.504 [섹터 달력 /market#calendar — 사용자 2026-12-25 손글씨 달력 사진 + "달력을 만들어서 매일 주도주와 섹터를 한눈에 볼수잇게해줘"]
@@ -9788,7 +9789,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.505"
+VERSION = "v5.506"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -25655,7 +25656,7 @@ async def theme_calendar_api(ym: str = ""):
     y, m = map(int, ym.split("-"))
     wd = [f"{ym}-{i:02d}" for i in range(1, _cal.monthrange(y, m)[1] + 1) if _cal.weekday(y, m, i) < 5]
     return JSONResponse(_clean_nan({"ok": True, "ym": ym, "months": months, "today": today, "first": min(days) if days else None,
-                                    "days": {d: days[d] for d in wd if d in days}, 
+                                    "days": {d: __import__("theme_calendar").ko(days[d]) for d in wd if d in days}, 
                                     "closed": [d for d in wd if d not in days and not is_trading_day("kr", d)],
                                     "error": live_err or _theme_cal_state["error"], "running": _theme_wide_running}))
 
