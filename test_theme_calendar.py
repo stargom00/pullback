@@ -121,7 +121,7 @@ def test_save_and_api(monkeypatch, tmp_path):
     df = pd.DataFrame({"Close": [10000.0 * 1.11 ** i for i in range(30)], "Volume": 1e7}, index=idx)
     msg = app._theme_cal_save("2026-12-24", {t["ticker"]: df for t in THEMES[0]["members"]}, THEMES)
     saved = json.load(open(app.THEME_CAL_PATH, encoding="utf-8"))
-    assert saved["state"]["day"] == "2026-12-24" and all("starts" in r for r in saved["days"].values())
+    assert saved["state"]["day"] == "2026-12-24" and all("starts" in r and "pull" in r for r in saved["days"].values()) and "track" in saved["state"]
     assert "보안주" in msg and "화면" in msg and "계산 10일" in msg
     assert app._theme_cal_load()["2026-12-24"]["sectors"][0]["lead"][0]["chg"] == 15.0
     monkeypatch.setattr(app.naver_kr, "fetch_market_rows", lambda: _quotes("2026-12-28"))

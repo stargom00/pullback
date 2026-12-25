@@ -9,8 +9,8 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')=
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* v5.504 섹터 달력 — 장이 서는 월~금 다섯 칸. 색 막대 = 이번 달 자주 나온 섹터. */
-:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--n-row:#eef1ec;--on:#fff;--up:#c8402f;--dn:#2f62c8;--warn:#a05a00;--s0:#1d6b58;--s1:#2c7fa8;--s2:#7a4fa3;--s3:#a8486f;--s4:#6b7280}
-:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--n-row:#1b221f;--on:#0d1a15;--up:#ef6f5e;--dn:#6f9bf0;--warn:#e0a84a;--s0:#5ec2a4;--s1:#6cb9dd;--s2:#b794dd;--s3:#e08bad;--s4:#9ca3af;color-scheme:dark}
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--n-row:#eef1ec;--on:#fff;--up:#c8402f;--dn:#2f62c8;--warn:#a05a00;--s0:#1d6b58;--s1:#2c7fa8;--s2:#6b7280;--s3:#a8486f;--s4:#27406b;--pl:#6a3fa0}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--n-row:#1b221f;--on:#0d1a15;--up:#ef6f5e;--dn:#6f9bf0;--warn:#e0a84a;--s0:#5ec2a4;--s1:#6cb9dd;--s2:#9ca3af;--s3:#e08bad;--s4:#8fa3d9;--pl:#c3a3ec;color-scheme:dark}
 *{box-sizing:border-box}button{font:inherit;color:inherit;cursor:pointer}
 body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.4}
 .wrap{max-width:1180px;margin:0 auto;padding:12px max(10px,env(safe-area-inset-left)) 90px}
@@ -37,15 +37,25 @@ body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex S
 .box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:12px;padding:12px 13px;margin-top:10px}
 .box h2{font-size:15.5px;margin:0 0 2px}.sec{padding:9px 0 3px;border-top:1px solid var(--n-line);margin-top:8px}.sec h3{font-size:15px;margin:0;display:flex;gap:7px;align-items:baseline;flex-wrap:wrap}.sec h3 span{font-size:12.5px;font-weight:500;color:var(--n-muted)}
 .r{display:flex;gap:8px;padding:5px 0;font-variant-numeric:tabular-nums}.r a.nm{color:var(--n-text);font-weight:600;text-decoration:none}.r .v{margin-left:auto}.r .m{color:var(--n-muted);min-width:62px;text-align:right}
-@media(min-width:860px){.lay{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;align-items:start}#side{position:sticky;top:12px;margin-top:20px}
+.pl{color:var(--pl);font-size:11px;font-weight:700;line-height:1.3;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pl i{font-style:normal;display:none}
+.z{border:1px solid var(--pl);color:var(--pl);border-radius:6px;font-size:12px;font-weight:700;padding:0 6px;line-height:19px;white-space:nowrap}.z.x{border-color:var(--n-line2);color:var(--n-muted)}
+.r .w2{color:var(--n-muted);font-size:12px;align-self:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk{padding:10px 0;border-top:1px solid var(--n-line);font-variant-numeric:tabular-nums}.tk .h{display:flex;gap:7px;align-items:center}.tk .h a.nm{color:var(--n-text);font-weight:700;text-decoration:none}.tk .h a.nm,.tk .h .ui-co{white-space:nowrap;flex:none}.tk .h .mut{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tk .h .z{margin-left:auto}
+.br{position:relative;height:10px;border-radius:5px;background:var(--n-row);margin:9px 0 5px;display:flex;overflow:visible}.br i{height:100%}.br i.on{background:var(--pl);opacity:.55}.br b{position:absolute;top:-4px;width:4px;height:18px;border-radius:2px;background:var(--n-text);transform:translateX(-2px)}
+.br u{position:absolute;top:0;width:1px;height:10px;background:var(--n-muted)}
+.lv{display:flex;justify-content:space-between;font-size:11.5px;color:var(--n-muted)}.lv span b{display:block;color:var(--n-text);font-weight:600}
+summary{cursor:pointer;font-weight:600;padding:8px 0 2px;font-size:13.5px}
+@media(min-width:860px){.pl{font-size:12px}.pl em{display:none}.pl i{display:inline}.tks{display:grid;grid-template-columns:1fr 1fr;gap:0 28px}.lay{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;align-items:start}#side{position:sticky;top:12px;margin-top:20px}
  .c{min-height:118px;padding:6px 8px 7px}.s strong{font-size:14px}.s small{font-size:12px;color:var(--n-muted)}.s small i{display:inline}.c .n .fl{display:none}.s strong .fl{display:inline-block;margin-left:5px;font-size:11px;vertical-align:1px}.dot::after{display:none}.st{font-size:12px}.s+.s strong{font-size:13px;font-weight:600}.s+.s small{display:block}.g{gap:6px}}
 </style></head><body data-ui-help>
 <div class="wrap">
 <div class="hd"><h1>섹터 달력</h1><button id="pv" aria-label="이전 달" onclick="mv(-1)">‹</button><b id="ym">…</b><button id="nx" aria-label="다음 달" onclick="mv(1)">›</button></div>
 <div class="top" id="top"></div><div class="mut" id="msg">불러오는 중…</div>
 <div class="lay"><div class="g" id="cal"></div><div class="box" id="side" hidden></div></div>
+<div class="box" id="trk" hidden></div>
 <div class="help mut" style="margin-top:12px"><b>주도주</b> = 그날 10% 넘게 오르고 거래대금이 50억을 넘은 종목. <b>주도 섹터</b> = 그런 종목이 많이, 그리고 그 섹터에 몰려 나온 순서로 3개. 칸에는 1등 섹터와 가장 많이 오른 종목이 보이고, 누르면 전부 보인다.
 <b>시작</b> = 그 섹터에 돈이 평소의 3배 넘게 몰리고 종목 절반이 3% 넘게 오른 날이 10거래일 만에 처음 나온 것(알림봇 테마 신호와 같은 기준). <b>5일째</b> = 시작한 날을 1일로 센 거래일. 그런 날이 10거래일 동안 없으면 끝난 것으로 보고 지운다. 표시가 없으면 신호까지는 아닌 섹터.
+<b>눌림</b> = 신호가 시작된 섹터에서 시작 뒤 3거래일 안에 뽑힌 주도주(최대 6개)가 꼭지에서 내려와 종가로 0.382, 0.5, 0.618 선에 처음 닿은 날. 바닥은 뽑히기 전 20거래일 최저 종가, 꼭지는 그 뒤 최고 종가. 20% 넘게 오른 종목만 세고 30거래일까지 따라간다. 어느 선에서 멈춘다는 증거는 없었다.
 색 막대는 이번 달에 3일 넘게 나온 섹터를 구분하는 색(좋고 나쁨 아님). 주황은 신호 시작에만 쓴다. 위의 섹터 이름을 누르면 그 섹터가 나온 날만 진하게 보인다. 장중에는 지금 시세로 잠정 표시하고 저녁 8시 10분 뒤 확정한다.
 처음 만들 때 채운 지난날은 지금의 테마 구성으로 되짚은 값이고, 등락률에 시간외 거래가 섞여 화면과 몇 %p 다를 수 있다. 기준 숫자는 어림값, 표시 전용, 측정 전.</div>
 </div>
@@ -64,22 +74,38 @@ function secCell(s,fr,i){return `<div class="s" style="${hue(s.name,fr)}"><stron
 function cell(d,j,fr,sel,pick){if(!d)return '<div class="c e"></div>';const n=+d.slice(8),r=j.days[d],b=`<b>${n}</b>`,t=d===j.today?' today':'';
   if(!r)return `<div class="c off${t}"><div class="n">${b}</div>${j.closed.includes(d)?'<span class="mut">휴장</span>':d<=j.today&&d>=(j.first||'')?'<span class="mut">기록 전</span>':''}</div>`;
   const body=r.sectors.length?r.sectors.map((s,i)=>secCell(s,fr,i)).join(''):r.solo.length?`<div class="s"><small style="white-space:normal">섹터 없이 ${esc(r.solo[0].n)} ${pct(r.solo[0].chg)}</small></div>`:'<span class="mut">없음</span>';
-  return `<button class="c${t}${pick&&!r.sectors.some(s=>s.name===pick)?' dim':''}" data-d="${d}" aria-pressed="${d===sel}"><div class="n">${b}${r.live?'<em>지금</em>':''}${flow((r.sectors[0]||{}).flow)}</div>${body}${(r.starts||[]).length?`<div class="st">시작 ${esc(r.starts[0].name)}</div>`:''}</button>`}
+  return `<button class="c${t}${pick&&!r.sectors.some(s=>s.name===pick)?' dim':''}" data-d="${d}" aria-pressed="${d===sel}"><div class="n">${b}${r.live?'<em>지금</em>':''}${flow((r.sectors[0]||{}).flow)}</div>${body}${(r.starts||[]).length?`<div class="st">시작 ${esc(r.starts[0].name)}</div>`:''}${pullLine(r.pull)}</button>`}
+// 눌림 — ev: 0.382·0.5·0.618(그 선 아래로 처음 내려온 종가) | 'again' | 'broke'
+function pullLine(p){const t=(p||[]).filter(e=>typeof e.ev==='number');return t.length?`<div class="pl"><em style="font-style:normal">눌림 ${t.length}종목</em><i>눌림 ${esc(t[0].n)} ${t[0].ev}${t.length>1?` 외 ${t.length-1}`:''}</i></div>`:''}
+function tv(t,n){return `<a class="nm" href="https://www.tradingview.com/chart/?symbol=KRX:${esc(t.split('.')[0])}" target="_blank" rel="noopener">${esc(n)}</a>`}
+function pullRow(e){const k=e.ev==='again'?'전고점 돌파':e.ev==='broke'?'바닥 깨짐':e.ev+' 도착';return `<div class="r">${tv(e.t,e.n)}<span class="w2">${esc(e.sector)}</span><span class="v"><span class="z${typeof e.ev==='number'?'':' x'}">${k}</span></span></div>`}
+function won(v){return Math.round(v).toLocaleString('ko-KR')}
+function trackRow(r){const z=String(r.zone),p=Math.max(0,Math.min(100,r.depth*100)),seg=[['0.382',38.2,11.8],['0.5',50,11.8],['0.618',61.8,38.2]];
+  return `<div class="tk"><div class="h">${tv(r.t,r.n)}<span class="mut">${esc(r.sector)}, ${md(r.start)} 시작</span><span class="z">${z==='0.618'?'0.618 아래':z+' 구간'}</span></div>
+  <div class="br"><i style="width:38.2%"></i>${seg.map(s=>`<i class="${s[0]===z?'on':''}" style="width:${s[2]}%"></i>`).join('')}<u style="left:38.2%"></u><u style="left:50%"></u><u style="left:61.8%"></u><b style="left:${p.toFixed(1)}%"></b></div>
+  <div class="lv"><span>꼭지<b>${won(r.peak)}</b></span><span>0.382<b>${won(r.levels[0])}</b></span><span>0.5<b>${won(r.levels[1])}</b></span><span>0.618<b>${won(r.levels[2])}</b></span><span>바닥<b>${won(r.base)}</b></span><span>지금<b>${won(r.close)}</b></span></div></div>`}
+function trackHtml(t){const live=t.rows,inz=live.filter(r=>r.zone).sort((a,b)=>a.start<b.start?1:a.start>b.start?-1:b.depth-a.depth),rest=live.filter(r=>!inz.includes(r)),g={};
+  rest.forEach(r=>{(g[r.sector]=g[r.sector]||{d:r.start,a:[]}).a.push(r)});
+  return `<h2>지금 눌림 구간 ${inz.length}종목 <span class="mut">${t.day?md(t.day)+(t.live?' 지금 시세, 잠정':' 종가'):''}</span></h2><div class="mut">시작된 섹터의 주도주가 꼭지에서 얼마나 내려왔나. 위치만 알려 주고 매수 신호는 아니에요. 종가가 바닥 아래로 가면 무효.</div>`+
+  `<div class="tks">${inz.map(trackRow).join('')||'<p class="mut">지금은 0.382까지 내려온 종목이 없어요.</p>'}</div>`+
+  (rest.length?`<details><summary>아직 덜 눌린 종목 ${rest.length}개</summary>${Object.entries(g).sort((a,b)=>a[1].d<b[1].d?1:-1).map(([k,v])=>`<div class="sec"><h3>${esc(k)}<span>${md(v.d)} 시작</span></h3>${v.a.map(r=>`<div class="r">${tv(r.t,r.n)}<span class="v mut">깊이 ${r.depth.toFixed(2)}</span><span class="m">0.382는 ${won(r.levels[0])}</span></div>`).join('')}</div>`).join('')}</details>`:'')}
 function stock(m){const c=esc(m.t.split('.')[0]);return `<div class="r"><a class="nm" href="https://www.tradingview.com/chart/?symbol=KRX:${c}" target="_blank" rel="noopener">${esc(m.n)}</a><span class="v ${m.chg>0?'u':'d'}">${m.chg>0?'+':''}${m.chg.toFixed(1)}%</span><span class="m">${eok(m.eok)}</span></div>`}
 function md(d){return +d.slice(5,7)+'월 '+(+d.slice(8))+'일'}
 function sideHtml(d,r){const w='일월화수목금토'[new Date(d+'T00:00:00Z').getUTCDay()];
   return `<h2>${+d.slice(5,7)}월 ${+d.slice(8)}일 ${w}요일${r.live?' <span class="mut">지금 시세, 잠정</span>':''}</h2>`+(r.back?'<div class="mut">지금 테마 구성으로 되짚은 기록</div>':'')+
   (r.sectors.map(s=>{const f=s.flow;return `<div class="sec"><h3>${esc(s.name)}${flow(f)}<span>${f&&f.n>1?md(f.since)+' 신호 시작, ':''}${s.n}종목 중 ${s.n_hot}개${s.mult?`, 돈 평소의 ${s.mult}배`:''}</span></h3>${s.lead.map(stock).join('')}${s.n_hot>s.lead.length?`<div class="mut">외 ${s.n_hot-s.lead.length}종목</div>`:''}</div>`}).join('')||'<p class="mut">10% 넘게 오른 종목이 몰린 섹터가 없는 날이에요.</p>')+
   (r.starts||[]).map(s=>`<div class="sec"><h3>${esc(s.name)}${flow({n:1})}<span>3등 밖, 돈 평소의 ${s.mult}배</span></h3>${s.lead.map(stock).join('')}</div>`).join('')+
+  ((r.pull||[]).length?`<div class="sec"><h3>눌림<span>시작된 섹터의 주도주</span></h3>${r.pull.map(pullRow).join('')}</div>`:'')+
   (r.solo.length?`<div class="sec"><h3>따로 튄 종목</h3>${r.solo.map(stock).join('')}</div>`:'')}
 // ── 순수 함수 끝 ──
 let J=null,SEL=null,PICK=null;
 function draw(){const fr=freq(J.days),[y,m]=J.ym.split('-');$('ym').textContent=`${y}년 ${+m}월`;const i=J.months.indexOf(J.ym);$('pv').disabled=i<=0;$('nx').disabled=i<0||i>=J.months.length-1;
   $('top').innerHTML=fr.map((f,k)=>`<button data-s="${esc(f[0])}" aria-pressed="${f[0]===PICK}"><i style="background:var(--s${k})"></i>${esc(f[0])} <span>${f[1]}일</span></button>`).join('');
+  const nz=((J.track||{}).rows||[]).filter(r=>r.zone).length;if(nz)$('top').insertAdjacentHTML('afterbegin',`<button id="goTrk" style="color:var(--pl);border-color:var(--pl)">지금 눌림 ${nz}종목</button>`);
   $('cal').innerHTML=['월','화','수','목','금'].map(x=>`<div class="w">${x}</div>`).join('')+weeks(J.ym).flat().map(d=>cell(d,J,fr,SEL,PICK)).join('');
-  const r=J.days[SEL];$('side').hidden=!r;if(r)$('side').innerHTML=sideHtml(SEL,r)}
+  const r=J.days[SEL];$('side').hidden=!r;if(r)$('side').innerHTML=sideHtml(SEL,r);const t=J.track;$('trk').hidden=!(t&&t.rows.length);if(t&&t.rows.length)$('trk').innerHTML=trackHtml(t)}
 $('cal').onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;SEL=b.dataset.d;draw();if(innerWidth<860)$('side').scrollIntoView({block:'nearest',behavior:'smooth'})};
-$('top').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;PICK=PICK===b.dataset.s?null:b.dataset.s;draw()};
+$('top').onclick=e=>{if(e.target.closest('#goTrk')){$('trk').scrollIntoView({behavior:'smooth'});return}const b=e.target.closest('[data-s]');if(!b)return;PICK=PICK===b.dataset.s?null:b.dataset.s;draw()};
 function mv(k){const i=J.months.indexOf(J.ym)+k;if(J.months[i]){PICK=null;load(J.months[i])}}
 async function load(ym){try{const r=await fetch('/api/theme-calendar'+(ym?'?ym='+ym:''));if(r.status===401){(window.top||window).location.href='/';return}const j=await r.json();if(!j.ok)throw new Error(j.error);
   J=j;const ds=Object.keys(j.days).sort();SEL=ds[ds.length-1]||null;

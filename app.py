@@ -5,6 +5,8 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.507 [시작된 섹터의 피보나치 눌림 추적 — 사용자 2026-12-25 "시작된 섹터를 피보나치 눌림에서 잡을꺼야. 추적하면서 눌림이 온 구간에 표시해줘"]
+  sector_pullback.py: 시작 뒤 3거래일 안의 주도주 6개까지, 바닥(앞 20일 최저 종가)~꼭지 되돌림 0.382·0.5·0.618. 달력 칸 "눌림 n종목" + "지금 눌림 구간" 목록. 표시 전용·측정 전.
 v5.506 [섹터 달력 이름·색 — 사용자 2026-12-25 "NI는 뭐야? 그리고 섹터옆에 주황색 말고 초록색은뭐야?"] 영어 줄임말 섹터를 우리말로(theme_calendar.KO), 색 막대에서 주황을 뺌(주황 = 신호 시작만).
 v5.505 [섹터 달력에 신호 시작·며칠째 — 사용자 2026-12-25 "섹터 신호시작 이라고 판단될때는 그 정보도 넣어줘. 그리고 섹터 시작한지 며칠이 지났는지도"]
   알림봇 테마 신호와 같은 정의(theme_money.strong · 10거래일). 3등 밖에서 시작한 섹터는 칸 맨 아래 한 줄.
@@ -9789,7 +9791,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.506"
+VERSION = "v5.507"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -25576,6 +25578,7 @@ def _theme_cal_baskets(themes: list) -> list:
 
 def _theme_cal_save(day: str, dfs: dict, themes: list) -> str:
     """그날 칸을 적는다. 기록이 적으면(첫 실행) 최근 100거래일을 되짚어 같이 채운다. 이미 적힌 지난날은 안 바꾼다."""
+    import sector_pullback as sp
     import theme_calendar as tc
     import theme_money as tm
     baskets = _theme_cal_baskets(themes)
@@ -25595,17 +25598,31 @@ def _theme_cal_save(day: str, dfs: dict, themes: list) -> str:
         for d, rec in out.items():                       # v5.505 신호 시작·며칠째 — 이미 붙은 지난날은 그대로
             if ("starts" not in rec or d == day) and d in flow:
                 out[d] = tc.attach(rec, trows[d], flow[d])
-        _json_write_atomic(THEME_CAL_PATH, {"days": out, "state": {"day": day, "flow": flow[day]}})
+        # v5.507 시작된 섹터의 눌림 — 이미 적힌 지난날의 pull은 그대로, 지금 따라가는 목록(track)은 매번 새로
+        bars = {}
+        for t, s in series.items():
+            cl = dfs[t]["Close"]
+            px = {str(i)[:10]: float(c) for i, c in cl.items()}
+            bars[t] = {d: (px[d], v / 1e8, chg) for d, (v, chg) in s.items() if d in px}
+        ev, track = sp.run(out, {b["id"]: [m["ticker"] for m in b["members"]] for b in baskets}, bars, names, tc.HOT_CHG, tc.HOT_EOK)
+        for d, rec in out.items():
+            if "pull" not in rec or d == day:
+                out[d] = {**rec, "pull": ev.get(d, [])}
+        _json_write_atomic(THEME_CAL_PATH, {"days": out, "state": {"day": day, "flow": flow[day], "track": track}})
     r = out[day]
-    return f"{day} — {[(s['name'], s['lead'][0]['n']) for s in r['sectors']]} · 따로 {[m['n'] for m in r['solo']]} · 신호 시작 {[s['name'] for s in r['sectors'] if (s.get('flow') or {}).get('n') == 1] + [s['name'] for s in r['starts']]} · 등락률 {'화면' if screen else '일봉'} · 계산 {len(fresh)}일"
+    return f"{day} — {[(s['name'], s['lead'][0]['n']) for s in r['sectors']]} · 따로 {[m['n'] for m in r['solo']]} · 신호 시작 {[s['name'] for s in r['sectors'] if (s.get('flow') or {}).get('n') == 1] + [s['name'] for s in r['starts']]} · 눌림 {[(e['n'], e['ev']) for e in r['pull']]} · 따라가는 종목 {len(track)} · 등락률 {'화면' if screen else '일봉'} · 계산 {len(fresh)}일"
 
 
-def _theme_cal_live_flow(rec: dict, day: str) -> dict:
-    """장중 칸에 신호 시작·며칠째를 붙인다. 직전 거래일의 흐름 기록이 없으면 며칠째를 셀 수 없어 안 붙인다."""
+def _theme_cal_live_flow(rec: dict, day: str, closes: "dict | None" = None) -> dict:
+    """장중 칸에 신호 시작·며칠째·눌림(잠정)을 붙인다. 직전 거래일의 흐름 기록이 없으면 며칠째를 셀 수 없어 안 붙인다."""
     import theme_calendar as tc
     st = _theme_cal_state_load()
     if st.get("day") != _last_kr_trading_day((datetime.fromisoformat(day) - timedelta(days=1)).strftime("%Y-%m-%d")):
         return rec
+    if closes and "track" in st:
+        import sector_pullback as sp
+        ev, track = sp.live(st["track"], closes)
+        rec = {**rec, "pull": ev, "track": track}
     with _THEME_MONEY_LOCK:
         own, wide = _theme_money_load(), _theme_wide_load()
     if st["day"] not in own or st["day"] not in wide:
@@ -25628,7 +25645,7 @@ def _theme_cal_now_blocking(day: str) -> "dict | None":
     rec = None
     if not st.get("failed_pages") and len(q) >= 1000:
         rec = {**tc.day_record(_theme_cal_baskets(_naver_themes_load().get("themes") or []), q, {r["ticker"]: r["name"] for r in rows}), "live": True}
-        rec = _theme_cal_live_flow(rec, day)
+        rec = _theme_cal_live_flow(rec, day, {r["ticker"]: r["close"] for r in rows if r["date"] == day})
     c.update(at=time.time(), date=day, rec=rec)
     return rec
 
@@ -25638,9 +25655,10 @@ async def theme_calendar_api(ym: str = ""):
     """섹터 달력 한 달(봇 읽기 개방 — GET·읽기 전용). ym 없으면 이번 달."""
     import calendar as _cal
     try:
-        days = _theme_cal_load()
+        days, st = _theme_cal_load(), _theme_cal_state_load()
     except (OSError, ValueError) as e:
         return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+    track, track_day, track_live = st.get("track") or [], st.get("day"), False
     now = datetime.now(KST)
     today, live_err = now.strftime("%Y-%m-%d"), None
     months = sorted({d[:7] for d in days} | {today[:7]})
@@ -25649,14 +25667,17 @@ async def theme_calendar_api(ym: str = ""):
         try:
             r = await asyncio.get_event_loop().run_in_executor(_executor, _theme_cal_now_blocking, today)
             if r:
-                days = {**days, today: r}
+                if "track" in r:
+                    track, track_day, track_live = r["track"], today, True
+                days = {**days, today: {k: v for k, v in r.items() if k != "track"}}
         except Exception as e:
             live_err = f"지금 시세: {type(e).__name__}: {e}"
             print(f"[theme-cal] ⚠️ {live_err}", flush=True)
     y, m = map(int, ym.split("-"))
     wd = [f"{ym}-{i:02d}" for i in range(1, _cal.monthrange(y, m)[1] + 1) if _cal.weekday(y, m, i) < 5]
     return JSONResponse(_clean_nan({"ok": True, "ym": ym, "months": months, "today": today, "first": min(days) if days else None,
-                                    "days": {d: __import__("theme_calendar").ko(days[d]) for d in wd if d in days}, 
+                                    "days": {d: __import__("theme_calendar").ko(days[d]) for d in wd if d in days},
+                                    "track": {"day": track_day, "live": track_live, "rows": __import__("theme_calendar").ko_sector(track)}, 
                                     "closed": [d for d in wd if d not in days and not is_trading_day("kr", d)],
                                     "error": live_err or _theme_cal_state["error"], "running": _theme_wide_running}))
 
@@ -25673,7 +25694,7 @@ def _fib_pullback_only_blocking(day: str) -> str:
     themes = _naver_themes_load().get("themes") or []
     if not themes:
         raise RuntimeError("네이버 테마 목록이 없다")
-    need_fib, need_cal = day not in _fib_pullback_load(), "starts" not in (_theme_cal_load().get(day) or {})
+    need_fib, need_cal = day not in _fib_pullback_load(), "pull" not in (_theme_cal_load().get(day) or {})
     allowed = None if need_cal else _get_mcap_allowed()          # 달력은 테마 종목 전부를 본다(눌림은 _fib_pullback_save가 다시 거른다)
     tks = sorted({m["ticker"] for t in themes for m in t["members"] if not allowed or m["ticker"] in allowed})
 
@@ -25755,7 +25776,7 @@ async def _maybe_build_theme_wide():
     day = _last_kr_trading_day(thru)
     try:
         have_wide, have_fib = day in _theme_wide_load(), day in _fib_pullback_load()
-        have_cal = "starts" in (_theme_cal_load().get(day) or {})     # v5.504 기록엔 신호 시작이 없다
+        have_cal = "pull" in (_theme_cal_load().get(day) or {})     # v5.504~506 기록엔 눌림이 없다
     except (OSError, ValueError) as e:
         print(f"[theme-wide] 파일 읽기 실패: {e}", flush=True)
         return

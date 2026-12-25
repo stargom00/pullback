@@ -28,7 +28,12 @@ KO = {"NI": "네트워크 구축", "SI": "시스템 구축", "STO": "토큰증�
 
 def ko(rec: dict) -> dict:
     """저장된 기록의 이름을 화면용으로 — 저장본은 안 바꾼다."""
-    return {**rec, **{k: [{**s, "name": KO.get(s["name"], s["name"])} for s in rec[k]] for k in ("sectors", "starts") if k in rec}}
+    return {**rec, **{k: [{**s, "name": KO.get(s["name"], s["name"])} for s in rec[k]] for k in ("sectors", "starts") if k in rec},
+            **({"pull": ko_sector(rec["pull"])} if "pull" in rec else {})}
+
+
+def ko_sector(rows: list) -> list:
+    return [{**r, "sector": KO.get(r["sector"], r["sector"])} for r in rows]
 
 
 def short(name: str) -> str:
