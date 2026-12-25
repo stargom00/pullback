@@ -44,7 +44,7 @@ svg.sp{width:120px;height:34px;display:block}
 <form class="s" onsubmit="return addManual(event)"><input id="q" placeholder="종목 직접 추가 — 이름·코드·미국 티커" autocomplete="off"><button>추가</button></form>
 <a class="btn pri" href="/api/alert-board/tv.txt" download>⬇ 트레이딩뷰 txt</a>
 </div>
-<div class="help">봇 알림 종목(최근 5거래일) · 보유 · 관찰 · 직접 추가를 한곳에. 종목 이름을 누르면 내 트레이딩뷰 레이아웃으로 열린다.
+<div class="help">보유 = 매매일지에서 아직 안 판 종목 + 봇 <code>보유</code>로 직접 넣은 종목. 봇 알림 종목(최근 5거래일) · 보유 · 관찰 · 직접 추가를 한곳에. 종목 이름을 누르면 내 트레이딩뷰 레이아웃으로 열린다.
 <ol><li>⬇ 트레이딩뷰 txt를 받는다</li><li>트레이딩뷰 관심목록 이름 옆 ▾ → <b>Import list…</b> → 받은 파일 선택</li><li>보유·관찰·직접 추가·날짜별 알림이 섹션으로 나뉘어 들어간다 (같은 이름 목록을 다시 import하면 새 목록이 하나 더 생기니, 예전 목록은 지우고 넣는다)</li></ol>
 미국 종목은 거래소 접두어(NASDAQ:·NYSE:)를 붙여 넣는다 — 거래소를 모르는 종목은 접두어 없이 들어가 빠질 수 있다.</div>
 <form class="s" style="margin-top:8px" onsubmit="return addDaily(event)"><input id="dq" placeholder="매일 보기에 추가 — 트레이딩뷰 심볼 (예: TVC:DXY)" autocomplete="off"><input id="dn" placeholder="이름(선택)" style="max-width:140px" autocomplete="off"><button>추가</button></form>
@@ -72,6 +72,7 @@ function rowHTML(it,kind){
   if(kind==='alert')act=`<button onclick="pin('${esc(it.sym)}','${esc(it.name)}')" title="직접 추가로 옮겨 5거래일 뒤에도 남김">📌 남기기</button>`;
   if(kind==='daily')act=`<button onclick="undaily('${esc(it.tv)}','${esc(it.name)}')">빼기</button>`;
   if(kind==='manual')act=`<button onclick="unpin('${esc(it.sym)}','${esc(it.name)}')">빼기</button>`;
+  if(kind==='hold')act=(it.labels||[]).includes('일지')?'<a class="btn" href="/diary#list">일지에서 고치기</a>':`<button onclick="unhold('${esc(it.sym)}','${esc(it.name)}')">빼기</button>`;
   const kr=/^[0-9][0-9A-Z]{5}$/.test(it.sym);
   return `<div class="row"><div class="nm"><a href="${esc(tvLink(it.sym,LAYOUT))}" target="_blank" rel="noopener">${esc(it.name)}</a> <span class="mut">${esc(it.sym)}</span>
     ${ch!=null?`<span class="mut" style="color:${col}">${ch>=0?'+':''}${ch.toFixed(1)}%</span>`:''}${ch5!=null?` <span class="mut">5일 ${ch5>=0?'+':''}${ch5.toFixed(1)}%</span>`:''}<div>${tags}</div></div>
@@ -91,6 +92,7 @@ async function postDaily(body){const r=await fetch('/api/alert-board/daily',{met
 async function addDaily(ev){ev.preventDefault();const tv=$('dq').value.trim();if(!tv)return false;const j=await postDaily({tv,name:$('dn').value.trim(),action:'add'});if(!j.ok){alert(j.error||'실패');return false}$('dq').value='';$('dn').value='';load();return false}
 async function undaily(tv,name){if(!confirm(name+' 매일 보기에서 뺄까?'))return;const j=await postDaily({tv,action:'remove'});if(!j.ok)alert(j.error||'실패');load()}
 async function pin(sym,name){const j=await post({q:sym,action:'add'});if(!j.ok)alert(j.error||'실패');load()}
+async function unhold(sym,name){if(!confirm(name+' 보유에서 뺄까?'))return;const r=await fetch('/api/held-list/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticker:sym})});const j=await r.json();if(!j.ok)alert(j.error||'실패');load()}
 async function unpin(sym,name){if(!confirm(name+' 직접 추가에서 뺄까?'))return;const j=await post({q:sym,action:'remove'});if(!j.ok)alert(j.error||'실패');load()}
 load();
 </script>

@@ -82,8 +82,19 @@ def srv(monkeypatch, tmp_path):
     monkeypatch.setattr(app, "APP_PASSWORD", "", raising=False)
     monkeypatch.setattr(app, "ALERT_BOARD_PATH", str(tmp_path / "alert_board.json"))
     monkeypatch.setattr(app, "WATCH_LIST_PATH", str(tmp_path / "watch.json"))
-    monkeypatch.setattr(app, "load_journal", lambda: [{"ticker": "247540.KQ", "name": "에코프로비엠", "status": "entered"},
-                                                     {"ticker": "005930.KS", "name": "삼성전자", "status": "closed"}])
+    # v5.510 보유 = 매매일지에서 안 판 것 + 직접 넣은 보유. 옛 추추일지·저점 기록·토스 잔고에만 있는 종목은 들어오면 안 된다.
+    def f(name, obj):
+        (tmp_path / name).write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+        return str(tmp_path / name)
+    buy = {"d": "2026-12-21", "px": 100, "qty": 10}
+    monkeypatch.setattr(app, "DIARY_PATH", f("diary.json", [
+        {"id": "a", "code": "247540", "name": "에코프로비엠", "mkt": "KR", "buys": [buy], "sells": []},
+        {"id": "b", "code": "005930", "name": "삼성전자", "mkt": "KR", "buys": [buy], "sells": [{**buy, "d": "2026-12-22"}]},
+        {"id": "n", "kind": "note", "text": "메모", "date": "2026-12-22"}]))
+    monkeypatch.setattr(app, "HELD_MANUAL_PATH", f("held.json", [{"ticker": "027360", "name": "아주IB투자", "avg_price": 1}]))
+    monkeypatch.setattr(app, "LP_TRADES_PATH", f("lp.json", [{"code": "407400.KQ", "name": "꿈비", "mkt": "KR", "buyPrice": 1}]))
+    monkeypatch.setattr(app, "POSITIONS_PATH", f("pos.json", {"positions": [{"ticker": "CMI", "name": "커민스", "market": "US"}]}))
+    monkeypatch.setattr(app, "load_journal", lambda: [{"ticker": "012330.KS", "name": "현대모비스", "status": "entered"}])
     monkeypatch.setattr(app, "_compare_resolve", lambda q: {"ticker": "030530.KS", "name": "원익홀딩스"} if "원익" in q else {"error": "없음"})
     monkeypatch.setattr(app, "_AB_US_EXCH", {"AAPL": "NASDAQ"})
     from fastapi.testclient import TestClient
@@ -104,12 +115,13 @@ def test_log_manual_list_txt(srv):
     titles = [s["title"] for s in j["sections"]]
     assert titles[:3] == ["매일 보기", "보유", "직접 추가"] and titles[3].endswith("알림")
     assert [i["tv"] for i in j["sections"][0]["items"]] == [d["tv"] for d in ab.DAILY_DEFAULT]
-    assert [i["sym"] for i in j["sections"][1]["items"]] == ["247540"]          # 종료(closed) 기록은 보유 아님
+    assert [i["sym"] for i in j["sections"][1]["items"]] == ["027360", "247540"]   # 다 판 것·옛 일지·토스·저점 기록은 아님
+    assert [i["labels"] for i in j["sections"][1]["items"]] == [["직접"], ["일지"]]
     txt = c.get("/api/alert-board/tv.txt")
     assert 'filename="Daily_' in txt.headers["content-disposition"]
     assert txt.status_code == 200 and "attachment" in txt.headers["content-disposition"]
     assert txt.text.startswith("###매일 보기,KRX:KOSPI,KRX:KOSDAQ,NASDAQ:IXIC,BINANCE:BTCUSDT.P,")
-    assert "CME_MINI:NQ1!,###보유,KRX:247540,###직접 추가,KRX:030530,###" in txt.text
+    assert "CME_MINI:NQ1!,###보유,KRX:027360,KRX:247540,###직접 추가,KRX:030530,###" in txt.text
     assert txt.text.endswith("KRX:000660,NASDAQ:AAPL")
 
 

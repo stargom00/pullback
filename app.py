@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.510 [종목판·Daily txt의 "보유"를 새 매매일지 기준으로 — 사용자 2026-12-25 "보유종목이 3개 뜨는데 … 지금 보유한것과 달라"]
+  - 옛 추추일지(진입중)를 읽던 것을 매매일지(/diary)의 안 판 기록 + 직접 넣은 보유로 바꿈. /board 보유 줄에 출처와 고치는 버튼.
+
 v5.509 [트레이딩뷰 txt 파일 이름 alert_board_날짜 → Daily_날짜 — 사용자 2026-12-25 "A로 시작하지않게. AI랑 겹쳐서 … Daily등으로"]
   - 트레이딩뷰가 파일 이름을 목록 이름으로 쓰고 첫 글자만 동그라미로 보여 줘서 AI_보안 목록과 둘 다 A였다.
 
@@ -9795,7 +9798,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.509"
+VERSION = "v5.510"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -26313,8 +26316,13 @@ def _ab_sections() -> dict:
     today = datetime.now(KST).strftime("%Y-%m-%d")
     with _AB_LOCK:
         d = _ab_load()
-    holds = [{"sym": r.get("ticker"), "name": r.get("name")} for r in load_journal()
-             if (r.get("status") or "entered") == "entered"]
+    # v5.510 보유 = 매매일지(/diary)에서 아직 안 판 것 + 직접 넣은 보유(held_manual). 예전엔 옛 추추일지(진입중)를 읽어, 거기 안 닫힌 기록이
+    # 남아 지금 보유와 달랐다. 토스 동기화(멈춘 지 오래된 잔고)·저점 매매 기록만 있는 종목은 넣지 않는다 — 고치는 곳을 일지 한 곳으로.
+    holds = []
+    for h in _held_items():
+        src = [x for x in h["sources"] if x in ("일지", "직접")]
+        if src:
+            holds.append({"sym": h["code"], "name": h["name"], "labels": src})
     with _WATCH_LIST_LOCK:
         watch = [{"sym": r.get("ticker"), "name": r.get("name"), "memo": r.get("memo")} for r in _rec_list_load(WATCH_LIST_PATH)]
     secs = ab.sections(d["alerts"], d["manual"], watch, holds, _ab_keep_days(today, d["alerts"]),
