@@ -134,3 +134,51 @@ def calc(rec: dict) -> dict:
     tq = sum(x["qty"] for x in rec.get("buys") or [])
     return {"open_qty": qty, "avg": cost / qty if qty else None, "buy_avg": tb / tq if tq else None, "open_cost": cost, "sold": sold,
             "sold_cost": sc, "pnl": pnl, "pct": pnl / sc * 100 if sc else None}
+
+
+def keep_first_stop(rec: dict, old: "dict | None", today: str) -> None:
+    """v5.512 처음 적은 손절(stop0)과 적은 날(stop0_d)을 이어 간다. 손절을 옮기면 stop만 바뀌고 stop0은 그대로라 R의 기준이 안 흔들린다.
+    적은 그날 고친 것은 고쳐 쓴 것으로 보고 stop0도 바꾼다. stop0이 없던 옛 기록은 그때 적혀 있던 손절을 처음 손절로 삼는다."""
+    old = old or {}
+    first, day = old.get("stop0") or old.get("stop"), old.get("stop0_d")
+    if first and not (day == today and rec.get("stop")):
+        rec["stop0"], rec["stop0_d"] = first, day
+    elif rec.get("stop"):
+        rec["stop0"], rec["stop0_d"] = rec["stop"], today
+
+
+def positions(recs: list) -> list:
+    """v5.512 아직 안 판 기록 → 봇 알림용 [{id, ticker, name, mkt, entry(평균 매수가), stop, stop0, shares}]. 손절을 안 적었으면 stop은 None."""
+    out = []
+    for r in recs:
+        if r.get("kind") == "note":
+            continue
+        c = calc(r)
+        if not c.get("open_qty"):
+            continue
+        us = r["mkt"] == "US"
+        out.append({"id": r["id"], "ticker": r["code"].replace(".", "-") if us else r["code"], "name": r["name"], "mkt": r["mkt"], "entry": c["avg"],
+                    "stop": r.get("stop"), "stop0": r.get("stop0") or r.get("stop"), "shares": c["open_qty"]})
+    return out
+
+
+def week(recs: list, start: str, end: str) -> dict:
+    """v5.512 start~end에 판 것 요약. 건수는 종목 기록 단위(그 기간에 나눠 판 것은 한 건), 번 돈은 원화·달러를 따로."""
+    pnl, wins, losses, rows, impulse, hold = {}, 0, 0, [], 0, []
+    for r in recs:
+        if r.get("kind") == "note":
+            continue
+        c = calc(r)
+        if c.get("error"):
+            continue
+        s = [x for x in c["sold"] if start <= x["d"] <= end]
+        if s:
+            got, cost = sum(x["pnl"] for x in s), sum(x["cost"] for x in s)
+            pnl[r["mkt"]] = pnl.get(r["mkt"], 0) + got
+            wins, losses = wins + (got > 0), losses + (got < 0)
+            rows.append({"name": r["name"], "mkt": r["mkt"], "pnl": got, "pct": got / cost * 100})
+        if r.get("buy_mood") == 1 and any(start <= x["d"] <= end for x in r["buys"]):
+            impulse += 1
+        if c["open_qty"]:
+            hold.append(r["name"])
+    return {"start": start, "end": end, "n": len(rows), "wins": wins, "losses": losses, "pnl": pnl, "rows": rows, "impulse": impulse, "hold": hold}

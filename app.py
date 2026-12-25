@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.512 [봇의 보유 종목 알림·주간 리포트를 새 매매일지로 — 사용자 2026-12-25 "응. 예전 추추일지는 이제 안써."]
+  - /api/watch/positions = 매매일지의 안 판 기록(손절을 안 적은 종목도, 손절이 평균 매수가 위인 종목도 나간다). GET /api/diary/week 추가.
+  - 일지 기록에 stop0(처음 적은 손절, 그날 안에 고치면 따라감)을 남긴다 — 손절을 올린 뒤에도 R을 처음 손절폭으로 세려고. 봇 v3.39와 짝.
+
 v5.511 [매매 연습 합계 = 모든 판 — 사용자 2026-12-25 "방금 -6만원정도였다가 1개 더해서 14만원을 벌었는데 오히려 -33만원인가로 내려갔어"]
   - 원인: 합계가 최근 50판만 더해서, 새 판이 들어오면 가장 옛 판의 손익이 합계에서 빠졌다. GET /api/drill/log가 전체를 주고
     합계는 전체(순수 함수 drillTotals), 표만 최근 50판. 저장하면 "합계 전 → 후"를 보여 준다. 500판에서 자르던 것도 없앰.
@@ -9574,6 +9578,7 @@ _SYNC_TOKEN_GATED_PATHS = {"/api/positions/sync", "/api/positions/sync_error"}
 # 여기 없는 경로(예: POST /api/moneyflow/{market}/run)는 봇이 안 쓰므로
 # 의도적으로 제외, 세션 쿠키 없이는 여전히 막힘.
 _BOT_READ_EXACT_PATHS = {
+    "/api/diary/week",          # v5.512 주간 리포트 요약(GET만, 글·사진 없음)
     "/api/theme-calendar",      # v5.504 섹터 달력(GET만)
     "/api/one-pick",            # v5.490 오늘의 원픽(GET만 — 쓰기 PUT은 로그인 필요, _is_bot_read_path가 GET만 통과시킨다)
     "/api/watch/positions", "/api/watch/pending", "/api/opening-surge",
@@ -9803,7 +9808,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.511"
+VERSION = "v5.512"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -18274,48 +18279,28 @@ async def rs_drawdown_api(top: int = 20):
 
 @app.get("/api/watch/positions")
 async def watch_positions():
-    """진입중(entered, 미종료) 포지션 노출 — 봇의 R 마일스톤/손절 알림용 (v4.49.3).
-    반환: [{id, ticker, name, entry, stop, shares}, ...]
-    봇이 2분마다 현재가로 R 진행률을 계산해 +2R(절반 익절)·손절 도달을 알림."""
-    out = []
-    for r in load_journal():
-        # ── 진입 상태 판정 (v4.53.5) ──
-        # 기존 (status or "entered")는 status 없는 관찰 종목을 진입으로 오인해
-        # R 알림을 잘못 보냄(RCUS 사례: 관찰인데 진입가 넣어서 +2R 오알림).
-        # 명시적으로 'entered'인 것만 R 감시. watch/pending/missed/closed 제외.
-        # category가 '관찰'이면 status와 무관하게 제외 (이중 안전장치).
-        status = r.get("status") or ""
-        cat = r.get("category") or r.get("cat") or ""
-        # 관찰은 status 무관하게 항상 제외 (진입가를 적어놔도 R 감시 안 함)
-        if cat == "관찰":
-            continue
-        # v5.274(사용자 지시): **status가 비어 있으면 제외한다.**
-        # 이전엔 "구 레코드 하위호환"으로 진입가·손절만 있으면 진입으로
-        # 간주했는데, 그게 v4.53.5가 고치려던 오알림의 **남은 절반**이었다:
-        # 프로덕션에 status=null 레코드가 2건 있고, 이 경로가 그걸 열린
-        # 포지션으로 취급해 봇이 R 알림을 보낸다. 상태를 모르는 레코드에
-        # 알림을 보내는 것보다 안 보내는 쪽이 옳다 — 화면에는 "상태 미기록"
-        # 으로 회색 표시해 사람이 고칠 수 있게 한다(static/index.html).
-        if status != "entered":
-            continue
-        if r.get("result_r") not in ("", None):
-            continue
-        try:
-            e = float(r.get("entry") or 0)
-            s = float(r.get("stop") or 0)
-        except (TypeError, ValueError):
-            continue
-        if not e or not s or s >= e:
-            continue
-        out.append({
-            "id": r.get("id"),
-            "ticker": r.get("ticker"),
-            "name": r.get("name"),
-            "entry": e,
-            "stop": s,
-            "shares": r.get("shares") or "",
-        })
-    return JSONResponse({"positions": out, "count": len(out)})
+    """봇의 손절·R·급락·분산·이평 이탈 알림이 보는 보유 종목. v5.512부터 매매일지(/diary)의 아직 안 판 기록 — 옛 추추일지는 안 읽는다
+    (사용자 2026-12-25 "예전 추추일지는 이제 안써"). 반환 모양은 diary.positions. 봇 v3.39와 짝."""
+    import diary
+    try:
+        out = diary.positions(_rec_list_load(DIARY_PATH))
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"일지 읽기 실패: {e}"}, status_code=500)
+    return JSONResponse(_clean_nan({"positions": out, "count": len(out)}))
+
+
+@app.get("/api/diary/week")
+async def diary_week(start: str = "", end: str = ""):
+    """v5.512 봇 일요일 주간 리포트용 요약(숫자와 종목 이름만 — 글·사진은 안 준다). start~end는 YYYY-MM-DD, 둘 다 포함."""
+    import diary
+    try:
+        datetime.strptime(start, "%Y-%m-%d"), datetime.strptime(end, "%Y-%m-%d")
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "날짜가 필요해요"}, status_code=400)
+    try:
+        return JSONResponse(_clean_nan({"ok": True, **diary.week(_rec_list_load(DIARY_PATH), start, end)}))
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"일지 읽기 실패: {e}"}, status_code=500)
 
 
 # ── R 기반 리스크 시스템 설정 (v4.47) ──────────────────────
@@ -25052,7 +25037,10 @@ async def diary_put(rid: int, request: Request):
             recs = _rec_list_load(DIARY_PATH)
         except (OSError, ValueError) as e:
             return JSONResponse({"ok": False, "error": f"읽기 실패(저장 안 함): {e}"}, status_code=500)
-        status, payload, changed = _rev_store_put(recs, rid, {"id": rid, **rec}, b.get("base_rev"))
+        rec = {"id": rid, **rec}
+        if rec.get("kind") != "note":
+            diary.keep_first_stop(rec, next((r for r in recs if r.get("id") == rid), None), datetime.now(KST).strftime("%Y-%m-%d"))
+        status, payload, changed = _rev_store_put(recs, rid, rec, b.get("base_rev"))
         if changed:
             _rec_list_write(DIARY_PATH, recs)
     if payload.get("record"):

@@ -120,7 +120,7 @@ def test_find_order(monkeypatch):
 
 def test_wiring():
     paths = {getattr(r, "path", None) for r in app.app.routes}
-    assert {"/diary", "/api/diary", "/api/diary/{rid}"} <= paths and not any(p.startswith("/api/diary") for p in app._BOT_READ_EXACT_PATHS)
+    assert {"/diary", "/api/diary", "/api/diary/{rid}"} <= paths and [p for p in app._BOT_READ_EXACT_PATHS if p.startswith("/api/diary")] == ["/api/diary/week"]      # 봇엔 숫자 요약만(v5.512)
     s = open(app.__file__, encoding="utf-8").read()
     assert s.count('_daily_backup(DIARY_PATH, "diary"') == 2
     assert ".ph label{position:relative" in SRC and ".tl label.gh{position:relative" in SRC and "overflow:clip" in SRC    # v5.496 숨긴 입력이 창을 밀지 않게
@@ -195,3 +195,45 @@ def test_stop_distance():
     x, t, n1, n2, t2, t3, k1, k2, k3, k4 = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert round(x["pct"], 1) == -7.2 and round(x["x"], 2) == 1.5 and x["pnl"] == -23598 and t == "-7.2%, ATR 1.5배, 깨지면 -23,598원"
     assert n1 is None and n2 is None and t2 == "-10.0%" and t3 == "평균 매수가보다 위" and [k1, k2, k3, k4] == [101800, 3560, 12.34, 200000]
+
+
+# ── v5.512 봇 알림용 보유 · 처음 손절 · 주간 요약 ─────────────────────
+def test_first_stop_survives_moves():
+    r = {"stop": 95}; diary.keep_first_stop(r, None, "2026-12-01")
+    assert (r["stop0"], r["stop0_d"]) == (95, "2026-12-01")
+    same = {"stop": 94}; diary.keep_first_stop(same, r, "2026-12-01")
+    assert same["stop0"] == 94                                                     # 그날 고친 건 고쳐 쓴 것
+    up = {"stop": 105}; diary.keep_first_stop(up, r, "2026-12-03")
+    assert (up["stop0"], up["stop0_d"]) == (95, "2026-12-01")                      # 나중에 올리면 처음 값 유지
+    gone = {"stop": None}; diary.keep_first_stop(gone, up, "2026-12-04")
+    assert gone["stop0"] == 95
+    old = {"stop": 101}; diary.keep_first_stop(old, {"stop": 98}, "2026-12-03")     # stop0이 없던 옛 기록
+    assert old["stop0"] == 98
+    none = {"stop": None}; diary.keep_first_stop(none, None, "2026-12-03")
+    assert "stop0" not in none
+
+
+def test_positions_and_week():
+    recs = [{"id": 1, "code": "047810", "name": "한국항공우주", "mkt": "KR", "buys": [leg("2026-12-15", 100, 10)], "sells": [leg("2026-12-22", 120, 5)], "stop": 110, "stop0": 90, "buy_mood": 1},
+            {"id": 2, "code": "027360", "name": "아주IB투자", "mkt": "KR", "buys": [leg("2026-12-22", 50, 4)], "sells": [], "stop": None, "buy_mood": 1},
+            {"id": 3, "code": "BRK.B", "name": "Berkshire", "mkt": "US", "buys": [leg("2026-12-10", 10, 1)], "sells": [leg("2026-12-26", 8, 1)], "stop": 9},
+            {"id": 4, "kind": "note", "d": T, "text": "x"}]
+    p = diary.positions(recs)
+    assert [(x["ticker"], x["entry"], x["stop"], x["stop0"], x["shares"]) for x in p] == [("047810", 100, 110, 90, 5), ("027360", 50, None, None, 4)]
+    w = diary.week(recs, "2026-12-21", "2026-12-26")
+    assert (w["n"], w["wins"], w["losses"], w["impulse"]) == (2, 1, 1, 1) and w["pnl"] == {"KR": 100, "US": -2}      # 원화·달러 따로, 12-15 매수는 밖
+    assert w["hold"] == ["한국항공우주", "아주IB투자"] and [round(x["pct"]) for x in w["rows"]] == [20, -20]
+    assert diary.week(recs, "2026-12-23", "2026-12-25")["n"] == 0
+
+
+def test_put_keeps_first_stop_and_bot_reads(store):
+    T0 = app.datetime.now(app.KST).strftime("%Y-%m-%d")
+    st, j = _c(app.diary_put(77, Req({"record": base(stop="9000")})))
+    assert st == 200 and j["record"]["stop0"] == 9000 and j["record"]["stop0_d"] == T0
+    recs = app._rec_list_load(app.DIARY_PATH); recs[0]["stop0_d"] = "2026-12-01"; app._rec_list_write(app.DIARY_PATH, recs)
+    st, j = _c(app.diary_put(77, Req({"record": base(stop="10500"), "base_rev": j["record"]["rev"]})))
+    assert st == 200 and (j["record"]["stop"], j["record"]["stop0"]) == (10500, 9000)
+    st, j = _c(app.watch_positions())
+    assert j["count"] == 1 and j["positions"][0] == {"id": 77, "ticker": "005930", "name": "삼성전자", "mkt": "KR", "entry": 10000, "stop": 10500, "stop0": 9000, "shares": 10}
+    assert _c(app.diary_week("2026-12-01", "x"))[0] == 400 and _c(app.diary_week("2026-12-01", "2026-12-31"))[1]["hold"] == ["삼성전자"]
+    assert "/api/diary/week" in app._BOT_READ_EXACT_PATHS and "/api/diary" not in app._BOT_READ_EXACT_PATHS      # 글·사진은 봇에 안 준다

@@ -107,14 +107,12 @@ def test_null_status_is_surfaced_in_the_ui():
     assert "상태 미기록" in TEXT
 
 
-def test_server_excludes_null_status_from_bot_alerts():
-    """봇 R 알림 오염의 실제 경로 — 빈 status를 열린 포지션으로 세면 안 된다."""
+def test_bot_positions_do_not_read_old_journal():
+    """v5.512 — 봇 알림의 보유는 매매일지만 본다. 옛 추추일지를 다시 읽으면 닫지 않은 옛 기록에 알림이 간다."""
+    import inspect
     import app
-    src = Path(app.__file__).read_text(encoding="utf-8")
-    i = src.index("async def watch_positions")
-    body = src[i:i + 3000]
-    assert 'if status != "entered":' in body, body[:400]
-    assert 'if status:' not in body, "빈 status를 통과시키는 분기가 남아 있다"
+    src = inspect.getsource(app.watch_positions)
+    assert "load_journal" not in src and "DIARY_PATH" in src
 
 
 # ══════════════════════════════════════════════════════════════════════
