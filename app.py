@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.525 [원픽 틀림은 종가로 · 근거 체크 재료 — 사용자 2026-12-26 "종가로 판단해야되지않아?" · "매일 원픽이랑 매매일지 근거를 네가 체크해줄수잇어?"]
+  - one_pick: wrong_hit = 정규장 종가가 틀린 자리 아래, 장중에만 닿은 것은 wrong_touch로 따로. 얼마냐봇 v3.42.
+  - check_feed.py: 21:00에 새로 쓰거나 고친 원픽·거래를 로그 [check-feed]로. 21:30 예약 작업이 읽어 의견을 보낸다.
+
 v5.524 [매매 연습 지난 차트 3배까지 — 사용자 2026-12-26 "앞전 차트를 더 많이 보여주면 좋겠어. 2배나 3배정도?"]
   - breakout_drill.PRIOR_MAX 360봉(전엔 120). 화면에서 6개월·1년·1년 반 고르기, 기본 1년(폰 6개월). 문제 고르는 규칙은 그대로.
 
@@ -9847,7 +9851,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.524"
+VERSION = "v5.525"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14191,6 +14195,7 @@ async def _scheduler_loop():
             await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
             await _maybe_january()   # v5.519: 1월 추적(그날 주도 섹터 판 뒤 한 번 · 미국 금리 6시간마다)
             await _maybe_build_screen_daily()   # v5.474: 조건검색 스윙·장투 하루 1회(KR 종가 확정 뒤)
+            await _maybe_check_feed()        # v5.525: 21:00 근거 체크 재료(로그)
             await _maybe_update_one_pick()   # v5.490: 원픽 기준값·다음 5거래일(15:40 뒤)
             await _maybe_run_scalp_track()   # v5.486: 스캘핑 걸린 뒤 10분·30분 기록(15:40 뒤)
             await _maybe_run_book_mock()   # v5.475: 책 기법 모의투자(그날 조건검색 판 뒤)
@@ -24830,6 +24835,34 @@ def _one_pick_fill_blocking(now) -> "str | None":
     return f"채움 {n_ok}" + (f" · ⚠️ 못 받음 {n_fail}" if n_fail else "")
 
 
+CHECK_FEED_PATH = _resolve_persistent_path("check_feed_state.json")
+
+
+async def _maybe_check_feed():
+    """v5.525 스케줄러 — 하루 한 번 check_feed 줄을 로그에. 유료 API·네트워크 없음. 실패하면 상태를 안 바꿔 다음 바퀴에 다시 한다."""
+    import check_feed as cf
+    import diary
+    now = datetime.now(KST)
+    today = now.strftime("%Y-%m-%d")
+    try:
+        try:
+            with open(CHECK_FEED_PATH, encoding="utf-8") as f:
+                st = _json.load(f)
+        except FileNotFoundError:
+            st = {}
+        if not cf.due(st, today, now.hour * 60 + now.minute):
+            return
+        since = st.get("at") or (now - timedelta(days=cf.FIRST_DAYS)).isoformat(timespec="seconds")
+        rows = [cf.pick_row(r) for r in _one_pick_load()["records"].values()]
+        rows += [cf.trade_row(r, diary.calc(r), diary.MOODS) for r in _rec_list_load(DIARY_PATH) if r.get("kind") != "note"]
+        for x in cf.lines(rows, since, today):
+            print(x, flush=True)
+        # 처음 한 번(상태 없음)은 시각과 상관없이 돌고, 그날 21:00에도 다시 돌게 day를 비워 둔다
+        _save_json_atomic(CHECK_FEED_PATH, {"day": today if st else "", "at": now.isoformat(timespec="seconds")})
+    except Exception as e:
+        print(f"{cf.TAG} ⚠️ 실패: {type(e).__name__}: {e}", flush=True)
+
+
 async def _maybe_update_one_pick():
     """스케줄러(4분마다). 유료 API 아님(naver)."""
     global _one_pick_running, _one_pick_last_try
@@ -24866,7 +24899,8 @@ def _one_pick_live(recs: dict, now) -> "dict | None":
     out.update(ok=ok and bool(rec.get("base")), halt=ok and bar is None, closed=now.strftime("%H%M") >= "1540")
     if bar and rec.get("base"):
         out.update(px=bar["c"], at=bar["at"], **{k: op.pct(bar[k], rec["base"]) for k in ("o", "h", "l", "c")},
-                   wrong_hit=bool(rec.get("wrong_px") and bar["l"] <= rec["wrong_px"]))
+                   wrong_hit=bool(rec.get("wrong_px") and out["closed"] and bar["c"] < rec["wrong_px"]),      # 틀림은 종가로만(v5.525)
+                   wrong_touch=bool(rec.get("wrong_px") and bar["l"] <= rec["wrong_px"]))
     return out
 
 

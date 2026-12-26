@@ -54,7 +54,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 2px;b
   <div class="chips" id="rs"></div>
   <label class="f" for="why">한 줄 근거 <small>차트에서 본 것</small></label>
   <textarea id="why" maxlength="500" placeholder="예: 두 달 박스 위쪽에 붙었고, 쉬는 동안 거래량이 줄었다"></textarea>
-  <label class="f" for="wp">여기 깨지면 틀린 것 <small>가격, 비워도 됨</small></label>
+  <label class="f" for="wp">종가가 이 아래면 틀린 것 <small>가격, 비워도 됨</small></label>
   <input id="wp" inputmode="numeric" placeholder="예: 12500">
   <button class="save" id="sv" onclick="save()">오늘의 원픽으로 저장</button>
   <div class="msg" id="sm" role="status"></div>
@@ -76,11 +76,11 @@ function winText(j){const w=j.window;if(!w)return '지금은 장중이라 잠겨
   return `${md(w.day)} 장을 보고 한 종목만. ${md(w.until.slice(0,10))} 아침 8시까지 바꿀 수 있어요.`}
 function nowHtml(l){if(!l)return '';const head=`<h2>${md(l.day)}에 고른 종목, 오늘은</h2><div class="hd"><span class="nm"><a href="/company?q=${esc(l.code)}">${esc(l.name)}</a></span><span class="num ${cl(l.c)}" style="font-size:20px;font-weight:600">${p(l.c)}</span></div>`;
   if(l.halt)return head+'<p class="mut">오늘 정규장 체결이 아직 없어요.</p>';if(!l.ok)return head+'<p class="mut">가격을 못 받았어요. 잠시 뒤 다시 열어 주세요.</p>';
-  return head+quad(l)+(l.wrong_hit?`<p class="warn">적어 둔 틀린 자리 ${Math.round(l.wrong_px).toLocaleString('en-US')}원에 닿았어요.</p>`:'')+`<p class="why">${esc(l.why||(l.reasons||[]).join(', '))}</p>`}
+  return head+quad(l)+(l.wrong_hit||l.wrong_touch?`<p class="${l.wrong_hit?'warn':'mut'}">틀린 자리 ${Math.round(l.wrong_px).toLocaleString('en-US')}원 ${l.wrong_hit?'아래로 끝났어요.':l.closed?'에 장중에만 닿고, 종가는 지켰어요.':'에 닿았어요. 틀렸는지는 종가로 봐요.'}</p>`:'')+`<p class="why">${esc(l.why||(l.reasons||[]).join(', '))}</p>`}
 function recHtml(r){const d=r.days||[],one=d[0],s=sec(r.tag);
   return `<div class="rec"><div class="hd"><span><span class="nm"><a href="/company?q=${esc(r.code)}">${esc(r.name)}</a></span> <span class="sec">${esc(s)}</span></span><span class="mut">${md(r.day)}</span></div>`+
    `<div class="rs">${esc((r.reasons||[]).join(', '))}</div>${r.why?`<p class="why">${esc(r.why)}</p>`:''}`+
-   (r.wrong_px?`<div class="mut">틀린 자리 ${Math.round(r.wrong_px).toLocaleString('en-US')}원${r.wrong_pct==null?'':` (${p(r.wrong_pct)})`}${r.wrong_hit?` <span class="warn">${r.wrong_hit}일째 닿음</span>`:''}</div>`:'')+
+   (r.wrong_px?`<div class="mut">틀린 자리 ${Math.round(r.wrong_px).toLocaleString('en-US')}원${r.wrong_pct==null?'':` (${p(r.wrong_pct)})`}${r.wrong_hit?` <span class="warn">${r.wrong_hit}일째 종가로 깨짐</span>`:r.wrong_touch?` <span>${r.wrong_touch}일째 장중에만 닿음</span>`:''}</div>`:'')+
    (r.base_error?`<p class="warn">${esc(r.base_error)}</p>`:'')+
    (one?(one.halt?'<p class="mut">다음 날 정규장 체결 없음</p>':`<div class="mut" style="margin-top:8px">다음 날</div>${quad(one)}`):'<p class="mut">결과는 다음 거래일부터</p>')+
    (d.length>1?`<div class="five num">${d.slice(1).map((x,i)=>`<span class="mut">${i+2}일째 <b class="${cl(x.c)}">${x.halt?'거래 없음':p(x.c)}</b></span>`).join('')}</div>`:'')+

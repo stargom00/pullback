@@ -36,7 +36,7 @@ def test_todo_view_stats():
     r.update(base=100.0, wrong_px=95.0, reasons=["정배열"], days=[{"d": "2026-12-22", "o": 101.0, "h": 110.0, "l": 96.0, "c": 105.0}, {"d": "2026-12-23", "o": 100.0, "h": 101.0, "l": 95.0, "c": 96.0}])
     assert op.todo_days(r, at("2027-01-15 20:00"), TR)[0] == "2026-12-24" and len(op.todo_days(r, at("2027-01-15 20:00"), TR)) == 3
     v = op.view(r)
-    assert v["days"][0] == {"d": "2026-12-22", "halt": False, "o": 1.0, "h": 10.0, "l": -4.0, "c": 5.0} and v["wrong_hit"] == 2 and v["wrong_pct"] == -5.0
+    assert v["days"][0] == {"d": "2026-12-22", "halt": False, "o": 1.0, "h": 10.0, "l": -4.0, "c": 5.0} and v["wrong_hit"] is None and v["wrong_touch"] == 2 and v["wrong_pct"] == -5.0
     s = op.stats([r, {"day": "x", "base": 1.0, "days": [{"d": "y", "c": None}]}, {"day": "z", "base": 1.0, "days": []}])
     assert (s["n"], s["up"], s["avg"], s["ready"]) == (1, 1, 5.0, False) and s["by_reason"] == [{"reason": "정배열", "n": 1, "up": 1, "avg": 5.0, "avg_high": 10.0}]
 
@@ -114,12 +114,12 @@ def test_writes_need_login():
 def test_page_functions():
     blk = SRC[SRC.index("// ── 순수 함수("):SRC.index("// ── 순수 함수 끝")]
     v = op.view({"day": "2026-12-21", "code": "1", "name": "가<b>", "reasons": ["정배열"], "why": "x", "base": 100.0, "wrong_px": 95.0, "review": "", "days": [
-        {"d": "2026-12-22", "o": 101.0, "h": 110.0, "l": 94.0, "c": 105.0}, {"d": "2026-12-23", "c": None}]})
+        {"d": "2026-12-22", "o": 101.0, "h": 110.0, "l": 94.0, "c": 105.0}, {"d": "2026-12-23", "c": None}, {"d": "2026-12-24", "o": 96.0, "h": 97.0, "l": 93.0, "c": 94.9}]})
     live = {"day": "2026-12-21", "code": "1", "name": "가", "ok": True, "halt": False, "o": 1, "h": 2, "l": -3, "c": -1, "why": "", "reasons": ["정배열"]}
     js = blk + f"""console.log(JSON.stringify([recHtml({json.dumps(v)}),nowHtml({json.dumps(live)}),nowHtml({{...{json.dumps(live)},ok:false}}),
 winText({{window:null}}),winText({{window:{{day:'2026-12-24',until:'2026-12-28 08:00'}}}}),statHtml({json.dumps(op.stats([]))}),nowHtml(null)]))"""
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     o = json.loads(r.stdout)
-    assert "가&lt;b&gt;" in o[0] and "+5.0%" in o[0] and "1일째 닿음" in o[0] and "2일째" in o[0] and "거래 없음" in o[0] and "undefined" not in "".join(o)
+    assert "가&lt;b&gt;" in o[0] and "+5.0%" in o[0] and v["wrong_hit"] == 3 and v["wrong_touch"] == 1 and "3일째 종가로 깨짐" in o[0] and "2일째" in o[0] and "거래 없음" in o[0] and "undefined" not in "".join(o)
     assert "-1.0%" in o[1] and "못 받았어요" in o[2] and "잠겨" in o[3] and "12월 28일 아침 8시" in o[4] and o[5] == "" and o[6] == ""

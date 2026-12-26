@@ -71,12 +71,14 @@ def pct(v, base) -> "float | None":
 
 
 def view(rec: dict) -> dict:
-    """화면용 — 날마다 기준값 대비 %, 틀린 자리에 닿은 첫날."""
+    """화면용 — 날마다 기준값 대비 %. 틀림(wrong_hit) = 정규장 종가가 적어 둔 가격 아래로 끝난 첫날, wrong_touch = 장중에만 닿은 첫날.
+    v5.525 전엔 저가가 닿기만 해도 틀림이었다(사용자 2026-12-26 "종가로 판단해야되지않아?")."""
     b = rec.get("base")
     days = [{"d": x["d"], "halt": x.get("c") is None, **{k: pct(x.get(k), b) for k in ("o", "h", "l", "c")}} for x in rec.get("days") or []]
     w = rec.get("wrong_px")
-    hit = next((i + 1 for i, x in enumerate(rec.get("days") or []) if w and x.get("l") is not None and x["l"] <= w), None)
-    return {**rec, "days": days, "wrong_hit": hit, "wrong_pct": pct(w, b)}
+    hit = next((i + 1 for i, x in enumerate(rec.get("days") or []) if w and x.get("c") is not None and x["c"] < w), None)
+    touch = next((i + 1 for i, x in enumerate(rec.get("days") or []) if w and x.get("l") is not None and x["l"] <= w), None)
+    return {**rec, "days": days, "wrong_hit": hit, "wrong_touch": touch, "wrong_pct": pct(w, b)}
 
 
 def stats(recs: list) -> dict:
