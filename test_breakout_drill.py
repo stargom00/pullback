@@ -258,3 +258,39 @@ def test_risk_info_real():
     assert not _node("riskInfo(100,90,10,1e6)")["tight"]                                    # 딱 1배는 좁음 아님
     assert _node("riskInfo(100,100,5,1e6)") is None and _node("riskInfo(100,NaN,5,1e6)") is None
     assert [round(v, 6) for v in _node("stopPcts({buys:[{entry:100,stop:95},{entry:200,stop:180}]})")] == [-5, -10] and _node("stopPcts({entry:null})") == []
+
+
+# ── v5.515 나눠 사기 ─────────────────────────────
+def test_trade_calc_scaling():
+    # 100만 중 30만 @3940(손절 3500) + 30만 @4200(손절 3500) → 3500에 전부 손절이면 딱 −1R
+    ev = [{"buy": 1, "px": 3940, "w": .3, "stop": 3500}, {"buy": 1, "px": 4200, "w": .3, "stop": 3500}, {"px": 3500, "f": 1}]
+    c = _node(f"tradeCalc({json.dumps(ev)})")
+    sh = 300000 / 3940 + 300000 / 4200
+    assert c["avg"] == pytest.approx(600000 / sh) and c["pnl"] * 1e6 == pytest.approx(sh * 3500 - 600000) and c["r"] == pytest.approx(-1) and c["q"] == pytest.approx(0)
+    # 전액 한 번 = 옛 계산과 같다(비중이 작아도 R은 같다)
+    old = "{entry:100, stop0:97, sells:[{frac:0.5, px:106},{frac:0.5, px:97}]}"
+    for w in (1, .3):
+        t = {"sells": [], "ev": [{"buy": 1, "px": 100, "w": w, "stop": 97}, {"px": 106, "f": .5}, {"px": 97, "f": 1}]}
+        a, b, p, q = _node(f"[roundR([{json.dumps(t)}]), roundR([{old}]), roundPct([{json.dumps(t)}]), roundPct([{old}])]")
+        assert a == pytest.approx(b) and p == pytest.approx(q * w)
+
+
+def test_scaling_matches_share_account():
+    """무작위로 나눠 사고 나눠 판 200매매: 주식 수와 현금으로 따로 센 손익과 같은가(이동평균법이라도 다 팔면 손익은 하나뿐)."""
+    rnd, trades, want = random.Random(515), [], []
+    for _ in range(200):
+        px, sh, cash, ev = rnd.uniform(1000, 90000), 0.0, 0.0, []
+        for k in range(rnd.randint(2, 8)):
+            px *= rnd.uniform(.85, 1.2)
+            if k == 0 or rnd.random() < .5:
+                w = rnd.uniform(.05, .3); sh += w * 1e6 / px; cash -= w * 1e6; ev.append({"buy": 1, "px": px, "w": w, "stop": px * .9})
+            else:
+                f = rnd.choice([.5, .3]); cash += sh * f * px; sh *= 1 - f; ev.append({"px": px, "f": f})
+        px *= rnd.uniform(.85, 1.2); cash += sh * px; ev.append({"px": px, "f": 1})
+        trades.append({"sells": [], "ev": ev}); want.append(cash)
+    got = _node(f"{json.dumps(trades)}.map(t => wonOf(roundPct([t]), 1e6))")
+    assert all(abs(g - w) <= 1 for g, w in zip(got, want))
+
+
+def test_hold_days_scaled():
+    assert _node("holdDays([{at:1, ev:[], closed:true, sells:[{frac:.5,at:4},{frac:1,at:9}]},{at:1, ev:[], closed:false, sells:[{frac:.5,at:4},{frac:.5,at:6}]}])") == [8, None]

@@ -160,4 +160,4 @@ def test_more_after_only_on_reveal(monkeypatch, tmp_path):
     assert seen >= 6                                                      # 실데이터에서 실제로 뒤 봉이 붙는다
     src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
     assert "S.bars = S.bars.concat(S.reveal.more)" in src and "연습 끝 · 그 뒤 흐름" in src
-    assert src.index("if (S.pos) sellAt(S.pos.left, last()[3], '끝내기 정리');") < src.index("S.bars = S.bars.concat(S.reveal.more)")   # 정리 매도가 먼저
+    assert src.index("if (S.pos) sellAt(1, last()[3], '끝내기 정리');") < src.index("S.bars = S.bars.concat(S.reveal.more)")   # 정리 매도가 먼저
