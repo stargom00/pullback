@@ -5,6 +5,8 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.521 [1월 추적 — 회사채 조건을 ETF 비교(LQD ÷ IEF)로] FRED는 자동 접속에 응답이 없어 뺐다. 1월 결과 전 정의 변경이라 docs/january_track.md에 적음.
+
 v5.520 [1월 추적 — 미국 금리를 재무부 공식 CSV로] FRED가 서버 요청에 응답하지 않음(4건 전부 읽기 시간 초과). 회사채 가산금리만 FRED로 남긴다.
 
 v5.519 [1월 추적 /january — 사용자 2026-12-26 하나증권 리포트를 보내며 "1월 국장 관점이야. 공부해" → "응 그리고 우리 시스템이랑 연결해서 추적할수있는건 해서 계속 업데이트해봐."]
@@ -9836,7 +9838,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.520"
+VERSION = "v5.521"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -27199,13 +27201,11 @@ async def flow_surge_track_api(limit: int = 300):
 
 # ── 1월 추적 (v5.519) ─────────────────────────────────────────────
 # 사용자 2026-12-26 "응 그리고 우리 시스템이랑 연결해서 추적할수있는건 해서 계속 업데이트해봐." 정의 docs/january_track.md(결과 전 고정). 표시·기록 전용.
-# 섹터·10종목 = 주도 섹터 판과 같은 naver 일봉(그날 판이 만들어진 뒤 하루 한 번). 미국 금리·회사채 = FRED CSV(열쇠 없음).
+# 섹터·10종목 = 주도 섹터 판과 같은 naver 일봉(그날 판이 만들어진 뒤 하루 한 번). 미국 금리 = 재무부 CSV, 회사채 = LQD ÷ IEF(yfinance).
 JANUARY_PATH = _resolve_persistent_path("january_track.json")
 _JANUARY_LOCK = _threading.RLock()
 _january_state = {"running": False, "us_try": 0.0, "us_ok": False}
 JANUARY_US_TTL, JANUARY_US_RETRY = 6 * 3600, 1800            # AI 어림값
-FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv"
-FRED_IDS = ("BAMLC0A0CM",)
 TREASURY_CSV = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{y}/all"
 JANUARY_UA = {"User-Agent": "pullback-scanner/5.5 (personal, python-requests)"}
 JANUARY_END = "2027-07-15"                                   # 4~6월이 확정된 뒤 멈춘다
@@ -27274,22 +27274,24 @@ def _january_us_blocking() -> str:
                 got.setdefault(k, {}).update(v)
     except Exception as e:
         err["금리"] = f"{type(e).__name__}: {str(e)[:160]}"
-    for sid in FRED_IDS:
-        try:
-            r = requests.get(FRED_CSV, params={"id": sid, "cosd": "2026-12-01"}, headers=JANUARY_UA, timeout=25)
-            r.raise_for_status()
-            got[sid] = jn.parse_fred(r.text)
-        except Exception as e:
-            err[sid] = f"{type(e).__name__}: {str(e)[:120]}"
+    ratio = None
+    try:                                       # 회사채 가산금리(FRED)는 서버 자동 접속에 응답이 없어 ETF 둘의 비로 대신한다(배당 반영)
+        import yfinance as yf
+        c = {t: jn.closes(yf.Ticker(t).history(start="2026-12-01", auto_adjust=True)) for t in ("LQD", "IEF")}
+        ratio = jn.credit_ratio(c["LQD"], c["IEF"])
+    except Exception as e:
+        err["회사채"] = f"{type(e).__name__}: {str(e)[:160]}"
     with _JANUARY_LOCK:
         st = _january_load()
         us = dict(st.get("us") or {})
         for sid, v in got.items():
             us[sid] = {**(us.get(sid) or {}), **v}
+        if ratio:                              # 배당이 나오면 옛 값도 바뀌므로 통째로 바꾼다
+            us["LQDIEF"] = ratio
         st.update(us=us, us_error=err or None, us_at=datetime.now(KST).isoformat(timespec="seconds"))
         _json_write_atomic(JANUARY_PATH, st)
     _january_state["us_ok"] = not err
-    return f"미국 자료 {len(got)}/{3 + len(FRED_IDS)}개" + (f" · 실패 {err}" if err else "")
+    return f"미국 자료 금리 {len(got.get('DGS2') or {})}일 · 회사채 {len(ratio or {})}일" + (f" · 실패 {err}" if err else "")
 
 
 async def _maybe_january():

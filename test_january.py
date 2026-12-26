@@ -96,21 +96,20 @@ def test_picks_base():
     assert s["ret"] == pytest.approx(.1) and s["x"] == pytest.approx(.05) and s["ma200"] > 0 and h["ret"] is None and p["n"] == 1 and len(p["rows"]) == 10
 
 
-def test_fred_and_conditions():
-    assert jn.parse_fred("observation_date,T10Y2Y\n2026-12-23,0.17\n2026-12-24,0.19\n2026-12-25,\n2026-12-26,.\n") == {"2026-12-23": .17, "2026-12-24": .19}
-    for bad in ("<html>blocked</html>", "observation_date,X\n2026-12-25,.\n", ""):
-        with pytest.raises(ValueError):
-            jn.parse_fred(bad)
+def test_us_and_conditions():
     t = jn.parse_treasury('Date,"1 Mo","2 Yr","10 Yr"\n12/24/2026,4.4,4.86,5.05\n12/23/2026,4.4,4.84,5.01\n')
     assert t["T10Y2Y"] == {"2026-12-24": .19, "2026-12-23": .17} and t["DGS2"]["2026-12-24"] == 4.86
-    with pytest.raises(ValueError):
-        jn.parse_treasury("<html>")
-
-    def st(sp, y2, oas):
-        us = {"T10Y2Y": {"2026-12-24": .19, "2027-01-10": sp}, "DGS2": {"2026-12-24": 4.86, "2027-01-10": y2}, "BAMLC0A0CM": {"2026-12-23": 1.0, "2027-01-08": oas}}
+    for bad in ("<html>", "", 'Date,"2 Yr","10 Yr"\n12/25/2026,,\n'):
+        with pytest.raises(ValueError):
+            jn.parse_treasury(bad)
+    assert jn.credit_ratio({"a": 110, "b": 1}, {"a": 100}) == {"a": 1.1}
+    def st(sp, y2, cr):
+        us = {"T10Y2Y": {"2026-12-24": .19, "2027-01-10": sp}, "DGS2": {"2026-12-24": 4.86, "2027-01-10": y2}, "LQDIEF": {"2026-12-23": 1.15, "2027-01-08": 1.15 * cr}}
         return [c["state"] for c in jn.conditions(us)]
-    assert st(.30, 4.70, .9) == ["good", "good"] and st(.30, 4.95, 1.02) == ["flat", "mixed"] and st(.10, 4.9, 1.2) == ["bad", "bad"]
+    assert st(.30, 4.70, 1.01) == ["good", "good"] and st(.30, 4.95, 1.002) == ["flat", "mixed"] and st(.10, 4.9, .99) == ["bad", "bad"]
     assert [c["state"] for c in jn.conditions({})] == [None, None]
+    c = jn.conditions({"T10Y2Y": {"2026-12-24": .19, "2027-01-10": .12}, "DGS2": {"2026-12-24": 4.86}})[1]
+    assert c["now"] == "0.12%p" and c["delta"] == "12-24보다 -7bp" and c["extra"].startswith("2년물 4.86%")
 
 
 def test_server_build(monkeypatch, tmp_path):
@@ -126,11 +125,16 @@ def test_server_build(monkeypatch, tmp_path):
     monkeypatch.setattr(app.naver_kr, "fetch_index_history", lambda c, days=0: df(k))
     import requests
     class R:
-        def __init__(self, u): self.text = 'Date,"2 Yr","10 Yr"\n12/24/2026,4.86,5.05\n' if "treasury" in u else "observation_date,X\n2026-12-24,0.9\n"
+        def __init__(self, u): self.text = 'Date,"2 Yr","10 Yr"\n12/24/2026,4.86,5.05\n'
         def raise_for_status(self): pass
         def json(self): return {"consensusInfo": {"priceTargetMean": "2,920,952"}}
     monkeypatch.setattr(requests, "get", lambda u, **kw: R(u))
-    assert "1위 A" in app._january_build_blocking(day) and "4/4" in app._january_us_blocking()
+    import yfinance
+    class T:
+        def __init__(self, t): self.t = t
+        def history(self, **kw): return df({"2026-12-24": 110.0 if self.t == "LQD" else 95.0})
+    monkeypatch.setattr(yfinance, "Ticker", T)
+    assert "1위 A" in app._january_build_blocking(day) and app._january_us_blocking() == "미국 자료 금리 1일 · 회사채 1일"
     j = json.loads(asyncio.run(app.january_api()).body)
     assert j["day"] == day and j["months"]["2027-01"]["rows"][0]["name"] == "A" and "tickers" not in j["months"]["2027-01"]["rows"][0]
     assert j["targets"]["000660"][day] == 2920952 and j["picks"]["n"] == 10 and j["conditions"][1]["state"] == "flat"

@@ -43,7 +43,7 @@ a.go{display:inline-block;border:1px solid var(--n-line2);border-radius:8px;padd
 <div class="box"><h2>리포트가 꼽은 10종목</h2><div class="mut" id="psub"></div><div class="scroll"><table id="pt"></table></div></div>
 <div class="box"><h2>증권사 목표주가 평균</h2><div class="scroll"><table id="tt"></table></div></div>
 <div class="help">하나증권 "1월 효과에는 조건이 있다"(2026-12-28)를 우리 자료로 따라가는 기록이다. 섹터 = 내 테마 바구니, 수익률 = 종목 수익률의 가운데 값이라 리포트의 코스피 29개 업종과 다르다.
-1월이 끝나면 그때 종목 목록을 고정하고 1·2등과 꼴찌 2개를 6월까지 잰다. 미국 기술기업 스프레드는 무료 자료가 없어 미국 우량 회사채 전체로 대신한다(FRED). 5bp는 임시로 정한 값이다.
+1월이 끝나면 그때 종목 목록을 고정하고 1·2등과 꼴찌 2개를 6월까지 잰다. 미국 기술기업 스프레드는 무료 자료가 없어 미국 우량 회사채 ETF(LQD)와 국채 ETF(IEF)의 비교로 대신한다. 금리는 미국 재무부 자료다. 5bp·0.5%는 임시로 정한 값이다.
 한 해는 표본 하나라 맞아도 결론이 아니다. 매수 신호로 쓰지 않는다. 정의는 1월 결과를 보기 전(12-26)에 고정했다.</div>
 </div>
 <script>
@@ -52,10 +52,9 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function pc(v,u){if(v==null)return '<span class="mut">-</span>';const x=v*100;return `<span class="${x>0?'up':x<0?'dn':''}">${x>0?'+':''}${x.toFixed(1)}${u||'%'}</span>`}
 const mon=ym=>+ym.slice(5)+'월';
-function condHTML(c){const m=c.m;if(!m)return `<div class="card"><h3>${esc(c.name)}</h3><div class="warn">자료를 아직 못 받았어</div></div>`;
+function condHTML(c){if(!c.state)return `<div class="card"><h3>${esc(c.name)}</h3><div class="warn">자료를 아직 못 받았어</div></div>`;
   const lab={good:'맞는 쪽',bad:'반대쪽',flat:'그대로',mixed:'벌어졌지만 이유가 달라'}[c.state];
-  const y=c.y2?`<div class="mut">2년물 ${c.y2.now.toFixed(2)}% (${c.y2.bp>0?'+':''}${c.y2.bp}bp)</div>`:'';
-  return `<div class="card"><h3>${esc(c.name)}</h3><div class="big">${m.now.toFixed(2)}%p <span class="st ${c.state}">${lab}</span></div><div>${esc(c.why)} · ${m.base_day.slice(5)}보다 ${m.bp>0?'+':''}${m.bp}bp</div>${y}<div class="mut">${m.day.slice(5)} 기준 · 바라는 방향: ${c.id==='credit'?'내려오기':'2년물이 내려서 벌어지기'}</div></div>`}
+  return `<div class="card"><h3>${esc(c.name)}</h3><div class="big">${esc(c.now)} <span class="st ${c.state}">${lab}</span></div><div>${esc(c.why)} · ${esc(c.delta)}</div>${c.extra?`<div class="mut">${esc(c.extra)}</div>`:''}<div class="mut">${c.day.slice(5)} 기준 · 바라는 방향: ${esc(c.want)}</div></div>`}
 function monthRows(m,top){const n=m.rows.length;return '<tr><th></th><th>섹터</th><th class="n">수익률</th><th class="n">코스피 대비</th><th class="n">종목</th></tr>'+m.rows.map(r=>`<tr class="${r.rank<=top?'hi':''}"><td class="n">${r.rank}</td><td>${esc(r.name)}${r.rank<=top?' <span class="chip">'+r.rank+'등</span>':r.rank>n-top?' <span class="chip">꼴찌 2</span>':''}</td><td class="n">${pc(r.ret)}</td><td class="n">${m.kospi==null?'-':pc(r.ret-m.kospi,'%p')}</td><td class="n">${r.n}</td></tr>`).join('')}
 function monthSub(m,year){const jan=year+'-01';return `${m.last_day?m.last_day.slice(5):'-'} 종가까지 · 코스피 `+pc(m.kospi)+' · '+(m.final?'확정':'진행 중')+(m.ym<jan?' · 연습(1월 전)':'')}
 function followHTML(f,months,year){const j=months[year+'-01'];

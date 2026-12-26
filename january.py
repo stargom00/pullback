@@ -13,6 +13,7 @@ PICK_BASE = "2026-12-24"       # 리포트 직전 마지막 확정 종가
 TOP = 2                        # 리포트: 1월 1·2등 / 꼴찌 2개
 MIN_PX = 3                     # 값이 있는 종목이 이보다 적은 섹터는 순위에서 뺀다(leaders.MIN_PX와 같은 뜻)
 MOVE_BP = 5                    # 금리차·스프레드가 "움직였다"고 볼 폭(bp) — AI 어림값
+MOVE_PCT = 0.5                 # 회사채 ETF − 국채 ETF가 "움직였다"고 볼 폭(%) — 듀레이션 8년 남짓으로 나누면 약 6bp, AI 어림값
 PICKS = [("005930.KS", "삼성전자"), ("000660.KS", "SK하이닉스"), ("402340.KS", "SK스퀘어"), ("068270.KS", "셀트리온"),
          ("012450.KS", "한화에어로스페이스"), ("329180.KS", "HD현대중공업"), ("035420.KS", "NAVER"), ("096770.KS", "SK이노베이션"),
          ("042660.KS", "한화오션"), ("003490.KS", "대한항공")]          # 리포트 본문이 꼽은 10종목
@@ -119,19 +120,8 @@ def picks(cs: dict, kospi: dict, day: str) -> dict:
     return {"base": PICK_BASE, "day": day, "kospi": k, "mid": median(ok) if ok else None, "n": len(ok), "rows": rows}
 
 
-def parse_fred(text: str) -> dict:
-    """FRED CSV(observation_date,<ID>) → {날짜: 값(%)}. 빈 값·'.'은 휴일이라 건너뛴다. 모양이 다르면 예외."""
-    rows = list(csv.reader(io.StringIO(text)))
-    if not rows or len(rows[0]) != 2 or "date" not in rows[0][0].lower():
-        raise ValueError(f"FRED 모양이 다름: {text[:80]!r}")
-    out = {r[0]: float(r[1]) for r in rows[1:] if len(r) == 2 and r[1].strip() not in ("", ".")}
-    if not out:
-        raise ValueError("FRED 값이 0건")
-    return out
-
-
 def parse_treasury(text: str) -> dict:
-    """미국 재무부 일별 수익률 곡선 CSV(Date,…,"2 Yr",…,"10 Yr",…) → FRED와 같은 열쇠. 모양이 다르면 예외."""
+    """미국 재무부 일별 수익률 곡선 CSV(Date,…,"2 Yr",…,"10 Yr",…) → {DGS2, DGS10, T10Y2Y}(T10Y2Y = 10년−2년). 모양이 다르면 예외."""
     rows = list(csv.DictReader(io.StringIO(text.lstrip("\ufeff"))))
     if not rows or not {"Date", "2 Yr", "10 Yr"} <= set(rows[0]):
         raise ValueError(f"재무부 모양이 다름: {text[:80]!r}")
@@ -155,19 +145,29 @@ def _move(s: dict, base: str):
     return {"base": s[ds[-1]], "base_day": ds[-1], "now": s[d], "day": d, "bp": round((s[d] - s[ds[-1]]) * 100, 1)}
 
 
+def credit_ratio(corp: dict, gov: dict) -> dict:
+    """회사채 ETF ÷ 국채 ETF(둘 다 배당 반영 종가) — 같은 날짜만. 오르면 회사채가 국채보다 낫다 = 가산금리가 줄어드는 쪽."""
+    out = {d: corp[d] / gov[d] for d in corp if gov.get(d)}
+    if not out:
+        raise ValueError("회사채·국채 ETF가 겹치는 날이 0건")
+    return out
+
+
 def conditions(us: dict, base: str = PICK_BASE) -> list:
-    """리포트의 두 조건이 12-24보다 어느 쪽으로 갔나. state: good(맞는 쪽) · flat · bad(반대) · mixed · None(자료 없음)."""
-    sp, y2, oas = (_move(us.get(k) or {}, base) for k in ("T10Y2Y", "DGS2", "BAMLC0A0CM"))
-    st = why = None
-    if oas:
-        st = "good" if oas["bp"] <= -MOVE_BP else "bad" if oas["bp"] >= MOVE_BP else "flat"
-        why = {"good": "내려오는 중", "bad": "더 벌어짐", "flat": "거의 그대로"}[st]
-    c1 = {"id": "credit", "name": "미국 회사채 가산금리", "state": st, "why": why, "m": oas}
-    st = why = None
+    """리포트의 두 조건이 12-24보다 어느 쪽으로 갔나. state: good(맞는 쪽) · flat · bad(반대) · mixed · None(자료 없음). now·delta = 화면·봇에 쓸 글자."""
+    sp, y2, cr = (_move(us.get(k) or {}, base) for k in ("T10Y2Y", "DGS2", "LQDIEF"))
+    c1 = {"id": "credit", "name": "미국 회사채 vs 국채", "state": None, "want": "회사채가 국채보다 오르기(가산금리가 줄어듦)"}
+    if cr:
+        g = round((cr["now"] / cr["base"] - 1) * 100, 2)
+        st = "good" if g >= MOVE_PCT else "bad" if g <= -MOVE_PCT else "flat"
+        c1.update(state=st, why={"good": "회사채가 더 오름", "bad": "회사채가 더 빠짐", "flat": "거의 그대로"}[st], now=f"{g:+.1f}%", delta=f"{cr['base_day'][5:]}부터 회사채 − 국채", day=cr["day"])
+    c2 = {"id": "curve", "name": "미국 10년−2년 금리차", "state": None, "want": "2년물이 내려서 벌어지기"}
     if sp:
         if sp["bp"] >= MOVE_BP:
             fell = bool(y2 and y2["bp"] < 0)
-            st, why = ("good", "2년물이 내려서 벌어짐") if fell else ("mixed", "벌어졌지만 10년물이 올라서" if y2 else "벌어짐(2년물 자료 없음)")
+            st, why = ("good", "2년물이 내려서 벌어짐") if fell else ("mixed", "벌어졌지만 10년물이 올라서")
         else:
             st, why = ("bad", "더 좁아짐") if sp["bp"] <= -MOVE_BP else ("flat", "거의 그대로")
-    return [c1, {"id": "curve", "name": "미국 10년−2년 금리차", "state": st, "why": why, "m": sp, "y2": y2}]
+        c2.update(state=st, why=why, now=f"{sp['now']:.2f}%p", delta=f"{sp['base_day'][5:]}보다 {sp['bp']:+.0f}bp", day=sp["day"],
+                  extra=f"2년물 {y2['now']:.2f}% ({y2['bp']:+.0f}bp)" if y2 else None)
+    return [c1, c2]
