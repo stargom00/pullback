@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1월 추적</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--a:#c8402f;--b:#2f62c8;--warn:#b8352a}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--a:#ef6f5e;--b:#6f9bf0;--warn:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:14px;line-height:1.55}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left)) 90px}
+h1{font-size:20px;margin:0 0 4px}.sub{color:var(--n-muted);font-size:13px;margin:0 0 12px}
+.box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.box h2{font-size:15px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 6px;border-top:1px solid var(--n-line);text-align:left;vertical-align:top}th{color:var(--n-muted);font-weight:500;border-top:0}
+a.go{display:inline-block;border:1px solid var(--n-line2);border-radius:8px;padding:2px 9px;text-decoration:none;color:var(--n-accent);font-weight:600;white-space:nowrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:620px){.two{grid-template-columns:1fr}}
+.card{border:1px solid var(--n-line2);border-radius:10px;padding:10px 12px}.card h3{margin:0 0 6px;font-size:14px}
+.card.a h3{color:var(--a)}.card.b h3{color:var(--b)}
+.card ul{margin:0;padding-left:18px}.card li{margin:2px 0}
+.mut{color:var(--n-muted);font-size:12px}.warn{color:var(--warn)}
+.bar{height:10px;border-radius:6px;background:var(--n-line);overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--n-accent)}
+.up{color:var(--a)}.dn{color:var(--b)}.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}td{white-space:normal}tr.hi td{background:color-mix(in srgb,var(--n-accent) 9%,transparent)}.st{font-weight:700}.st.good{color:var(--n-accent)}.st.bad{color:var(--warn)}.scroll{overflow-x:auto}#pt td:first-child{white-space:nowrap}#pt td,#pt th{padding:6px 4px;font-size:12.5px}.mb{font:inherit;border:1px solid var(--n-line2);background:none;color:inherit;border-radius:999px;padding:2px 12px;margin-right:6px;cursor:pointer}.mb.on{background:var(--n-accent);color:var(--n-panel);border-color:var(--n-accent)}
+.big{font-size:18px;font-weight:700}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;margin:2px 4px 0 0;border-radius:999px;border:1px solid var(--n-line2)}
+.help{font-size:12px;color:var(--n-muted);margin-top:6px}
+</style>
+</head><body data-ui-help>
+<div class="wrap">
+<h1>📅 1월 추적</h1>
+<p class="sub" id="sub">불러오는 중…</p>
+<div class="box"><h2>지수가 오를 조건 둘</h2><div class="two" id="cond"></div></div>
+<div class="box"><h2>한 달 섹터 순위</h2><div id="mtabs"></div><div class="mut" id="msub" style="margin:8px 0"></div><div class="scroll"><table id="mt"></table></div></div>
+<div class="box"><h2>1월 1·2등, 그 뒤</h2><div id="fol"></div></div>
+<div class="box"><h2>리포트가 꼽은 10종목</h2><div class="mut" id="psub"></div><div class="scroll"><table id="pt"></table></div></div>
+<div class="box"><h2>증권사 목표주가 평균</h2><div class="scroll"><table id="tt"></table></div></div>
+<div class="help">하나증권 "1월 효과에는 조건이 있다"(2026-12-28)를 우리 자료로 따라가는 기록이다. 섹터 = 내 테마 바구니, 수익률 = 종목 수익률의 가운데 값이라 리포트의 코스피 29개 업종과 다르다.
+1월이 끝나면 그때 종목 목록을 고정하고 1·2등과 꼴찌 2개를 6월까지 잰다. 미국 기술기업 스프레드는 무료 자료가 없어 미국 우량 회사채 전체로 대신한다(FRED). 5bp는 임시로 정한 값이다.
+한 해는 표본 하나라 맞아도 결론이 아니다. 매수 신호로 쓰지 않는다. 정의는 1월 결과를 보기 전(12-26)에 고정했다.</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+// ── 순수 함수(test_january.py가 node로 실행) ──
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function pc(v,u){if(v==null)return '<span class="mut">-</span>';const x=v*100;return `<span class="${x>0?'up':x<0?'dn':''}">${x>0?'+':''}${x.toFixed(1)}${u||'%'}</span>`}
+const mon=ym=>+ym.slice(5)+'월';
+function condHTML(c){const m=c.m;if(!m)return `<div class="card"><h3>${esc(c.name)}</h3><div class="warn">자료를 아직 못 받았어</div></div>`;
+  const lab={good:'맞는 쪽',bad:'반대쪽',flat:'그대로',mixed:'벌어졌지만 이유가 달라'}[c.state];
+  const y=c.y2?`<div class="mut">2년물 ${c.y2.now.toFixed(2)}% (${c.y2.bp>0?'+':''}${c.y2.bp}bp)</div>`:'';
+  return `<div class="card"><h3>${esc(c.name)}</h3><div class="big">${m.now.toFixed(2)}%p <span class="st ${c.state}">${lab}</span></div><div>${esc(c.why)} · ${m.base_day.slice(5)}보다 ${m.bp>0?'+':''}${m.bp}bp</div>${y}<div class="mut">${m.day.slice(5)} 기준 · 바라는 방향: ${c.id==='credit'?'내려오기':'2년물이 내려서 벌어지기'}</div></div>`}
+function monthRows(m,top){const n=m.rows.length;return '<tr><th></th><th>섹터</th><th class="n">수익률</th><th class="n">코스피 대비</th><th class="n">종목</th></tr>'+m.rows.map(r=>`<tr class="${r.rank<=top?'hi':''}"><td class="n">${r.rank}</td><td>${esc(r.name)}${r.rank<=top?' <span class="chip">'+r.rank+'등</span>':r.rank>n-top?' <span class="chip">꼴찌 2</span>':''}</td><td class="n">${pc(r.ret)}</td><td class="n">${m.kospi==null?'-':pc(r.ret-m.kospi,'%p')}</td><td class="n">${r.n}</td></tr>`).join('')}
+function monthSub(m,year){const jan=year+'-01';return `${m.last_day?m.last_day.slice(5):'-'} 종가까지 · 코스피 `+pc(m.kospi)+' · '+(m.final?'확정':'진행 중')+(m.ym<jan?' · 연습(1월 전)':'')}
+function followHTML(f,months,year){const j=months[year+'-01'];
+  if(!f)return `<p style="margin:0">${j?'1월이 끝나면 지금 순위의 1·2등과 꼴찌 2개를 고정해서 6월까지 따라간다.':'1월 첫 거래일부터 순위를 세고, 1월이 끝나면 1·2등과 꼴찌 2개를 고정해서 6월까지 따라간다.'}</p>`;
+  const p=(r,k)=>{const x=r.phases[k];return x?`${pc(x.ret)}<br><span class="mut">코스피 대비 ${pc(x.x,'%p')}${x.final?'':' · 진행 중'}</span>`:'<span class="mut">-</span>'};
+  return '<div class="scroll"><table><tr><th>섹터</th><th class="n">1월</th><th class="n">2~3월</th><th class="n">4~6월</th></tr>'+f.rows.map(r=>`<tr class="${r.side==='top'?'hi':''}"><td>${esc(r.name)}<br><span class="mut">1월 ${r.rank}등</span></td><td class="n">${pc(r.jan)}</td><td class="n">${p(r,'feb_mar')}</td><td class="n">${p(r,'apr_jun')}</td></tr>`).join('')+'</table></div>'+f.judge.map(q=>`<div style="margin-top:6px">${q.ok==null?'⏳':q.ok?'✅':'❌'} ${esc(q.text)}${q.v==null?'':' ('+pc(q.v,'%p')+')'}</div>`).join('')}
+function pickRows(p){return '<tr><th>종목</th><th class="n">12-24부터</th><th class="n">코스피 대비</th><th class="n">60일선</th><th class="n">200일선</th></tr>'+p.rows.slice().sort((a,b)=>(b.ret??-9)-(a.ret??-9)).map(r=>`<tr><td><a class="ui-nochip" style="color:inherit" href="https://www.tradingview.com/chart/?symbol=KRX:${esc(r.ticker.slice(0,6))}" target="_blank" rel="noopener">${esc(r.name)}</a></td><td class="n">${pc(r.ret)}</td><td class="n">${pc(r.x,'%p')}</td><td class="n">${pc(r.ma60)}</td><td class="n">${pc(r.ma200)}</td></tr>`).join('')}
+function targetRows(t){const nm={'005930':'삼성전자','000660':'SK하이닉스'};return '<tr><th>종목</th><th class="n">처음</th><th class="n">지금</th><th class="n">변화</th></tr>'+Object.keys(nm).filter(k=>t[k]).map(k=>{const d=Object.keys(t[k]).sort(),a=t[k][d[0]],b=t[k][d[d.length-1]];return `<tr><td>${nm[k]}</td><td class="n">${Math.round(a).toLocaleString()}<br><span class="mut">${d[0].slice(5)}</span></td><td class="n">${Math.round(b).toLocaleString()}<br><span class="mut">${d[d.length-1].slice(5)}</span></td><td class="n">${pc(b/a-1)}</td></tr>`}).join('')}
+// ── 순수 함수 끝 ──
+let J=null;
+function showMonth(k){const m=J.months[k];document.querySelectorAll('.mb').forEach(b=>b.classList.toggle('on',b.dataset.k===k));$('msub').innerHTML=monthSub(m,J.year);$('mt').innerHTML=monthRows(m,J.top)}
+(async()=>{try{const r=await fetch('/api/january');J=await r.json();if(!J.ok)throw new Error(J.error||'응답 오류');
+  $('sub').textContent=J.day?`${J.day} 종가 · 거래일 저녁마다 자동 갱신`:'첫 기록을 만드는 중이야 — 몇 분 뒤 새로고침';
+  $('cond').innerHTML=J.conditions.map(condHTML).join('')+(J.us_error?`<div class="warn">못 받은 미국 자료: ${esc(Object.keys(J.us_error).join(', '))}</div>`:'');
+  const ks=Object.keys(J.months).sort();$('mtabs').innerHTML=ks.map(k=>`<button class="mb" data-k="${k}" onclick="showMonth('${k}')">${mon(k)}</button>`).join('');
+  if(ks.length)showMonth(ks[ks.length-1]);
+  $('fol').innerHTML=followHTML(J.follow,J.months,J.year);
+  if(J.picks){$('psub').innerHTML=`${J.picks.day.slice(5)} 종가 · 가운데 값 ${pc(J.picks.mid)} · 코스피 ${pc(J.picks.kospi)}`;$('pt').innerHTML=pickRows(J.picks)}
+  $('tt').innerHTML=targetRows(J.targets)}
+catch(e){$('sub').innerHTML=`<span class="warn">못 불러왔어 — ${esc(e.message)}</span>`}})();
+</script>
+<script src="/static/ui.js?v=5.492" defer></script>
+</body></html>

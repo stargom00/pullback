@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.519 [1월 추적 /january — 사용자 2026-12-26 하나증권 리포트를 보내며 "1월 국장 관점이야. 공부해" → "응 그리고 우리 시스템이랑 연결해서 추적할수있는건 해서 계속 업데이트해봐."]
+  - january.py: 달별 섹터 순위(1월 말 종목 고정) → 1·2등과 꼴찌 2개의 2~3월·4~6월, 리포트 10종목(12-24 기준), 조건 둘(FRED 금리차·회사채 가산금리).
+  - 정의·예측 docs/january_track.md(결과 전 고정, 등록부 12-26). 표시·기록 전용. 얼마냐봇 v3.41 `1월`·토요일 주간 리뷰.
+
 v5.518 [자율주행·로봇 바구니에서 삼성전자 뺌(반도체에만) — 사용자 2026-12-26 "자율주행섹터에 삼성전자가 들어가있는데, 왜?" → "응"]
   - 12-24 자율주행 5일 수급 +6,168억 중 삼성전자가 5,897억. theme_baskets.EXCLUDE — 한 번 빼고 자동 추가도 막음. 지난 기록은 그대로.
 
@@ -9630,6 +9634,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/watch-list",          # v5.410 관찰 종목 한 목록(봇 07:00·관찰종목 명령이 읽음)
     # v5.406: 주도 섹터 판 읽기(GET·읽기 전용 — leaders_api 본문에 쓰기 없음).
     "/api/leaders",
+    "/api/january",      # v5.519 1월 추적(GET·읽기 전용)
     "/api/sector-flow",
     # v5.454: 한 종목 수급(GET·읽기 전용 — stock_flow_api 본문에 쓰기 없음, naver 조회만).
     "/api/stock-flow",
@@ -9829,7 +9834,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.518"
+VERSION = "v5.519"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14171,6 +14176,7 @@ async def _scheduler_loop():
             await _maybe_record_turnover_rank()   # v5.403: 거래대금 상위 순위 하루 1회(KR 종가 확정 뒤)
             await _maybe_build_top30()   # v5.501: 거래대금 상위 30 섹터·먼저 움직인 종목(15:40 잠정 · 20:10 확정)
             await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
+            await _maybe_january()   # v5.519: 1월 추적(그날 주도 섹터 판 뒤 한 번 · 미국 금리 6시간마다)
             await _maybe_build_screen_daily()   # v5.474: 조건검색 스윙·장투 하루 1회(KR 종가 확정 뒤)
             await _maybe_update_one_pick()   # v5.490: 원픽 기준값·다음 5거래일(15:40 뒤)
             await _maybe_run_scalp_track()   # v5.486: 스캘핑 걸린 뒤 10분·30분 기록(15:40 뒤)
@@ -27187,6 +27193,126 @@ async def flow_surge_track_api(limit: int = 300):
     except (OSError, ValueError) as e:
         return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
     return JSONResponse(_clean_nan({"ok": True, "summary": fst.summary(ev), "n": len(ev), "events": ev[-max(1, min(int(limit), 2000)):][::-1]}))
+
+
+# ── 1월 추적 (v5.519) ─────────────────────────────────────────────
+# 사용자 2026-12-26 "응 그리고 우리 시스템이랑 연결해서 추적할수있는건 해서 계속 업데이트해봐." 정의 docs/january_track.md(결과 전 고정). 표시·기록 전용.
+# 섹터·10종목 = 주도 섹터 판과 같은 naver 일봉(그날 판이 만들어진 뒤 하루 한 번). 미국 금리·회사채 = FRED CSV(열쇠 없음).
+JANUARY_PATH = _resolve_persistent_path("january_track.json")
+_JANUARY_LOCK = _threading.RLock()
+_january_state = {"running": False, "us_try": 0.0, "us_ok": False}
+JANUARY_US_TTL, JANUARY_US_RETRY = 6 * 3600, 1800            # AI 어림값
+FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv"
+FRED_IDS = ("T10Y2Y", "DGS2", "DGS10", "BAMLC0A0CM")
+JANUARY_END = "2027-07-15"                                   # 4~6월이 확정된 뒤 멈춘다
+
+
+def _january_load() -> dict:
+    if not os.path.exists(JANUARY_PATH):
+        return {}
+    with open(JANUARY_PATH, encoding="utf-8") as f:
+        return _json.load(f)
+
+
+def _january_build_blocking(day: str) -> str:
+    """day까지의 확정 일봉으로 달별 섹터 순위·1월 뒤 추적·10종목을 다시 센다. 확정된 달은 january.update_months가 그대로 둔다."""
+    import requests
+    import january as jn
+    from concurrent.futures import ThreadPoolExecutor
+    with _THEME_BASKETS_LOCK:
+        baskets = [{"id": b["id"], "name": b["name"], "tickers": [m["ticker"] for m in b["members"] if naver_kr.is_kr(m["ticker"])]}
+                   for b in _theme_baskets_load() if b.get("status") != "종료"]
+    with _JANUARY_LOCK:
+        st = _january_load()
+    months = st.get("months") or {}
+    frozen = [t for m in months.values() for r in m.get("rows") or [] for t in r["tickers"]]
+    tks = sorted({t for b in baskets for t in b["tickers"]} | set(frozen) | {t for t, _ in jn.PICKS})
+    bdata = (_peek_market_bundle("kr") or {}).get("data") or {}
+    with ThreadPoolExecutor(8) as ex:
+        cs = dict(zip(tks, ex.map(lambda t: jn.closes(_leaders_member_df(t, bdata, day)), tks)))
+    kospi = {d: v for d, v in jn.closes(naver_kr.fetch_index_history("KOSPI", days=400)).items() if d <= day}
+    n_ok = sum(1 for c in cs.values() if day in c)
+    if not kospi or max(kospi) != day or n_ok < len(tks) * 0.8:           # 반쯤 받은 판으로 달을 확정하지 않는다 — 0.8 = AI 어림값
+        raise RuntimeError(f"일봉 부족 — 코스피 {max(kospi, default=None)} · 종목 {n_ok}/{len(tks)}")
+    months = jn.update_months(months, baskets, cs, kospi)
+    tgt = dict(st.get("targets") or {})
+    for code in ("005930", "000660"):
+        try:
+            r = requests.get(f"https://m.stock.naver.com/api/stock/{code}/integration", headers=naver_kr._HEADERS, timeout=15)
+            ci = r.json().get("consensusInfo") or {}
+            tgt[code] = {**(tgt.get(code) or {}), day: float(str(ci["priceTargetMean"]).replace(",", ""))}
+        except Exception as e:
+            print(f"[january] ⚠️ 목표주가 {code} 실패: {type(e).__name__}: {e}", flush=True)
+    with _JANUARY_LOCK:
+        st = _january_load()
+        st.update(day=day, built_at=datetime.now(KST).isoformat(timespec="seconds"), months=months, n_ok=n_ok, n=len(tks), targets=tgt,
+                  follow=jn.follow(months.get(f"{jn.YEAR}-01"), cs, kospi), picks=jn.picks(cs, kospi, day))
+        _json_write_atomic(JANUARY_PATH, st)
+    cur = months[max(months)]
+    return f"{day} — {cur['ym']} 1위 {(cur['rows'] or [{}])[0].get('name')} · 섹터 {len(cur['rows'])} · 종목 {n_ok}/{len(tks)}"
+
+
+def _january_us_blocking() -> str:
+    import requests
+    import january as jn
+    got, err = {}, {}
+    for sid in FRED_IDS:
+        try:
+            r = requests.get(FRED_CSV, params={"id": sid, "cosd": "2026-12-01"}, headers={"User-Agent": "Mozilla/5.0"}, timeout=25)
+            r.raise_for_status()
+            got[sid] = jn.parse_fred(r.text)
+        except Exception as e:
+            err[sid] = f"{type(e).__name__}: {str(e)[:120]}"
+    with _JANUARY_LOCK:
+        st = _january_load()
+        us = dict(st.get("us") or {})
+        for sid, v in got.items():
+            us[sid] = {**(us.get(sid) or {}), **v}
+        st.update(us=us, us_error=err or None, us_at=datetime.now(KST).isoformat(timespec="seconds"))
+        _json_write_atomic(JANUARY_PATH, st)
+    _january_state["us_ok"] = not err
+    return f"미국 자료 {len(got)}/{len(FRED_IDS)}개" + (f" · 실패 {err}" if err else "")
+
+
+async def _maybe_january():
+    """스케줄러(4분마다) — 주도 섹터 판이 새로 생긴 날 한 번 + 미국 자료 6시간마다(실패하면 30분 뒤)."""
+    if _january_state["running"] or datetime.now(KST).strftime("%Y-%m-%d") > JANUARY_END:
+        return
+    _january_state["running"] = True
+    loop = asyncio.get_event_loop()
+    try:
+        if time.time() - _january_state["us_try"] > (JANUARY_US_TTL if _january_state["us_ok"] else JANUARY_US_RETRY):
+            _january_state["us_try"] = time.time()
+            print(f"[january] {await loop.run_in_executor(_executor, _january_us_blocking)}", flush=True)
+        with _LEADERS_LOCK:
+            day = max(_leaders_load(), default=None)
+        if day and _january_load().get("day") != day and time.time() - _january_state.get("kr_try", 0) > JANUARY_US_RETRY:
+            _january_state["kr_try"] = time.time()
+            print(f"[january] {await loop.run_in_executor(_executor, _january_build_blocking, day)}", flush=True)
+    except Exception as e:
+        print(f"[january] ⚠️ 실패: {type(e).__name__}: {e}", flush=True)
+    finally:
+        _january_state["running"] = False
+
+
+@app.get("/api/january")
+async def january_api():
+    """1월 추적(봇 읽기 개방 — GET·읽기 전용)."""
+    import january as jn
+    try:
+        with _JANUARY_LOCK:
+            st = _january_load()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+    months = {k: {**m, "rows": [{x: r[x] for x in ("id", "name", "ret", "n", "rank")} for r in m["rows"]]} for k, m in (st.get("months") or {}).items()}
+    return JSONResponse(_clean_nan({"ok": True, "day": st.get("day"), "months": months, "follow": st.get("follow"), "picks": st.get("picks"),
+                                    "conditions": jn.conditions(st.get("us") or {}), "us_error": st.get("us_error"), "us_at": st.get("us_at"),
+                                    "targets": st.get("targets") or {}, "year": jn.YEAR, "top": jn.TOP}))
+
+
+@app.get("/january")
+async def january_page():
+    return FileResponse("static/january.html", headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/leaders")
