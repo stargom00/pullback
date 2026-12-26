@@ -265,3 +265,91 @@ def test_form_result():
     blk = SRC[SRC.index("// ── 순수 함수("):SRC.index("// ── 순수 함수 끝")]
     out = subprocess.run(["node", "-e", blk + f"console.log(resT({json.dumps(diary.calc(KICA))},'KR',10010))"], capture_output=True, text=True, check=True).stdout
     assert "26주, 평균 9,369원" in out and "+88,880원 +15.4%" in out and "+6.8%" in out and "9,107" not in out and out.count("<tr>") == 5
+
+
+# ── v5.523 쓰던 거래 보관 · 이미지/주문내역 붙여넣기(사용자 2026-12-26 "쓰다가 날아가버렸네 … 이미지 붙여넣을수있게") ──
+TOSS = "한국정보인증\n12.24 구매 10주 주당 9,960원\n12.22 판매 8주 주당 10,920원\n12.21 판매 6주 주당 10,120원\n판매 30주 주당 10,140원\n판매 20주 주당 10,630원\n12.16 구매 54주 주당 9,040원\n구매 20주 주당 9,020원\n구매 20주 주당 8,900원"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_parse_trades():
+    blk = SRC[SRC.index("// ── 순수 함수("):SRC.index("// ── 순수 함수 끝")]
+    js = blk + f"console.log(JSON.stringify([parseTrades({json.dumps(TOSS)},'2026-12-26'),parseTrades('12월 30일 매수 3주 1,000원','2026-01-05'),parseTrades('오늘 많이 샀다','2026-01-05')]))"
+    a, b, c = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert a["name"] == "한국정보인증" and len(a["buys"]) == 4 and [x["d"][8:] for x in a["sells"]] == ["22", "21", "21", "21"]
+    rec, err = diary.clean({"code": "053300", **a}, "2026-12-26")
+    k = diary.calc(rec)
+    assert not err and k["open_qty"] == 40 and round(k["open_cost"]) == 369779 and round(k["avg"]) == 9244      # 토스 화면: 40주 · 9,244원 · 369,778원
+    assert b["buys"][0]["d"] == "2025-12-30" and not c["buys"] and not c["sells"]
+
+
+def test_draft_and_paste_browser():
+    pw = pytest.importorskip("playwright.sync_api")
+    lst = {"ok": True, "today": "2026-12-26", "records": [], "notes": [], "note_tags": diary.NOTE_TAGS, "moods": diary.MOODS,
+           "buy_reasons": diary.BUY_REASONS, "sell_reasons": diary.SELL_REASONS}
+    puts, ups = [], []
+
+    def h(route):
+        if "://localhost/" not in route.request.url:
+            return route.abort()
+        q, u = route.request, route.request.url.split("localhost")[1]
+        if not u.startswith(("/diary", "/api/")):
+            return route.abort()
+        if u.startswith("/diary"):
+            return route.fulfill(content_type="text/html", body=SRC)
+        if u == "/api/diary":
+            return route.fulfill(json=lst)
+        if u.startswith("/api/diary/find"):
+            return route.fulfill(json={"ok": True, "code": "053300", "name": "한국정보인증", "mkt": "KR", "candidates": []})
+        if u == "/api/diary/calc":
+            rec, err = diary.clean({**q.post_data_json, "code": "000000", "name": "-"}, "2026-12-26")
+            return route.fulfill(json={"ok": False, "error": err} if err else {"ok": True, "calc": diary.calc(rec)}, status=400 if err else 200)
+        if u == "/api/diary/photo":
+            ups.append(q.post_data_buffer[:2])
+            return route.fulfill(json={"ok": True, "id": f"{len(ups):024x}"})
+        if q.method == "PUT":
+            r = q.post_data_json["record"]
+            puts.append(r)
+            r = {**diary.clean(r, "2026-12-26")[0], "id": r["id"]}
+            return route.fulfill(json={"ok": True, "record": {**r, "rev": 1, "calc": diary.calc(r)}})
+        return route.fulfill(json={"ok": False, "prices": {"053300": 10010}})
+
+    img = """()=>new Promise(ok=>{const c=document.createElement('canvas');c.width=c.height=20;c.getContext('2d').fillRect(0,0,9,9);c.toBlob(b=>{const d=new DataTransfer();
+      d.items.add(new File([b],'a.png',{type:'image/png'}));document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));ok()})})"""
+    txt = "t=>{const d=new DataTransfer();d.setData('text/plain',t);document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))}"
+    with pw.sync_playwright() as p:
+        try:
+            b = p.chromium.launch()
+        except Exception as e:      # 브라우저 미설치 환경
+            pytest.skip(str(e)[:80])
+        g = b.new_page(viewport={"width": 1100, "height": 900})
+        errs = []
+        g.on("pageerror", lambda e: errs.append(str(e)))
+        g.route("**/*", h)
+        g.goto("http://localhost/diary")
+        g.click("text=+ 거래")
+        g.evaluate(txt, TOSS)
+        g.wait_for_function("document.getElementById('fRes').innerText.includes('40주, 평균 9,244원')")
+        g.evaluate(img)
+        g.wait_for_selector("#fPh img")
+        assert ups == [b"\xff\xd8"]                                                    # JPEG로 줄여 올린다
+        g.reload()                                                                      # 저장 전에 새로고침
+        assert "한국정보인증" in g.inner_text("#drs") and "산 것 4줄, 판 것 4줄" in g.inner_text("#drs")
+        g.click("text=이어서 쓰기")
+        g.wait_for_function("document.getElementById('fRes').innerText.includes('40주, 평균 9,244원')")
+        assert g.locator("#fPh img").count() == 1
+        if os.environ.get("SHOT"):
+            g.locator("#fPh").scroll_into_view_if_needed()
+            g.screenshot(path=os.environ["SHOT"])
+        g.click("#cx")
+        assert not g.evaluate("document.getElementById('dlg').open") and g.locator("#drs .dr").count() == 1      # 닫아도 안 날아간다
+        if os.environ.get("SHOT"):
+            g.screenshot(path=os.environ["SHOT"] + "2.png")
+        g.evaluate(img)                                                                 # 창이 닫혀 있으면 메모 칸에 붙는다
+        g.wait_for_selector("#wr .ph img")
+        g.click("text=이어서 쓰기")
+        g.click("#sv")
+        g.wait_for_function("!document.getElementById('dlg').open")
+        assert len(puts) == 1 and len(puts[0]["buys"]) == 4 and len(puts[0]["photos"]) == 1
+        assert g.locator("#drs .dr").count() == 0 and g.evaluate("localStorage.getItem('diaryTrades')") == "{}" and not errs
+        b.close()

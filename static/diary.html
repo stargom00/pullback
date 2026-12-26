@@ -103,6 +103,8 @@ textarea.in{min-height:84px;resize:vertical;margin-top:10px;display:block}
 .ph{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.ph div{position:relative}.ph img{width:92px;height:92px;object-fit:cover;border-radius:12px;display:block}
 .ph div button{position:absolute;right:3px;top:3px;width:28px;height:28px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:17px;line-height:1}
 .ph label{position:relative;width:92px;height:92px;border:1.5px dashed var(--n-line2);border-radius:12px;display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--n-muted);cursor:pointer}
+.ph .pt{width:92px;height:92px;border:1.5px dashed var(--n-line2);border-radius:12px;background:none;font-size:13px;font-weight:600;color:var(--n-muted);cursor:pointer}
+.dr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}.dr span{flex:1;min-width:170px}
 .ph label:focus-within{outline:2px solid var(--n-accent)}.ph input{position:absolute;opacity:0;width:1px;height:1px}
 .err{color:var(--up);font-size:14px;font-weight:600}.err:empty{display:none}
 #msg:not(:empty){background:var(--n-panel);border-radius:12px;padding:10px 13px;margin-bottom:10px}
@@ -118,6 +120,7 @@ textarea.in{min-height:84px;resize:vertical;margin-top:10px;display:block}
 <main class="wrap">
   <div class="bar"><h1>매매일지</h1><div class="seg" role="tablist"><button role="tab" data-t="cal" onclick="tab('cal')">일지</button><button role="tab" data-t="list" onclick="tab('list')">거래기록</button><button role="tab" data-t="ana" onclick="tab('ana')">분석</button></div><span class="sp"></span><button class="gh" onclick="goNote()">메모 쓰기</button><button class="pri" onclick="openForm()">+ 거래</button></div>
   <div id="msg" class="sm" role="status"></div>
+  <div id="drs"></div>
   <section id="p-cal"><div class="side"><div class="box" id="cal"></div><div class="box" id="sum"></div></div><div class="main"><div class="box note" id="wr"></div><div id="feed"></div></div></section>
   <section id="p-list" hidden><input class="find" id="fq" placeholder="종목 이름으로 찾기" aria-label="종목 이름으로 찾기" oninput="drawList()"><div id="list"></div></section>
   <section id="p-ana" hidden><div id="ana"></div></section>
@@ -125,12 +128,12 @@ textarea.in{min-height:84px;resize:vertical;margin-top:10px;display:block}
 </main>
 <dialog id="dlg" aria-labelledby="dt">
   <div class="dh"><button class="x" id="cx" onclick="closeForm()">닫기</button><b id="dt">새 거래</b><button class="pri" id="sv" onclick="save()">저장</button></div>
-  <div class="db"><p class="err box" id="er" role="alert"></p>
+  <div class="db"><p class="err box" id="er" role="alert"></p><p class="mut sm" id="nt" role="status" style="margin:0 0 8px" hidden></p>
     <div class="box" id="fName"></div>
     <div class="box"><div id="fBuys"></div><div id="fSells"></div><div class="res" id="fRes" hidden></div></div>
     <div class="box" id="fBuyWhy"></div>
     <div class="box" id="fSellWhy"></div>
-    <div class="box"><h2>사진 <small>차트 캡처, 6장까지</small></h2><div class="ph" id="fPh"></div></div>
+    <div class="box"><h2>사진 <small>복사한 차트를 바로 붙여넣어도 돼요, 6장까지</small></h2><div class="ph" id="fPh"></div></div>
     <button class="pri sv2" id="sv2" onclick="save()">저장</button>
     <button class="del" id="del" onclick="del()">이 기록 지우기</button>
   </div>
@@ -147,6 +150,11 @@ function qtyT(q){return (+q).toLocaleString('en-US',{maximumFractionDigits:4})+'
 // 달력 칸: 좁아서 만 단위로 줄인다
 function short(v,m){const a=Math.abs(v);if(m==='US')return sign(v)+'$'+(a>=100?Math.round(a).toLocaleString('en-US'):a.toFixed(a%1?1:0));
   if(a<10000)return sign(v)+Math.round(a).toLocaleString('en-US');const w=a/10000;return sign(v)+(w>=100?Math.round(w).toLocaleString('en-US'):(+w.toFixed(1)))+'만'}
+// v5.523 주문내역 글("12.24 구매 10주 주당 9,960원", 날짜는 앞줄 것을 이어 씀) → {name, buys, sells}. 오늘보다 뒤 날짜면 작년으로 본다
+function parseTrades(t,today){const o={name:'',buys:[],sells:[]},re=/(?:(\d{1,2})\s*[.\/월]\s*(\d{1,2})[일.]?\s*)?(구매|판매|매수|매도)\s*([\d,.]+)\s*주\s*(?:주당\s*)?([\d,]+)\s*원/g;let m,d='',first=-1;t=String(t||'');
+  while(m=re.exec(t)){if(first<0)first=m.index;if(m[1]){const y=+today.slice(0,4),k=n=>String(n).padStart(2,'0'),x=`-${k(m[1])}-${k(m[2])}`;d=y+x>today?y-1+x:y+x}if(!d)continue;
+    (/구매|매수/.test(m[3])?o.buys:o.sells).push({d,px:m[5].replace(/,/g,''),qty:m[4].replace(/,/g,''),at:0})}
+  if(first>0){const n=t.slice(0,first).trim().split('\n')[0].trim();if(n&&n.length<=30&&!/\d{2}/.test(n))o.name=n}return o}
 // v5.522 쓰는 중 계산 결과: 판 것에서 번 돈 / 지금 남은 주식(날짜순 평균, 증권사 앱과 맞춰 볼 숫자) / 날짜별 표
 function resT(c,m,p){const g=c.open_qty&&p?(p/c.avg-1)*100:null,rows=c.days||[];
   return (c.sold.length?`<div class="rl"><span class="mut sm">판 것에서 번 돈</span><b class="num ${cl(c.pnl)}">${money(c.pnl,m)} ${pct(c.pct)}</b></div>`:'')
@@ -240,7 +248,7 @@ function keep(){try{const e=!W.text&&!W.code&&!W.photos.length;e?localStorage.re
 function setD(){if(W&&SEL<=J.today){W.d=SEL;const i=$('wr').querySelector('[type=date]');if(i)i.value=SEL}}
 function goNote(o){if(!J)return;tab('cal');if(o){Object.assign(W,o);W.d=J.today;keep();composer($('wr'),W)}$('wr').scrollIntoView({block:'center'});$('wr').querySelector('textarea').focus()}
 function composer(e,N){const nw=N===W,ch=()=>{if(nw)keep()};let arm=false;
-  e.innerHTML=`<p class="err" role="alert" style="margin:0 0 6px"></p><div class="st"></div><textarea maxlength="5000" aria-label="복기, 생각, 메모" placeholder="오늘 든 생각, 복기, 아무 메모나 적어 보세요">${esc(N.text)}</textarea><div class="ph" style="margin:0 0 10px"></div><div class="tl">${J.note_tags.map(t=>`<button class="tg" aria-pressed="${N.tag===t}">${esc(t)}</button>`).join('')}<input type="date" aria-label="날짜" max="${J.today}" value="${esc(N.d)}"><button class="gh sk">+ 종목</button><label class="gh pu"><span>+ 사진</span><input type="file" accept="image/*" multiple></label><span class="sp"></span>${nw?'':'<button class="gh rm">지우기</button><button class="gh no">취소</button>'}<button class="pri ok">저장</button></div>`;
+  e.innerHTML=`<p class="err" role="alert" style="margin:0 0 6px"></p><div class="st"></div><textarea maxlength="5000" aria-label="복기, 생각, 메모" placeholder="오늘 든 생각, 복기, 아무 메모나 적어 보세요">${esc(N.text)}</textarea><div class="ph" style="margin:0 0 10px"></div><div class="tl">${J.note_tags.map(t=>`<button class="tg" aria-pressed="${N.tag===t}">${esc(t)}</button>`).join('')}<input type="date" aria-label="날짜" max="${J.today}" value="${esc(N.d)}"><button class="gh sk">+ 종목</button><label class="gh pu"><span>+ 사진</span><input type="file" accept="image/*" multiple></label><button class="gh pb">붙여넣기</button><span class="sp"></span>${nw?'':'<button class="gh rm">지우기</button><button class="gh no">취소</button>'}<button class="pri ok">저장</button></div>`;
   const q=c=>e.querySelector(c),t=q('textarea'),er=x=>{q('.err').textContent=x?x.message||String(x):''},fit=()=>{t.style.height='auto';t.style.height=Math.max(78,t.scrollHeight)+'px'};
   t.oninput=()=>{N.text=t.value;fit();ch()};fit();q('[type=date]').onchange=x=>{N.d=x.target.value;ch()};
   e.querySelectorAll('.tg').forEach((b,i)=>b.onclick=()=>{N.tag=J.note_tags[i];ch();e.querySelectorAll('.tg').forEach((x,k)=>x.setAttribute('aria-pressed',k===i))});
@@ -248,8 +256,8 @@ function composer(e,N){const nw=N===W,ch=()=>{if(nw)keep()};let arm=false;
     s.innerHTML=open?'<div class="sr"><input class="in" placeholder="삼성전자, 005930, NVDA" aria-label="종목 이름이나 코드" autocomplete="off" enterkeyhint="search"><button class="gh">찾기</button></div>':'';if(!open)return;
     const n=s.querySelector('input'),go=async()=>{const v=n.value.trim();if(!v)return st();er();try{const j=await api('/api/diary/find?q='+encodeURIComponent(v));Object.assign(N,{code:j.code,name:j.name,mkt:j.mkt});ch();st()}catch(x){er(x)}};n.onkeydown=x=>{if(x.key==='Enter'&&!x.isComposing){x.preventDefault();go()}};s.querySelector('button').onclick=go;n.focus()};
   st();q('.sk').onclick=()=>st(true);
-  const ph=()=>{q('.ph').hidden=!N.photos.length;q('.ph').innerHTML=N.photos.map((p,i)=>`<div><img src="/api/diary/photo/${p}" alt="붙인 사진 ${i+1}"><button aria-label="사진 ${i+1} 빼기">×</button></div>`).join('');q('.ph').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{N.photos.splice(i,1);ch();ph()});q('.pu').hidden=N.photos.length>=6;q('.pu span').textContent=UP.get(N)?'올리는 중…':'+ 사진'};
-  ph();q('.pu input').onchange=x=>{const f=[...x.target.files];x.target.value='';upload(N,f,()=>{ch();if(e.isConnected&&q('.ph'))ph()},er)};
+  const ph=()=>{q('.ph').hidden=!N.photos.length;q('.ph').innerHTML=N.photos.map((p,i)=>`<div><img src="/api/diary/photo/${p}" alt="붙인 사진 ${i+1}"><button aria-label="사진 ${i+1} 빼기">×</button></div>`).join('');q('.ph').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{N.photos.splice(i,1);ch();ph()});q('.pu').hidden=q('.pb').hidden=N.photos.length>=6;q('.pu span').textContent=UP.get(N)?'올리는 중…':'+ 사진'};
+  const addF=f=>upload(N,f,()=>{ch();if(e.isConnected&&q('.ph'))ph()},er);e.addF=addF;ph();q('.pu input').onchange=x=>{const f=[...x.target.files];x.target.value='';addF(f)};q('.pb').onclick=()=>pasteBtn(addF,er);
   if(!nw){q('.no').onclick=()=>{ED=null;drawFeed()};q('.rm').onclick=async()=>{if(!arm){arm=true;q('.rm').textContent='정말 지울까요?';return}try{await api('/api/diary/'+N.id,{method:'DELETE'});J.notes=J.notes.filter(n=>n.id!==N.id);ED=null;draw()}catch(x){er(x)}}}
   q('.ok').onclick=async()=>{const b=q('.ok');er();if(UP.get(N)){er('사진을 올리는 중이에요. 잠깐 뒤에 저장해 주세요.');return}b.disabled=true;b.textContent='저장 중';
     try{if(!N.id)N.id=Date.now();const {rev,updated_at,...rec}=N;const j=await send('/api/diary/'+N.id,'PUT',{record:{...rec,kind:'note'},base_rev:rev??null}),i=J.notes.findIndex(n=>n.id===j.record.id);
@@ -269,12 +277,20 @@ async function fAtr(){const e=$('fAt');if(!e)return;const form=F,k=ak(F),me=++AR
 function fStop(){const e=$('fSt');if(!e)return;const a=atrOf(F),x=stopDist(AVG,F.stop,a&&a.atr,LEFT);$('fSd').textContent=distT(x,F.mkt);
   e.innerHTML=a&&AVG?[1.5,2,3].map(n=>[n,tick(AVG-a.atr*n,F.mkt)]).filter(([n,v])=>v>0).map(([n,v])=>`<button data-v="${v}" aria-pressed="${+String(F.stop??'').replace(/,/g,'')===v}">ATR ${n}배 <b class="num">${price(v,F.mkt)}</b></button>`).join(''):'';
   e.querySelectorAll('button').forEach(b=>b.onclick=()=>{F.stop=b.dataset.v;$('fs').value=F.stop;touch();fStop()})}
-function openForm(r,o={}){if(!J)return;F=r?JSON.parse(JSON.stringify(r)):{id:Date.now(),code:'',name:'',mkt:'KR',buys:[leg(o.d)],sells:[],stop:null,buy_mood:null,buy_reasons:[],buy_why:'',sell_mood:null,sell_reasons:[],sell_why:'',photos:[]};
-  if(o.more)F.buys.push(leg());if(o.sell)F.sells.push(leg(null,F.calc.open_qty));dirty=false;armX=armD=false;AVG=r?r.calc.avg||r.calc.buy_avg:null;LEFT=r?r.calc.open_qty:0;$('cx').textContent='닫기';$('er').textContent='';$('dt').textContent=r?'거래 고치기':'새 거래';$('del').hidden=!r;$('del').textContent='이 기록 지우기';
+// v5.523 쓰던 거래는 이 브라우저에 보관한다(기록 id마다 하나) — 저장하거나 버릴 때까지 남는다
+function drafts(){try{const d=JSON.parse(localStorage.getItem('diaryTrades')||'{}');return d&&typeof d==='object'&&!Array.isArray(d)?d:{}}catch(e){return {}}}
+function putD(id,v){try{const d=drafts();if(v)d[id]=v;else delete d[id];localStorage.setItem('diaryTrades',JSON.stringify(d));return true}catch(e){return false}}
+function drawD(){const L=Object.values(drafts()).filter(x=>x&&x.id&&Array.isArray(x.buys)&&Array.isArray(x.photos)).sort((a,b)=>b.id-a.id);$('drs').innerHTML=L.map(x=>`<div class="box dr" data-dr="${+x.id}"><span class="sm">저장 안 한 거래: <b>${esc(x.name||'종목 아직 없음')}</b> <span class="mut">산 것 ${x.buys.length}줄, 판 것 ${(x.sells||[]).length}줄</span></span><button class="gh">버리기</button><button class="pri">이어서 쓰기</button></div>`).join('');
+  $('drs').querySelectorAll('.dr').forEach(e=>{const id=+e.dataset.dr,[a,b]=e.querySelectorAll('button');a.onclick=()=>{if(a.dataset.arm){putD(id);drawD()}else{a.dataset.arm=1;a.textContent='정말 버릴까요?'}};b.onclick=()=>openForm(J.records.find(r=>r.id===id)||null,{id})})}
+function openForm(r,o={}){if(!J)return;const D=drafts()[r?r.id:o.id];$('nt').hidden=!D;$('nt').textContent=!D?'':r&&D.rev!==r.rev?'쓰던 내용이에요. 그 사이 다른 곳에서 저장한 것이 있어서, 저장하면 지금 보이는 내용으로 바뀌어요.':'저장 안 하고 닫았던 내용을 이어서 보여 드려요.';if(D){D.rev=r?r.rev:undefined}
+  F=D?D:r?JSON.parse(JSON.stringify(r)):{id:Date.now(),code:'',name:'',mkt:'KR',buys:[leg(o.d)],sells:[],stop:null,buy_mood:null,buy_reasons:[],buy_why:'',sell_mood:null,sell_reasons:[],sell_why:'',photos:[]};
+  if(o.more)F.buys.push(leg());if(o.sell)F.sells.push(leg(null,r.calc.open_qty));dirty=!!D;armX=armD=false;AVG=r?r.calc.avg||r.calc.buy_avg:null;LEFT=r?r.calc.open_qty:0;$('cx').textContent='닫기';$('er').textContent='';$('dt').textContent=r?'거래 고치기':'새 거래';$('del').hidden=!r;$('del').textContent='이 기록 지우기';
   fName();fLegs();fWhy();fPh();res();$('dlg').showModal();document.querySelector('.db').scrollTop=0;
-  const k=o.sell?'sells':o.more?'buys':null;if(k){const a=$(k==='sells'?'fSells':'fBuys').querySelectorAll('[data-f=px]');a[a.length-1].focus()}else if(!r&&!o.add&&matchMedia('(min-width:860px)').matches)$('fq2').focus()}
-function touch(){dirty=true;armX=false;$('cx').textContent='닫기'}
-function closeForm(){if(dirty&&!armX){armX=true;$('cx').textContent='저장 안 하고 닫기';return false}$('dlg').close();return true}
+  const k=o.sell?'sells':o.more?'buys':null;if(k){const a=$(k==='sells'?'fSells':'fBuys').querySelectorAll('[data-f=px]');a[a.length-1].focus()}else if(!r&&!o.add&&!F.code&&matchMedia('(min-width:860px)').matches)$('fq2').focus()}
+let KEPT=true;
+function touch(){dirty=true;KEPT=putD(F.id,F);armX=false;$('cx').textContent='닫기'}
+function closeForm(){if(dirty&&!KEPT&&!armX){armX=true;$('cx').textContent='저장 안 하고 닫기';return false}$('dlg').close();return true}
+$('dlg').addEventListener('close',drawD);
 $('dlg').addEventListener('cancel',e=>{if(dirty){e.preventDefault();closeForm()}});
 function fName(){const e=$('fName');if(F.code){e.innerHTML=`<div class="pk"><b>${esc(F.name)}</b><span class="mut sm num">${esc(F.code)}</span><button class="gh">바꾸기</button></div><p class="mut sm num" id="fAt" role="status" style="margin:4px 0 0"></p>`;e.querySelector('button').onclick=()=>{F.code='';fName();fStop();$('fq2').focus()};fAtr();return}
   e.innerHTML=`<h2>종목</h2><div style="display:flex;gap:7px;margin-top:9px"><input class="in" id="fq2" placeholder="삼성전자, 005930, NVDA" aria-label="종목 이름이나 코드" autocomplete="off" enterkeyhint="search"><button class="gh" id="fb">찾기</button></div><div class="chips" id="fc"></div><div class="sm mut" id="fm" role="status" style="margin-top:6px"></div>`;
@@ -299,20 +315,28 @@ function fWhy(){const blk=(id,s,h,h2,ph,rs)=>{const e=$(id);e.hidden=s==='sell'&
   e.querySelectorAll('.chips button').forEach((b,i)=>b.onclick=()=>{const L=F[s+'_reasons'],k=L.indexOf(rs[i]);k<0?L.push(rs[i]):L.splice(k,1);touch();b.setAttribute('aria-pressed',k<0)});
   e.querySelector('textarea').oninput=x=>{F[s+'_why']=x.target.value;touch()};if(s==='buy'){$('fs').oninput=x=>{F.stop=x.target.value;touch();fStop()};fStop()}};
   blk('fBuyWhy','buy','살 때 마음','왜 샀어요?','예: 박스 위를 거래량 싣고 뚫었다',J.buy_reasons);blk('fSellWhy','sell','팔 때 마음','왜 팔았어요?','예: 5일선이 깨져서 계획대로 정리',J.sell_reasons)}
-function fPh(){const e=$('fPh');e.innerHTML=F.photos.map((p,i)=>`<div><a href="/api/diary/photo/${p}" target="_blank" rel="noopener"><img src="/api/diary/photo/${p}" alt="붙인 사진 ${i+1}"></a><button aria-label="사진 ${i+1} 빼기">×</button></div>`).join('')+(F.photos.length<6?`<label>${UP.get(F)?'올리는 중…':'+ 사진'}<input type="file" accept="image/*" multiple></label>`:'');
+function fPh(){const e=$('fPh');e.innerHTML=F.photos.map((p,i)=>`<div><a href="/api/diary/photo/${p}" target="_blank" rel="noopener"><img src="/api/diary/photo/${p}" alt="붙인 사진 ${i+1}"></a><button aria-label="사진 ${i+1} 빼기">×</button></div>`).join('')+(F.photos.length<6?`<label>${UP.get(F)?'올리는 중…':'+ 사진'}<input type="file" accept="image/*" multiple></label><button class="pt">붙여넣기</button>`:'');
+  const pt=e.querySelector('.pt');if(pt)pt.onclick=()=>pasteBtn(addPh,fail);
   e.querySelectorAll('div button').forEach((b,i)=>b.onclick=()=>{F.photos.splice(i,1);touch();fPh()});const n=e.querySelector('input');if(n)n.onchange=()=>addPh([...n.files])}
 function shrink(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const k=Math.min(1,1600/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?ok(b):no(new Error('사진을 줄이지 못했어요')),'image/jpeg',.82)};i.onerror=()=>{URL.revokeObjectURL(u);no(new Error('이 사진은 열 수 없어요'))};i.src=u})}
 const UP=new WeakMap();
 async function upload(O,fs,after,er){UP.set(O,(UP.get(O)||0)+1);er();after();try{for(const f of fs){if(O.photos.length>=6)break;const j=await api('/api/diary/photo',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:await shrink(f)});if(!O.photos.includes(j.id))O.photos.push(j.id)}}catch(e){er(e)}UP.set(O,UP.get(O)-1);after()}
 function addPh(fs){const form=F;upload(form,fs,()=>{if(form===F){touch();fPh()}},e=>{if(form===F){$('er').textContent='';if(e)fail(e)}})}
 function fail(e){$('er').textContent=e.message||String(e);document.querySelector('.db').scrollTop=0}
+// v5.523 복사한 이미지 붙여넣기 — Cmd+V는 쓰기 창이 열려 있으면 그 거래에, 아니면 메모 칸에 붙는다. 단추는 폰용
+async function pasteBtn(add,er){let L;try{L=await navigator.clipboard.read()}catch(e){er(new Error('이 브라우저가 붙여넣기를 막았어요. 컴퓨터에서는 Cmd+V(윈도우는 Ctrl+V)를 눌러 주세요.'));return}
+  const f=[];for(const x of L){const t=x.types.find(t=>t.startsWith('image/'));if(t)f.push(await x.getType(t))}if(f.length)add(f);else er(new Error('복사한 이미지가 없어요. 트레이딩뷰 카메라 단추에서 Copy image를 누르고 다시 해 주세요.'))}
+document.addEventListener('paste',e=>{if(!J)return;const c=e.clipboardData,open=$('dlg').open,f=[...(c.files||[])].filter(x=>x.type.startsWith('image/'));
+  if(f.length){e.preventDefault();if(open){addPh(f);$('fPh').scrollIntoView({block:'center'})}else{const d=$('ed');(d&&ED&&d.contains(e.target)&&d.addF?d:$('wr')).addF(f)}return}
+  if(!open||e.target.tagName==='TEXTAREA')return;const p=parseTrades(c.getData('text'),J.today);if(!p.buys.length&&!p.sells.length)return;e.preventDefault();
+  const full=L=>L.filter(x=>x.px!==''||x.qty!=='');F.buys=[...full(F.buys),...p.buys];F.sells=[...full(F.sells),...p.sells];if(!F.buys.length)F.buys.push(leg());touch();fLegs();fWhy();res();fAtr();if(p.name&&!F.code){fName();$('fq2').value=p.name;find(p.name)}});
 async function save(){const b=$('sv'),b2=$('sv2');if(b.disabled)return;$('er').textContent='';if(UP.get(F)){fail(new Error('사진을 올리는 중이에요. 잠깐 뒤에 저장해 주세요.'));return}b.disabled=b2.disabled=true;b.textContent=b2.textContent='저장 중';
   try{if(!F.code&&$('fq2')&&$('fq2').value.trim()&&!await find())throw new Error('종목을 먼저 찾아 주세요');const {calc,rev,updated_at,...rec}=F,now=Date.now(),st=L=>L.map(x=>x.at===0?{...x,at:now}:x);rec.buys=st(rec.buys);rec.sells=st(rec.sells);const j=await send('/api/diary/'+F.id,'PUT',{record:rec,base_rev:rev??null});
-    const i=J.records.findIndex(r=>r.id===j.record.id);i<0?J.records.push(j.record):J.records[i]=j.record;dirty=false;$('dlg').close();
+    const i=J.records.findIndex(r=>r.id===j.record.id);i<0?J.records.push(j.record):J.records[i]=j.record;dirty=false;putD(F.id);$('dlg').close();
     const L=[...j.record.buys,...j.record.sells].map(x=>x.d).sort().pop();SEL=L;YM=L.slice(0,7);draw();prices()}
   catch(e){if(e.code==='conflict'||e.code==='gone'){fail(new Error(e.message+'. 닫고 다시 열어 주세요.'));load()}else fail(e)}b.disabled=b2.disabled=false;b.textContent=b2.textContent='저장'}
-async function del(){const b=$('del');if(!armD){armD=true;b.textContent='정말 지울까요? 한 번 더 누르면 지워져요';return}try{await api('/api/diary/'+F.id,{method:'DELETE'});J.records=J.records.filter(r=>r.id!==F.id);dirty=false;$('dlg').close();draw()}catch(e){fail(e)}}
-async function load(){try{J=await api('/api/diary');$('msg').textContent=''}catch(e){$('msg').textContent='일지를 못 불러왔어요: '+e.message;return false}if(!YM){YM=J.today.slice(0,7);SEL=J.today}if(!W){W=blank();try{const d=JSON.parse(localStorage.getItem('diaryDraft')||'null');if(d&&Array.isArray(d.photos))W={...W,...d,d:J.today}}catch(e){}composer($('wr'),W)}draw();return true}
+async function del(){const b=$('del');if(!armD){armD=true;b.textContent='정말 지울까요? 한 번 더 누르면 지워져요';return}try{await api('/api/diary/'+F.id,{method:'DELETE'});J.records=J.records.filter(r=>r.id!==F.id);dirty=false;putD(F.id);$('dlg').close();draw()}catch(e){fail(e)}}
+async function load(){try{J=await api('/api/diary');$('msg').textContent=''}catch(e){$('msg').textContent='일지를 못 불러왔어요: '+e.message;return false}if(!YM){YM=J.today.slice(0,7);SEL=J.today}if(!W){W=blank();try{const d=JSON.parse(localStorage.getItem('diaryDraft')||'null');if(d&&Array.isArray(d.photos))W={...W,...d,d:J.today}}catch(e){}composer($('wr'),W)}draw();drawD();return true}
 (async()=>{const h=location.hash.slice(1);tab(['cal','list','ana'].includes(h)?h:'cal');const add=new URLSearchParams(location.search).get('add');if(!await load())return;prices();if(add){history.replaceState(null,'',location.pathname+location.hash);openForm(null,{add:1});$('fq2').value=add;find(add)}})();
 </script>
 <script src="/static/ui.js?v=5.492" defer></script>
