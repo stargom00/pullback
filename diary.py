@@ -116,10 +116,14 @@ def calc(rec: dict) -> dict:
     """산 것·판 것을 날짜순으로 밟아 평균 매수가·남은 수량·판 것마다 번 돈. 가진 것보다 많이 팔면 {"error"}."""
     ev = sorted([(x["d"], 0, x) for x in rec.get("buys") or []] + [(x["d"], 1, x) for x in rec.get("sells") or []], key=lambda t: t[:2])
     qty = cost = 0.0
-    sold = []
+    sold, days = [], []                                       # days = 날짜별 [산 수량, 판 수량, 번 돈, 그날 끝난 뒤 수량·평균] (v5.522 증권사 앱과 맞춰 보기)
     for d, is_sell, x in ev:
+        if not days or days[-1]["d"] != d:
+            days.append({"d": d, "buy": 0.0, "sell": 0.0, "pnl": None, "qty": qty, "avg": None})
+        t = days[-1]
         if not is_sell:
             qty, cost = qty + x["qty"], cost + x["px"] * x["qty"]
+            t.update(buy=t["buy"] + x["qty"], qty=qty, avg=cost / qty)
             continue
         if x["qty"] > qty + _EPS:
             return {"error": f"{int(d[5:7])}월 {int(d[8:])}일에 판 수량이 그때 가진 {qty:g}주보다 많아요"}
@@ -128,11 +132,12 @@ def calc(rec: dict) -> dict:
         qty, cost = qty - x["qty"], cost - c
         if qty < _EPS:
             qty = cost = 0.0
+        t.update(sell=t["sell"] + x["qty"], pnl=(t["pnl"] or 0) + sold[-1]["pnl"], qty=qty, avg=cost / qty if qty else None)
     sc = sum(s["cost"] for s in sold)
     pnl = sum(s["pnl"] for s in sold)
     tb = sum(x["px"] * x["qty"] for x in rec.get("buys") or [])
     tq = sum(x["qty"] for x in rec.get("buys") or [])
-    return {"open_qty": qty, "avg": cost / qty if qty else None, "buy_avg": tb / tq if tq else None, "open_cost": cost, "sold": sold,
+    return {"open_qty": qty, "avg": cost / qty if qty else None, "buy_avg": tb / tq if tq else None, "open_cost": cost, "sold": sold, "days": days,
             "sold_cost": sc, "pnl": pnl, "pct": pnl / sc * 100 if sc else None}
 
 

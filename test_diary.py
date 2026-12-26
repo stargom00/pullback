@@ -244,3 +244,24 @@ def test_r_now():
     blk = SRC[SRC.index("// ── 순수 함수("):SRC.index("// ── 순수 함수 끝")]
     out = subprocess.run(["node", "-e", blk + "console.log(JSON.stringify([rNow(100,90,120),rNow(100,90,95),rNow(100,105,120),rNow(100,null,120)]))"], capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == [2, -0.5, None, None]
+
+
+# ── v5.522 날짜별 계산(사용자 2026-12-26 "날짜를 기준으로 계산해야돼" — 그날 화면의 실제 입력) ──
+KICA = {"buys": [leg("2026-12-16", 8900, 20), leg("2026-12-16", 9020, 20), leg("2026-12-16", 9040, 40), leg("2026-12-24", 9960, 10)],
+        "sells": [leg("2026-12-21", 10630, 20), leg("2026-12-21", 10140, 30), leg("2026-12-21", 10120, 6), leg("2026-12-22", 10920, 8)]}
+
+
+def test_days():
+    c = diary.calc(KICA)
+    assert [(x["d"][8:], x["buy"], x["sell"], x["qty"], x["avg"] and round(x["avg"])) for x in c["days"]] == [
+        ("16", 80, 0, 80, 9000), ("21", 0, 56, 24, 9000), ("22", 0, 8, 16, 9000), ("24", 10, 0, 26, 9369)]
+    assert round(c["pnl"]) == 88880 and round(sum(x["pnl"] or 0 for x in c["days"])) == 88880      # 12-24에 다시 산 것은 앞의 번 돈을 안 바꾼다
+    d = diary.calc({"buys": [leg("2026-12-01", 100, 10), leg("2026-12-10", 300, 5)], "sells": [leg("2026-12-05", 150, 10)]})
+    assert d["avg"] == 300 and d["pnl"] == 500 and d["days"][1]["avg"] is None                    # 다 팔고 다시 사면 새 평균
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_form_result():
+    blk = SRC[SRC.index("// ── 순수 함수("):SRC.index("// ── 순수 함수 끝")]
+    out = subprocess.run(["node", "-e", blk + f"console.log(resT({json.dumps(diary.calc(KICA))},'KR',10010))"], capture_output=True, text=True, check=True).stdout
+    assert "26주, 평균 9,369원" in out and "+88,880원 +15.4%" in out and "+6.8%" in out and "9,107" not in out and out.count("<tr>") == 5

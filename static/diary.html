@@ -91,8 +91,8 @@ textarea.in{min-height:84px;resize:vertical;margin-top:10px;display:block}
 .leg label{font-size:12px;color:var(--n-muted);min-width:0}.leg .in{padding:10px 7px;font-size:16px;letter-spacing:-.3px;height:44px;margin-top:2px;-webkit-appearance:none;appearance:none}
 .leg button{border:0;background:none;height:44px;color:var(--n-muted);font-size:20px;padding:0}
 .hr{display:flex;justify-content:space-between;align-items:center;min-height:36px}
-.res{margin-top:12px;padding-top:11px;border-top:1px solid var(--n-line);display:flex;justify-content:space-between;gap:10px;align-items:baseline}
-.res b{font-size:20px;font-weight:700}
+.res{margin-top:12px;padding-top:11px;border-top:1px solid var(--n-line)}.res .rl{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:3px 0}
+.res b{font-size:18px;font-weight:700}.res table{margin-top:10px}
 .mood{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:10px}
 .mood button{border:0;background:none;border-radius:13px;padding:7px 0 6px;font-size:12.5px;color:var(--n-muted)}
 .mood span{display:block;font-size:27px;line-height:1.25;filter:grayscale(1);opacity:.55}
@@ -147,6 +147,12 @@ function qtyT(q){return (+q).toLocaleString('en-US',{maximumFractionDigits:4})+'
 // 달력 칸: 좁아서 만 단위로 줄인다
 function short(v,m){const a=Math.abs(v);if(m==='US')return sign(v)+'$'+(a>=100?Math.round(a).toLocaleString('en-US'):a.toFixed(a%1?1:0));
   if(a<10000)return sign(v)+Math.round(a).toLocaleString('en-US');const w=a/10000;return sign(v)+(w>=100?Math.round(w).toLocaleString('en-US'):(+w.toFixed(1)))+'만'}
+// v5.522 쓰는 중 계산 결과: 판 것에서 번 돈 / 지금 남은 주식(날짜순 평균, 증권사 앱과 맞춰 볼 숫자) / 날짜별 표
+function resT(c,m,p){const g=c.open_qty&&p?(p/c.avg-1)*100:null,rows=c.days||[];
+  return (c.sold.length?`<div class="rl"><span class="mut sm">판 것에서 번 돈</span><b class="num ${cl(c.pnl)}">${money(c.pnl,m)} ${pct(c.pct)}</b></div>`:'')
+    +(c.open_qty?`<div class="rl"><span class="mut sm">지금 남은 주식</span><b class="num">${qtyT(c.open_qty)}, 평균 ${price(c.avg,m)}</b></div>${g==null?'':`<div class="rl"><span class="mut sm num">지금 가격 ${price(p,m)}</span><b class="num ${cl(g)}">${money((p-c.avg)*c.open_qty,m)} ${pct(g)}</b></div>`}`:'')
+    +(rows.length>1?`<table class="num sm"><tr><th>날짜</th><th>산 것</th><th>판 것</th><th>남은 주식</th><th>평균</th></tr>${rows.map(x=>`<tr><td>${md(x.d)}</td><td>${x.buy?qtyT(x.buy):''}</td><td>${x.sell?qtyT(x.sell):''}</td><td>${qtyT(x.qty)}</td><td>${x.avg?price(x.avg,m):'다 팖'}</td></tr>`).join('')}</table>`:'')
+    +(c.open_qty&&rows.length>1?'<p class="mut sm" style="margin:7px 0 0">남은 주식이 증권사 앱과 다르면 빠졌거나 잘못 들어간 줄이 있어요.</p>':'')}
 function md(d){const x=String(d||'').split('-');return `${+x[1]}월 ${+x[2]}일`}
 function shiftYm(ym,n){const [y,m]=ym.split('-').map(Number),t=y*12+m-1+n;return `${Math.floor(t/12)}-${String(t%12+1).padStart(2,'0')}`}
 function grid(ym){const [y,m]=ym.split('-').map(Number),f=new Date(Date.UTC(y,m-1,1)).getUTCDay(),n=new Date(Date.UTC(y,m,0)).getUTCDate(),o=Array(f).fill(null);
@@ -220,7 +226,8 @@ function drawAna(){const R=J.records,n=R.filter(r=>r.calc.pct!=null).length;if(!
   const mo=k=>J.moods.map((m,i)=>EM[i]+' '+m),L=mo(),mg=f=>T(f==='buy_mood'?'살 때 마음':'팔 때 마음',group(R,r=>r[f]?[L[r[f]-1]]:[]),(a,b)=>L.indexOf(a.k)-L.indexOf(b.k));
   $('ana').innerHTML=(n<MIN_N?`<div class="box sm"><span class="warn">판 기록 ${n}개.</span> <span class="mut">${MIN_N}개쯤 쌓이기 전에는 우연일 수 있으니 참고만 하세요.</span></div>`:'')+mg('buy_mood')+T('산 이유',group(R,r=>r.buy_reasons||[]))+mg('sell_mood')+T('판 이유',group(R,r=>r.sell_reasons||[]))+T('종목',group(R,r=>[r.name]))}
 function draw(){drawCal();drawFeed();drawSum();drawList();drawAna();fillAtr()}
-async function prices(){const o=J?J.records.filter(r=>r.calc.open_qty):[];if(!o.length)return;try{const r=await fetch('/api/prices',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tickers:[...new Set(o.map(r=>r.code+(r.mkt==='KR'?'.KS':'')))]})});const j=await r.json();for(const k in j.prices||{})PX[k.replace(/\.KS$/,'')]=j.prices[k];drawList()}catch(e){}}
+async function getPx(o){try{const r=await fetch('/api/prices',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tickers:[...new Set(o.map(r=>r.code+(r.mkt==='KR'?'.KS':'')))]})});const j=await r.json();for(const k in j.prices||{})PX[k.replace(/\.KS$/,'')]=j.prices[k]}catch(e){}}
+async function prices(){const o=J?J.records.filter(r=>r.calc.open_qty):[];if(!o.length)return;await getPx(o);drawList()}
 document.querySelector('main').addEventListener('click',e=>{if(e.target.closest('a'))return;const at=k=>{const x=e.target.closest(`[data-${k}]`);return x?+x.dataset[k]:0},rec=id=>J.records.find(r=>r.id===id);let id;
   if(id=at('review')){const r=rec(id);goNote({tag:'복기',code:r.code,name:r.name,mkt:r.mkt});return}
   if(id=at('nedit')){const o=J.notes.find(n=>n.id===id);ED=JSON.parse(JSON.stringify(o));drawFeed();const t=$('ed').querySelector('textarea');t.focus();return}
@@ -283,8 +290,9 @@ function fLegs(){[['fBuys','buys','샀어요','더 샀어요'],['fSells','sells'
   e.querySelectorAll('.leg').forEach(g=>{const i=+g.dataset.i;g.querySelectorAll('input').forEach(n=>n.oninput=()=>{L[i][n.dataset.f]=n.value;touch();res();if(k==='buys'&&n.dataset.f==='d')fAtr()});const b=g.querySelector('button');if(b)b.onclick=()=>{L.splice(i,1);touch();fLegs();fWhy();res();fAtr()}})})}
 let LEFT=0,rt=0,rs=0;
 function res(){clearTimeout(rt);const me=++rs;rt=setTimeout(async()=>{let c=null,er='';try{c=(await send('/api/diary/calc','POST',{buys:F.buys,sells:F.sells})).calc}catch(e){er=e.message}if(me!==rs)return;LEFT=c?c.open_qty:0;AVG=c?c.avg||c.buy_avg:null;fStop();const e=$('fRes');
-  if(!c){e.hidden=!/많아요/.test(er);e.innerHTML=`<span class="warn sm">${esc(er)}</span>`;return}e.hidden=false;const sold=c.sold.length;
-  e.innerHTML=sold?`<span class="mut sm num">평균 매수가 ${price(c.buy_avg,F.mkt)}${c.open_qty?`<br>아직 ${qtyT(c.open_qty)} 남음`:''}</span><b class="num ${cl(c.pnl)}">${money(c.pnl,F.mkt)} ${pct(c.pct)}</b>`:`<span class="mut sm num">평균 ${price(c.avg,F.mkt)} × ${qtyT(c.open_qty)}</span><b class="num">${price(c.open_cost,F.mkt)}</b>`},250)}
+  if(!c){e.hidden=!/많아요/.test(er);e.innerHTML=`<span class="warn sm">${esc(er)}</span>`;return}e.hidden=false;
+  const draw=()=>{e.innerHTML=resT(c,F.mkt,PX[F.code])};draw();
+  if(c.open_qty&&F.code&&PX[F.code]==null){await getPx([F]);if(me===rs)draw()}},250)}
 function fWhy(){const blk=(id,s,h,h2,ph,rs)=>{const e=$(id);e.hidden=s==='sell'&&!F.sells.length;if(e.hidden)return;
   e.innerHTML=`<h2>${h}</h2><div class="mood">${J.moods.map((m,i)=>`<button aria-pressed="${F[s+'_mood']===i+1}"><span aria-hidden="true">${EM[i]}</span>${esc(m)}</button>`).join('')}</div><h2 style="margin-top:18px">${h2}</h2><div class="chips">${rs.map(r=>`<button aria-pressed="${F[s+'_reasons'].includes(r)}">${esc(r)}</button>`).join('')}</div><textarea class="in" maxlength="2000" aria-label="${h2}" placeholder="${ph}">${esc(F[s+'_why'])}</textarea>`+(s==='buy'?`<h2 style="margin-top:16px">손절 가격 <small>여기 깨지면 판다, 비워도 돼요</small></h2><input class="in num" id="fs" inputmode="decimal" autocomplete="off" aria-label="손절 가격" style="margin-top:9px" value="${esc(F.stop??'')}"><p class="sm num" id="fSd" role="status" style="margin:7px 0 0;font-weight:600"></p><div class="chips" id="fSt"></div>`:'');
   e.querySelectorAll('.mood button').forEach((b,i)=>b.onclick=()=>{F[s+'_mood']=F[s+'_mood']===i+1?null:i+1;touch();e.querySelectorAll('.mood button').forEach((x,k)=>x.setAttribute('aria-pressed',F[s+'_mood']===k+1))});
