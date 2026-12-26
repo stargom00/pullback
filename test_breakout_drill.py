@@ -146,7 +146,7 @@ def test_js_line_pct_rows():
     assert rows[1]["trend"] is True and rows[1]["v"] == pytest.approx(100) and rows[1]["pct"] == pytest.approx(0)
     assert rows[0]["pct"] == pytest.approx(10) and rows[2]["pct"] == pytest.approx(-5)
     src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
-    assert src.count("pct(pctFrom(") >= 2 and 'id="lineBox"' in src and "STOP_TIGHT_PCT" in src
+    assert src.count("pct(pctFrom(") >= 2 and 'id="lineBox"' in src and "TIGHT_ATR" in src
 
 
 def test_js_profit_won():
@@ -242,3 +242,19 @@ def test_won_matches_share_account():
         rounds.append(trades); want.append(cash)
     got = _node(f"{json.dumps(rounds)}.map(t => wonOf(roundPct(t), 1e6))")
     assert all(abs(g - w) <= 1 for g, w in zip(got, want))
+
+
+# ── v5.514 종목마다 R ─────────────────────────────
+def test_risk_info_real():
+    import diary
+    B = json.load(gzip.open(os.path.join(HERE, "test_fixtures", "track_doosan_034020_20261202.json.gz"), "rt"))
+    bars = [list(b[-5:]) for b in B][:200] if not isinstance(B, dict) else None
+    assert bars and len(bars) == 200
+    want = diary.atr([("d", b[1], b[2], b[3]) for b in bars])["atr"]                       # 매매일지 ATR과 같은 값
+    assert abs(_node(f"atrAt({json.dumps(bars)},199)") - want) < 1e-6 * want
+    assert _node(f"atrAt({json.dumps(bars)},13)") is None
+    r = _node("riskInfo(5820,5760,150,1e6)")                                               # 한싹 실제 판: −1.0%, ATR보다 좁음
+    assert round(r["pct"], 2) == -1.03 and r["won"] == 10309 and r["tight"] and r["r1"] == 5880 and r["r2"] == 5940
+    assert not _node("riskInfo(100,90,10,1e6)")["tight"]                                    # 딱 1배는 좁음 아님
+    assert _node("riskInfo(100,100,5,1e6)") is None and _node("riskInfo(100,NaN,5,1e6)") is None
+    assert [round(v, 6) for v in _node("stopPcts({buys:[{entry:100,stop:95},{entry:200,stop:180}]})")] == [-5, -10] and _node("stopPcts({entry:null})") == []

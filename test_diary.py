@@ -237,3 +237,10 @@ def test_put_keeps_first_stop_and_bot_reads(store):
     assert j["count"] == 1 and j["positions"][0] == {"id": 77, "ticker": "005930", "name": "삼성전자", "mkt": "KR", "entry": 10000, "stop": 10500, "stop0": 9000, "shares": 10}
     assert _c(app.diary_week("2026-12-01", "x"))[0] == 400 and _c(app.diary_week("2026-12-01", "2026-12-31"))[1]["hold"] == ["삼성전자"]
     assert "/api/diary/week" in app._BOT_READ_EXACT_PATHS and "/api/diary" not in app._BOT_READ_EXACT_PATHS      # 글·사진은 봇에 안 준다
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_r_now():
+    blk = SRC[SRC.index("// ── 순수 함수("):SRC.index("// ── 순수 함수 끝")]
+    out = subprocess.run(["node", "-e", blk + "console.log(JSON.stringify([rNow(100,90,120),rNow(100,90,95),rNow(100,105,120),rNow(100,null,120)]))"], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [2, -0.5, None, None]
