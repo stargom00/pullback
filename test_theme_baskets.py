@@ -151,7 +151,7 @@ def test_real_seed_file_is_valid():
     seed = json.load(open(os.path.join(ROOT, "theme_baskets_seed.json"), encoding="utf-8"))
     assert len(seed) == 23 and len({x["id"] for x in seed}) == 23 and len({x["name"] for x in seed}) == 23   # v5.463 +자율주행(플스포 표 45종목)
     auto = next(x for x in seed if x["id"] == "tb2_autodrive")
-    assert len(auto["members"]) == 45 and {"475040.KQ", "005930.KS", "204320.KS"} <= {m["ticker"] for m in auto["members"]}   # 스트라드비젼·삼성전자·HL만도   # v5.432 +소프트웨어(사용자 지정 10종목)
+    assert len(auto["members"]) == 44 and {"475040.KQ", "204320.KS"} <= {m["ticker"] for m in auto["members"]} and "005930.KS" not in {m["ticker"] for m in auto["members"]}   # 스트라드비젼·HL만도, 삼성전자는 v5.518에 뺌   # v5.432 +소프트웨어(사용자 지정 10종목)
     for x in seed:
         assert tb.invalid(tb.clean({k: v for k, v in x.items() if k != "replaces"})) is None, x["id"]
         assert all(m["ticker"].endswith((".KS", ".KQ")) and m["name"] != m["ticker"] for m in x["members"]), x["id"]
@@ -207,7 +207,7 @@ def test_seed_planted_once_per_id(store, tmp_path):
     # 지운 씨앗 바구니는 다시 살아나지 않는다
     asyncio.run(app.theme_basket_delete("tb_robot", _Req()))
     assert [b["name"] for b in _list(0)["baskets"]] == ["전력", "엔터"]
-    assert sorted(json.load(open(app.THEME_BASKETS_SEEDED_PATH))) == ["tb_enter", "tb_hanhanryeong", "tb_robot"]
+    assert sorted(x for x in json.load(open(app.THEME_BASKETS_SEEDED_PATH)) if not x.startswith("drop:")) == ["tb_enter", "tb_hanhanryeong", "tb_robot"]
 
 
 def test_seed_replace_keeps_edited_basket(store, tmp_path):

@@ -119,3 +119,30 @@ def test_api_and_page(monkeypatch, tmp_path):
     h, empty = json.loads(r.stdout)
     assert "/company?q=999990" in h and "새결제" in h and "(전자결제)" in h and "12-16" in h and "못 넣음 — 자리 없음(상한 60개): 못넣은" in h
     assert "아직 없음" in empty
+
+
+def test_exclude_samsung_once(monkeypatch, tmp_path):
+    """v5.518 — 이미 심긴 자율주행·로봇에서 삼성전자를 한 번만 빼고(반도체는 그대로), 자동 추가도 막는다. 손으로 다시 넣으면 둔다."""
+    import app
+    monkeypatch.setattr(app, "THEME_BASKETS_PATH", str(tmp_path / "tb.json"))
+    monkeypatch.setattr(app, "THEME_BASKETS_SEEDED_PATH", str(tmp_path / "s.json"))
+    app._theme_baskets_load()                                                  # 씨앗을 심은 뒤 운영과 같은 옛 상태를 만든다
+    sam = {"ticker": "005930.KS", "name": "삼성전자"}
+    bs = app._rec_list_load(app.THEME_BASKETS_PATH)
+    for b in bs:
+        if b["id"] in tb.EXCLUDE:
+            b["members"].insert(3, dict(sam))
+    app._rec_list_write(app.THEME_BASKETS_PATH, bs)
+    json.dump([b["id"] for b in bs], open(tmp_path / "s.json", "w"))
+    old = {b["id"]: json.loads(json.dumps(b)) for b in bs}
+    has = lambda b: sam["ticker"] in [m["ticker"] for m in b["members"]]
+    now = {b["id"]: b for b in app._theme_baskets_load()}
+    assert not has(now["tb2_autodrive"]) and not has(now["tb2_robot"]) and has(now["tb2_semi"])
+    for i, b in now.items():
+        want = [m for m in old[i]["members"] if i not in tb.EXCLUDE or m["ticker"] != sam["ticker"]]
+        assert b["members"] == want and b["rev"] == old[i]["rev"] + (i in tb.EXCLUDE)
+    b = now["tb2_robot"]
+    b["members"].append(dict(sam))
+    app._rec_list_write(app.THEME_BASKETS_PATH, list(now.values()))
+    assert has(next(x for x in app._theme_baskets_load() if x["id"] == "tb2_robot"))
+    assert tb.auto_add(now["tb2_autodrive"], {362: [sam]}, {362: "자율주행차"})["added"] == []

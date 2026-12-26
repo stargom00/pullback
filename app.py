@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.518 [자율주행·로봇 바구니에서 삼성전자 뺌(반도체에만) — 사용자 2026-12-26 "자율주행섹터에 삼성전자가 들어가있는데, 왜?" → "응"]
+  - 12-24 자율주행 5일 수급 +6,168억 중 삼성전자가 5,897억. theme_baskets.EXCLUDE — 한 번 빼고 자동 추가도 막음. 지난 기록은 그대로.
+
 v5.517 [주도 섹터 — 처음 뜬 것과 쉬었다 돌아온 것을 구분, 사용자 2026-12-26 "소프트웨어가 지금 1일째라고 뜨는데, 눌림오고 다시 시작할때 1일부터 다시 시작하는건가?" → "응"]
   - /leaders "다시 1일째 · 앞서 6일 주도, 3일 쉼", 홈은 "다시 1일째". 세는 규칙(상위 5 연속)은 그대로. 얼마냐봇 v3.40도 같이.
 
@@ -9826,7 +9829,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.517"
+VERSION = "v5.518"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -27213,8 +27216,17 @@ def _theme_baskets_load() -> list:
         seeded = set()
     seed = _rec_list_load(THEME_BASKETS_SEED_PATH)
     todo = [x for x in seed if x["id"] not in seeded]
-    if not todo:
+    # v5.518 tb.EXCLUDE 종목을 이미 있는 바구니에서 한 번만 뺀다(표식을 seeded에 남겨, 사용자가 다시 넣으면 그대로 둔다)
+    drops = {f"drop:{bid}:{t}": (bid, t) for bid, ts in tb.EXCLUDE.items() for t in ts}
+    due = {k: v for k, v in drops.items() if k not in seeded}
+    if not todo and not due:
         return baskets
+    for bid, t in due.values():
+        for b in baskets:
+            if b["id"] == bid and any(m["ticker"] == t for m in b["members"]) and len(b["members"]) > tb.MIN_MEMBERS:
+                b["members"] = [m for m in b["members"] if m["ticker"] != t]
+                _journal_bump(b)
+                print(f"[theme-baskets] {b['name']}에서 {t} 뺌 — 남은 {len(b['members'])}종목", flush=True)
     have, added, removed = {b["id"] for b in baskets}, [], []
     for x in todo:
         rec = tb.clean({k: v for k, v in x.items() if k != "replaces"})
@@ -27234,7 +27246,7 @@ def _theme_baskets_load() -> list:
     _rec_list_write(THEME_BASKETS_PATH, baskets)
     tmp = THEME_BASKETS_SEEDED_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        _json.dump(sorted(seeded | {x["id"] for x in seed}), f, ensure_ascii=False)
+        _json.dump(sorted(seeded | {x["id"] for x in seed} | set(due)), f, ensure_ascii=False)
     os.replace(tmp, THEME_BASKETS_SEEDED_PATH)
     print(f"[theme-baskets] 씨앗 심기 — 추가 {len(added)}개 {added} · 치움 {removed}", flush=True)
     return baskets

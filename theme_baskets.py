@@ -123,6 +123,9 @@ SOURCES = {
     "tb2_rareearth": (298,),           # v5.500 희귀금속(희토류 등)
     "tb2_ai_bio": (376, 597),          # v5.488 유전자 치료제/분석 · 오가노이드 — 손으로 만든 바구니, 가까운 테마는 Claude가 골랐다(AI 판단)
 }
+# v5.518 이 바구니에는 넣지 않는 종목 — 사용자 2026-12-26 "자율주행섹터에 삼성전자가 들어가있는데, 왜?" → 자율주행·로봇에서 빼고 반도체에만 "응".
+# 한 종목이 섹터 수급·거래대금을 다 차지한다(12-24 자율주행 5일 수급의 96%). 자동 추가도 막는다. 사용자가 손으로 다시 넣는 건 막지 않는다.
+EXCLUDE = {"tb2_autodrive": ("005930.KS",), "tb2_robot": ("005930.KS",)}
 ADD_CAP = 10        # 한 번에 한 바구니에 넣는 최대 수 — 넘으면 네이버 쪽 개편·오류로 보고 하나도 넣지 않는다(AI 어림값)
 
 
@@ -158,7 +161,7 @@ def auto_add(basket: dict, fresh: dict, theme_names: dict) -> dict:
     have, add = {m["ticker"] for m in basket.get("members") or []}, []
     for no in nos:
         for m in fresh.get(no) or []:
-            if m["ticker"] not in have:
+            if m["ticker"] not in have and m["ticker"] not in EXCLUDE.get(basket.get("id"), ()):
                 have.add(m["ticker"])
                 add.append({"ticker": m["ticker"], "name": m["name"], "theme": theme_names.get(no) or str(no)})
     if not add:
