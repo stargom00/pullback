@@ -161,3 +161,18 @@ SABOTAGE = """
 7. 스케줄러 호출 제거
 8. 화면 '주도 N일째' 배지 제거
 """
+
+
+def test_lead_prev_real_software(monkeypatch):
+    """v5.517 — 운영 기록 그대로(소프트웨어 12-11~18 주도 6일, 21~23 밖, 24 복귀) + 저장된 판은 안 바뀐다."""
+    on = {"2026-12-11", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-24"}
+    h = {d: {"lead_ids": ["sec"] + (["soft"] if d in on else [])} for d in sorted(on | {"2026-12-10", "2026-12-21", "2026-12-22", "2026-12-23"})}
+    assert ld.lead_prev(h, "2026-12-24", "soft") == {"days": 6, "rest": 3, "last": "2026-12-18"}
+    assert ld.lead_prev({**h, "2026-12-28": {"lead_ids": ["soft"]}}, "2026-12-28", "soft") == {"days": 6, "rest": 3, "last": "2026-12-18"}   # 2일째에도 유지
+    assert ld.lead_prev(h, "2026-12-24", "sec") is None and ld.lead_prev(h, "2026-12-11", "soft") is None and ld.lead_prev({}, "2026-12-11", "x") is None
+    import app
+    for d in h:
+        h[d].update(day=d, baskets=[{"id": "soft", "rank": 1}, {"id": "sec", "rank": 2}, {"id": "etc", "rank": 9}])
+    monkeypatch.setattr(app, "_leaders_load", lambda: h)
+    r = json.loads(asyncio.run(app.leaders_api()).body)["snapshot"]["baskets"]
+    assert [b["lead_prev"] and b["lead_prev"]["days"] for b in r] == [6, None, None] and "lead_prev" not in h["2026-12-24"]["baskets"][0]

@@ -1512,7 +1512,7 @@ details.rowmenu>summary:hover{background:var(--c-blue-bg1)}
   <div class="hdr-row">
     <div class="hdr-brand">
       <span class="hdr-title">눌림목 스캐너</span>
-      <span class="ver mono" id="verBadge">v5.516</span>
+      <span class="ver mono" id="verBadge">v5.517</span>
       <a class="hdr-guide" href="/guide" target="_blank" title="활용 가이드 — 챕터별 탭 사용법·매매 규칙·루틴">가이드</a>
     </div>
     <div class="hdr-navs">
@@ -6311,7 +6311,7 @@ function briefCellHtml(o) {
 // v5.430 홈 주도 섹터 — /api/leaders 판 그대로(새 계산 없음). 흐름 = 5일·20일 수익률, 50일선 위 비율, 며칠째 상위 5.
 function homeLeadersRows(snap, k) {
   return ((snap && snap.baskets) || []).filter(b => b.rank).sort((a, b) => a.rank - b.rank).slice(0, k).map(b => ({
-    rank: b.rank, name: b.name, ret5: b.ret5, ret20: b.ret20, above50: b.above50, lead_days: b.lead_days || 0,
+    rank: b.rank, name: b.name, ret5: b.ret5, ret20: b.ret20, above50: b.above50, lead_days: b.lead_days || 0, back: !!b.lead_prev,
     flow: b.ret5 == null || b.ret20 == null ? '-' : b.ret5 > 0 && b.ret20 > 0 ? '오르는 중' : b.ret5 > 0 ? '되살아남' : b.ret20 > 0 ? '쉬는 중' : '약함',
     leaders: (b.leaders || []).slice(0, 3).map(l => ({ name: l.name, code: String(l.ticker || '').split('.')[0], ret5: l.ret5 })) }));
 }
@@ -6328,7 +6328,7 @@ function renderHomeLeaders() {
     const rows = homeLeadersRows(_homeLead.snap, 5);
     const kb = (_homeLead.snap.keybars || []).filter(x => x.sector_rank <= 5 && x.pos !== '저가 이탈').length;
     body = `<table class="hl-tbl"><tr><th>섹터</th><th>5일</th><th>20일</th><th>흐름</th><th>주도주</th></tr>${rows.map(r =>
-      `<tr><td><b>${r.rank}. ${_escapeHtml(r.name)}</b>${r.lead_days > 1 ? ` <span class="n-sub">${r.lead_days}일째</span>` : ''}</td><td class="num">${pc(r.ret5)}</td><td class="num">${pc(r.ret20)}</td><td>${r.flow}</td>
+      `<tr><td><b>${r.rank}. ${_escapeHtml(r.name)}</b>${r.lead_days > 1 || r.back ? ` <span class="n-sub">${r.back ? '다시 ' : ''}${r.lead_days}일째</span>` : ''}</td><td class="num">${pc(r.ret5)}</td><td class="num">${pc(r.ret20)}</td><td>${r.flow}</td>
        <td>${r.leaders.map(l => `<a class="chip" href="/company?q=${encodeURIComponent(l.code)}">${_escapeHtml(l.name)}</a>`).join(' ')}</td></tr>`).join('')}</table>
       <div class="n-sub" style="font-size:12px">${_escapeHtml(_homeLead.snap.verdict || '')}${_homeLead.snap.keybars ? ` · 상위 5섹터 기준봉 ${kb}종목` : ''} · 관심 신호(측정 전)</div>`;
   }

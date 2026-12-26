@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.517 [주도 섹터 — 처음 뜬 것과 쉬었다 돌아온 것을 구분, 사용자 2026-12-26 "소프트웨어가 지금 1일째라고 뜨는데, 눌림오고 다시 시작할때 1일부터 다시 시작하는건가?" → "응"]
+  - /leaders "다시 1일째 · 앞서 6일 주도, 3일 쉼", 홈은 "다시 1일째". 세는 규칙(상위 5 연속)은 그대로. 얼마냐봇 v3.40도 같이.
+
 v5.516 [매매 연습 추가 매수가 안 눌림 — 사용자 2026-12-26 "추가매수 버튼이 안눌려" · "종가매수 버튼이 계속 눌려야돼"]
   - 원인: 옛 "한 번 매수 금액" 30이 "쓸 돈 전부"로 이어져 첫 매수에 다 씀 → 버튼 꺼짐, 산 뒤엔 칸도 잠김.
   - 버튼은 판이 끝날 때까지 안 꺼진다(쓸 돈을 넘으면 표시만). 기본 100만/이번 30만, 저장 이름 drill_total·drill_part.
@@ -9823,7 +9826,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.516"
+VERSION = "v5.517"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -25993,7 +25996,11 @@ async def leaders_api(day: str = ""):
     if not days:
         return JSONResponse({"ok": True, "snapshot": None, "days": []})
     d = day if day in days else sorted(days)[-1]
-    return JSONResponse(_clean_nan({"ok": True, "snapshot": days[d], "days": sorted(days),
+    # v5.517 쉬었다 돌아온 섹터(읽을 때 계산 — 저장된 판은 그대로)
+    lead = set(days[d].get("lead_ids") or [])
+    snap = {**days[d], "baskets": [{**b, "lead_prev": ld.lead_prev(days, d, b["id"]) if b.get("id") in lead else None}
+                                   for b in days[d].get("baskets") or []]}
+    return JSONResponse(_clean_nan({"ok": True, "snapshot": snap, "days": sorted(days),
                                     "rule": {"lead_top": ld.LEAD_TOP, "min_px": ld.MIN_PX, "metrics": list(ld.METRICS)}}))
 
 

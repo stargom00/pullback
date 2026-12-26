@@ -91,7 +91,7 @@ function basketRows(s){
   const lead=new Set(s.lead_ids||[]);
   return (s.baskets||[]).map((b,i)=>{
     const st=(l,v)=>`<span>${l} <b>${v}</b></span>`;
-    const head=`<div class="b${lead.has(b.id)?' lead':''}" onclick="tog('m${i}')"><div class="sh"><span class="rk mono">${b.rank??'—'}</span><span class="nm">${esc(b.name)}</span>${lead.has(b.id)?`<span class="pill hot">주도 ${b.lead_days}일째</span>`:''}<span class="sc mono">${b.score??'—'}<small>점</small></span></div>`
+    const head=`<div class="b${lead.has(b.id)?' lead':''}" onclick="tog('m${i}')"><div class="sh"><span class="rk mono">${b.rank??'—'}</span><span class="nm">${esc(b.name)}</span>${lead.has(b.id)?`<span class="pill hot">${b.lead_prev?'다시':'주도'} ${b.lead_days}일째</span>${b.lead_prev?` <small class="mut">앞서 ${b.lead_prev.days}일 주도, ${b.lead_prev.rest}일 쉼</small>`:''}`:''}<span class="sc mono">${b.score??'—'}<small>점</small></span></div>`
       +`<div class="st">${st('5일',fmtPct(b.ret5))}${st('20일',fmtPct(b.ret20))}${st('50일선 위',b.above50==null?'—':Math.round(b.above50*100)+'%')}${st('대금 상위20',b.top20==null?'—':b.top20+'종목')}</div>`
       +`<div class="rw"><span class="lb">수급 5일<br><small>외국인+기관</small></span><div class="vv mono">${flowCell(FLOW[b.id])}</div></div>`
       +`<div class="rw"><span class="lb">대장<br><small>RS 순</small></span><div class="vv">${(b.leaders||[]).slice(0,2).map(leaderText).join('<br>')||'<span class="mut">—</span>'}</div></div></div>`;

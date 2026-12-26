@@ -148,6 +148,26 @@ def lead_streaks(history: dict, day: str, ids_today: list) -> dict:
     return out
 
 
+def lead_prev(history: dict, day: str, bid: str) -> "dict | None":
+    """v5.517 쉬었다 돌아온 섹터 — 지금 연속(day 포함) 바로 앞에 주도했던 구간. {days: 주도한 일수, rest: 그 뒤 쉰 일수, last: 마지막 날}.
+    앞서 주도한 기록이 없으면 None(처음이거나 기록 시작 전이라 모름). 일수 = 기록이 있는 거래일."""
+    ds = sorted(d for d in history if d < day)
+    on = [bid in (history[d].get("lead_ids") or []) for d in ds]
+    i = len(on) - 1
+    while i >= 0 and on[i]:
+        i -= 1                               # 지금 연속 구간을 건너뛴다
+    end = i
+    while i >= 0 and not on[i]:
+        i -= 1
+    if i < 0:
+        return None
+    rest, last = end - i, ds[i]
+    n = 0
+    while i >= 0 and on[i]:
+        n, i = n + 1, i - 1
+    return {"days": n, "rest": rest, "last": last}
+
+
 def market_block(name: str, df) -> "dict | None":
     """지수 일봉 → 종가 · 20/50일선 위 여부 · 5/20일 수익률. 51봉 미만이면 None."""
     if df is None or len(df) < 51:
