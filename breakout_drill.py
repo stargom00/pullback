@@ -14,7 +14,8 @@ import random
 LOOKBACK = 60        # 저항 = 돌파일 전 LOOKBACK봉 ~ GAP봉 사이 최고가
 GAP = 5              # 바로 앞 며칠은 빼야 "며칠 전에 생긴 고점"이 아니라 쌓인 고점이 된다
 MIN_DEPTH = 0.08     # 그 구간 최저가가 저항보다 8% 이상 낮아야 "선 아래에서 다진 자리"
-SHOW_BEFORE = 120    # 시작 시 보이는 지난 봉 수
+SHOW_BEFORE = 120    # 문제로 쓰려면 앞에 꼭 있어야 하는 봉 수(상장 얼마 안 된 종목도 나오게 그대로 둔다)
+PRIOR_MAX = 360      # v5.524 화면에 주는 지난 봉 수의 최대 — 사용자 2026-12-26 "앞전 차트를 더 많이 보여주면 좋겠어. 2배나 3배정도?" 120의 3배. 모자라면 있는 만큼
 LEAD = (3, 12)       # 돌파일보다 며칠 앞에서 시작(무작위)
 AFTER = 120          # 돌파일 뒤로 넘길 수 있는 봉 수 — v5.466 30 → 120(약 6개월). 사용자 2026-12-17 "다음날 누르는게 너무 짧아. 흐름을 보려고
                      # 다음날 몇번 누르면 그냥 끝남. 더 늘려줘." 120은 AI 어림값(끝낸 뒤 더 보여 주는 MORE_AFTER와 같은 길이). 일봉은 이미 1,900일을 받아 와서 추가 조회 없음.
@@ -42,9 +43,9 @@ def find_breaks(bars: list) -> list:
 
 
 def make_problem(bars: list, t: int, rng: random.Random) -> dict:
-    """화면에 줄 문제 — 날짜는 숨기고 봉 순번만. start 전 SHOW_BEFORE봉이 처음 보이고, 그 뒤는 하루씩."""
+    """화면에 줄 문제 — 날짜는 숨기고 봉 순번만. start 전 최대 PRIOR_MAX봉이 처음 보이고, 그 뒤는 하루씩."""
     start = t - rng.randint(*LEAD)
-    lo = start - SHOW_BEFORE
+    lo = max(0, start - PRIOR_MAX)
     seg = bars[lo:t + AFTER + 1]
     r, _ = resistance(bars, t)
     return {"bars": [[round(b[1], 2), round(b[2], 2), round(b[3], 2), round(b[4], 2), int(b[5])] for b in seg],
@@ -171,7 +172,7 @@ def find_dips(bars: list) -> list:
 
 def make_dip_problem(bars: list, t: int, rng: random.Random) -> dict:
     start = t - rng.randint(*LEAD)
-    lo = start - SHOW_BEFORE
+    lo = max(0, start - PRIOR_MAX)
     seg = bars[lo:t + AFTER + 1]
     return {"bars": [[round(b[1], 2), round(b[2], 2), round(b[3], 2), round(b[4], 2), int(b[5])] for b in seg],
             "start": start - lo, "break_at": t - lo, "resistance": None,

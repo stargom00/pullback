@@ -29,7 +29,7 @@ def test_find_breaks_real():
 def test_make_problem_hides_answer_window():
     t = bd.find_breaks(BARS)[0]
     p = bd.make_problem(BARS, t, random.Random(3))
-    assert p["start"] == bd.SHOW_BEFORE and bd.LEAD[0] <= p["break_at"] - p["start"] <= bd.LEAD[1]
+    assert bd.SHOW_BEFORE <= p["start"] <= bd.PRIOR_MAX == 360 and bd.LEAD[0] <= p["break_at"] - p["start"] <= bd.LEAD[1]
     assert len(p["bars"]) == p["break_at"] + bd.AFTER + 1 and len(p["bars"][0]) == 5   # 날짜 없음
     assert p["bars"][p["break_at"]][3] > p["resistance"]
 

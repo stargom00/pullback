@@ -58,6 +58,7 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
    <button class="btn" id="tT" onclick="setTool('t')">추세선 (T)</button>
    <button class="btn" id="tX" onclick="setTool('x')">지우기 (X)</button>
    <button class="btn" onclick="S&&(S.lines=[],PEND=null,draw())">선 모두 지우기</button>
+   <select id="view" class="btn" aria-label="지난 차트를 얼마나 볼지"><option value="120">지난 6개월</option><option value="240">지난 1년</option><option value="360">지난 1년 반</option></select>
    <span class="lb" id="dayLb"></span>
   </div>
   <canvas id="cv"></canvas>
@@ -314,7 +315,7 @@ function draw(){
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
   if (!S){ ctx.fillStyle = css('--n-muted'); ctx.font = '14px sans-serif'; ctx.fillText('새 문제를 눌러 시작', 20, 30); return; }
-  const showN = S.after ? 150 + (S.bars.length - S.after) : 150, from = Math.max(0, S.cur - showN + 1), to = S.cur, padR = 104, pH = H * 0.6, vTop = H * 0.63, vBot = H * 0.76, rTop = H * 0.79, rBot = H - 4;
+  const showN = +$('view').value + 30 + (S.after ? S.bars.length - S.after : 0), from = Math.max(0, S.cur - showN + 1), to = S.cur, padR = 104, pH = H * 0.6, vTop = H * 0.63, vBot = H * 0.76, rTop = H * 0.79, rBot = H - 4;
   const span = to - from + 1 + 8, bw = (W - padR) / span;
   let hi = -Infinity, lo = Infinity, vmax = 0;
   for (let i = from; i <= to; i++){ hi = Math.max(hi, S.bars[i][1]); lo = Math.min(lo, S.bars[i][2]); vmax = Math.max(vmax, S.bars[i][4]); }
@@ -325,7 +326,7 @@ function draw(){
   GEO = {y, inv: yy => hi - (yy - 8) / (pH - 16) * (hi - lo), pH, X, idx: xx => Math.round(xx / bw - 0.5) + from};
   ctx.strokeStyle = css('--n-line'); ctx.lineWidth = 1; ctx.font = '11px IBM Plex Mono, monospace'; ctx.fillStyle = css('--n-muted');
   for (let k = 0; k <= 5; k++){ const p = lo + (hi - lo) * k / 5, yy = y(p); ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W - padR, yy); ctx.stroke(); ctx.fillText(fmt(p), W - padR + 4, yy + 4); }
-  if (S.start > from){ const xs = X(S.start) - bw / 2; ctx.setLineDash([2, 4]); ctx.strokeStyle = css('--n-muted'); ctx.beginPath(); ctx.moveTo(xs, 0); ctx.lineTo(xs, H); ctx.stroke(); ctx.setLineDash([]); ctx.fillText('연습 시작', xs + 3, 12); }
+  if (S.start > from){ const xs = X(S.start) - bw / 2; ctx.setLineDash([2, 4]); ctx.strokeStyle = css('--n-muted'); ctx.beginPath(); ctx.moveTo(xs, 0); ctx.lineTo(xs, H); ctx.stroke(); ctx.setLineDash([]); if (W - padR - xs < 60){ ctx.textAlign = 'right'; ctx.fillText('연습 시작', xs - 3, 12); ctx.textAlign = 'left'; } else ctx.fillText('연습 시작', xs + 3, 12); }
   if (S.after && S.after > from){ const xe = X(S.after) - bw / 2; ctx.setLineDash([2, 4]); ctx.strokeStyle = css('--n-muted'); ctx.beginPath(); ctx.moveTo(xe, 0); ctx.lineTo(xe, H); ctx.stroke(); ctx.setLineDash([]); ctx.fillText('연습 끝 · 그 뒤 흐름', xe + 3, 12); }
   if (S.over && S.reveal && S.mode === 'b'){ const bx = X(S.reveal.break_at); ctx.setLineDash([6, 4]); ctx.strokeStyle = css('--res'); ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx, H); ctx.stroke(); ctx.setLineDash([]); }
   for (const [n, c] of [[20, '--ma20'], [60, '--ma60'], [120, '--ma120']]){
@@ -374,6 +375,9 @@ document.addEventListener('keydown', ev => {
   else if (ev.key === 'x' || ev.key === 'X') setTool('x');
   else if (ev.key === 'Escape') setTool(null);
 });
+// v5.524 지난 차트 길이 — 좁은 화면은 봉이 너무 가늘어져 6개월이 기본
+$('view').value = innerWidth < 700 ? '120' : '240'; try{ const v = localStorage.getItem('drill_view'); if (['120', '240', '360'].includes(v)) $('view').value = v; }catch(e){}
+$('view').addEventListener('change', () => { try{ localStorage.setItem('drill_view', $('view').value); }catch(e){} $('view').blur(); draw(); });
 $('stop').addEventListener('input', render);
 $('part').addEventListener('input', () => { if (S) render(); });
 window.addEventListener('resize', draw);
