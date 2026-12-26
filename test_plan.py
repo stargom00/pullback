@@ -49,6 +49,17 @@ def test_js_stage():
     assert _node("drillStage(%s)" % json.dumps([{"result_r": 0.5, "checks": {"a": False, "b": True}}] * 30))["stage"] == 1   # 체크 50%
 
 
+def test_js_stage_uses_latest_30():
+    good, bad = {"result_r": 0.5, "checks": {"a": True}}, {"result_r": -5, "checks": {"a": False}}
+    s = _node("drillStage(%s)" % json.dumps([bad] * 20 + [good] * 30))
+    assert (s["all"], s["n"], s["stage"], s["sumR"]) == (50, 30, 2, 15)                     # 옛 20판은 시험에서 빠진다
+    assert _node("drillStage(%s)" % json.dumps([good] * 40 + [bad] * 10))["stage"] == 1      # 최근이 나쁘면 못 넘는다
+    one = _node("drillStage(%s)" % json.dumps([{"result_r": 10, "checks": {"a": True}}] + [{"result_r": -0.1, "checks": {"a": True}}] * 29))
+    assert one["stage"] == 2 and one["sumR"] > 0 and one["noTop"] < 0                       # 한 판 덕분인 것은 숫자로 보인다
+    assert _node("drillStage([])")["noTop"] is None
+    assert "slice(-50)" not in PLAN
+
+
 def test_js_top_sectors_real():
     snap = json.load(gzip.open(os.path.join(HERE, "test_fixtures", "leaders_20261127.json.gz"), "rt", encoding="utf-8"))
     t = _node("topSectors(%s,3)" % json.dumps({"baskets": [{k: b.get(k) for k in ("rank", "name", "ret5", "leaders")} for b in snap["baskets"]]}))
