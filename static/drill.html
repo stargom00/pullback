@@ -79,7 +79,7 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
    <div class="lb">이 종목에 쓸 돈 전부(만 원)</div>
    <div class="row" style="margin-bottom:6px"><input class="num mono" id="amt" type="number" step="10" min="1" value="100" onchange="amtSave()"></div>
    <div class="lb">이번에 살 돈(만 원) · <span id="remLb"></span></div>
-   <div class="row" style="margin-bottom:6px"><input class="num mono" id="part" type="number" step="10" min="1" value="100" style="width:84px"><button class="btn" onclick="setPart(0.3)">30%</button><button class="btn" onclick="setPart(0.5)">50%</button><button class="btn" onclick="setPart(1)">남은 돈</button></div>
+   <div class="row" style="margin-bottom:6px"><input class="num mono" id="part" type="number" step="10" min="1" value="30" onchange="partSave()" style="width:84px"><button class="btn" onclick="setPart(0.3)">30%</button><button class="btn" onclick="setPart(0.5)">50%</button><button class="btn" onclick="setPart(1)">남은 돈</button></div>
    <div class="lb">손절가 · <select id="stopMode" onchange="stopModeSave()" style="font-size:12px"><option value="close">종가가 아래로 끝나면</option><option value="touch">장중에 닿으면</option></select></div>
    <div class="row"><input class="num mono" id="stop" type="number" step="any"><button class="btn" onclick="stopBelow()" title="종가 바로 밑의 내 선(추세선은 오늘 값) × 0.99">선 바로 밑</button></div>
    <div class="kv mono" id="rBox" style="margin-top:8px"></div>
@@ -185,7 +185,7 @@ function stopPcts(rec){ const L = rec.buys || (rec.entry && !oldMulti(rec) ? [{e
 const AMT_DEFAULT = 100;   // 한 번 매수 금액(만 원) 기본값 — AI 어림값, 화면에서 바꿈
 function amtWon(){ const v = parseFloat($('amt').value); return (v > 0 ? v : AMT_DEFAULT) * 10000; }
 function stopModeSave(){ try{ localStorage.setItem('drill_stop_mode', $('stopMode').value); }catch(e){} }
-function amtSave(){ try{ localStorage.setItem('drill_amt', $('amt').value); }catch(e){} if (S) render(); else $('part').value = $('amt').value; loadLog(); }
+function amtSave(){ try{ localStorage.setItem('drill_total', $('amt').value); }catch(e){} if (S) render(); loadLog(); }
 const LOG_ROWS = 50;   // 표에 보여 줄 판 수(합계와 무관)
 let TOT = null;
 let S = null, TOOL = null, PEND = null, LOGS = [];
@@ -207,12 +207,13 @@ function last(){ return S.bars[S.cur]; }
 const curTrade = () => S.trades[S.trades.length - 1];
 // 아직 안 쓴 돈의 비중. 일부 팔면 그만큼 돌아온다(원금 기준).
 function remain(){ return S.pos ? Math.max(0, 1 - tradeCalc(curTrade().ev).cost) : 1; }
+function partSave(){ try{ localStorage.setItem('drill_part', $('part').value); }catch(e){} }
 function partWon(){ const v = parseFloat($('part').value); return v > 0 ? v * 10000 : 0; }
-function setPart(f){ const A = amtWon() / 10000, m = S ? remain() * A : A; $('part').value = +Math.min(m, f * A).toFixed(1); if (S) render(); }
+function setPart(f){ const A = amtWon() / 10000, m = S ? remain() * A : A; if (m < 0.1) return; $('part').value = +Math.min(m, f * A).toFixed(1); partSave(); if (S) render(); }
 const fmtMan = w => (Math.round(w / 1000) / 10).toLocaleString() + '만 원';
 // 들고 있을 때: 지금 더 사면 평균 단가와 손절됐을 때 잃는 돈이 어떻게 되나
-function addNote(p, st, c){ if (!p || S.over) return ''; const w = partWon() / amtWon(), rem = remain(); if (rem < 0.001) return ' · 쓸 돈을 다 넣었어'; if (!(w > 0) || w > rem + 1e-6 || !(st < c)) return '';
-  const x = tradeCalc([...curTrade().ev, {buy: 1, px: c, w, stop: st}], st); return `<br>${fmtMan(w * amtWon())} 더 사면 평균 ${fmt(x.avg)} · 손절되면 ${fmtWon(Math.round(x.pnl * amtWon()))}`; }
+function addNote(p, st, c){ if (!p || S.over) return ''; const w = partWon() / amtWon(), rem = remain(); if (!(w > 0) || !(st < c)) return '';
+  const x = tradeCalc([...curTrade().ev, {buy: 1, px: c, w, stop: st}], st); return `<br>${fmtMan(w * amtWon())} 더 사면 평균 ${fmt(x.avg)} · 손절되면 ${fmtWon(Math.round(x.pnl * amtWon()))}${w > rem + 1e-6 ? ' <span class="bad">(쓸 돈을 넘어)</span>' : ''}`; }
 function render(){
   if (!S) return;
   const b = last(), vr = volRatio(S.bars, S.cur, 20), p = S.pos;
@@ -236,7 +237,7 @@ function render(){
   $('buyBtn').textContent = p ? '추가 매수' : '종가 매수';
   const rows = lineRows(S.lines, S.cur, b[3]);
   $('lineBox').innerHTML = rows.length ? `<div class="lb">내 선 · 현재가에서 거리 (아래 선을 누르면 손절가로)</div><div class="kv mono">` + rows.map(r => `<span${r.v < b[3] ? ` style="cursor:pointer;text-decoration:underline" onclick="stopAt(${r.k})"` : ''}>${fmt(r.v)}${r.trend ? ' (추세선)' : ''}</span><b class="${r.pct >= 0 ? 'up' : 'dn'}">${pct(r.pct)}</b>`).join('') + `</div>` : '';
-  $('buyBtn').disabled = S.over || rem < 0.001; $('moveBtn').disabled = S.over || !p; $('halfBtn').disabled = S.over || !p; $('allBtn').disabled = S.over || !p;
+  $('buyBtn').disabled = S.over; $('moveBtn').disabled = S.over || !p; $('halfBtn').disabled = S.over || !p; $('allBtn').disabled = S.over || !p;
   $('nextBtn').disabled = $('skipBtn').disabled = S.over || S.cur >= S.maxCur; $('endBtn').disabled = S.over;
   draw();
 }
@@ -247,13 +248,12 @@ function doBuy(){
   const b = last(), st = parseFloat($('stop').value), A = amtWon(), rem = remain(), w = partWon() / A;
   if (!(st > 0 && st < b[3])){ alert('손절가를 종가보다 낮게 먼저 넣어 줘'); return; }
   if (!(w > 0)){ alert('이번에 살 돈을 넣어 줘'); return; }
-  if (w > rem + 1e-6){ alert(`남은 돈은 ${fmtMan(rem * A)}이야`); return; }
   const add = !!S.pos;
   if (!add){ S.trades.push({entry: b[3], stop0: st, at: S.cur, sells: [], ev: [], closed: false}); S.pos = {entry: b[3], stop: st, at: S.cur}; S.buyAt = S.cur; }
   const t = curTrade(); t.ev.push({buy: 1, px: b[3], w, stop: st, at: S.cur}); t.entry = S.pos.entry = tradeCalc(t.ev).avg;
   if (add && st !== S.pos.stop) feed(`손절 옮김 → ${fmt(st)}`); S.pos.stop = st;
   feed(add ? `추가 매수 ${fmt(b[3])} · ${fmtMan(w * A)} · 평균 ${fmt(t.entry)}` : `매수 ${fmt(b[3])} · ${fmtMan(w * A)} · 손절 ${fmt(st)} (${pct((st / b[3] - 1) * 100)})`);
-  const left = remain(); if (left > 0.001 && left < w) $('part').value = +(left * A / 10000).toFixed(1);
+  if (w > rem + 1e-6) feed(`처음 정한 ${fmtMan(A)}을 넘겨서 샀어`);
   render();
 }
 function moveStop(){ const st = parseFloat($('stop').value), p = S && S.pos; if (!p) return; if (!(st > 0 && st < last()[3])){ alert('손절은 지금 종가보다 낮아야 해'); return; } p.stop = st; feed(`손절 옮김 → ${fmt(st)}`); render(); }
@@ -378,7 +378,8 @@ $('stop').addEventListener('input', render);
 $('part').addEventListener('input', () => { if (S) render(); });
 window.addEventListener('resize', draw);
 try{ if (localStorage.getItem('drill_stop_mode') === 'touch') $('stopMode').value = 'touch'; }catch(e){}
-try{ const v = parseFloat(localStorage.getItem('drill_amt')); if (v > 0) $('amt').value = $('part').value = v; }catch(e){}
+// v5.516 "쓸 돈 전부"는 옛 drill_amt(한 번 매수 금액)와 뜻이 달라 새 이름으로 저장한다 — 옛 30을 이어받아 첫 매수에 돈이 다 떨어졌다
+try{ const v = parseFloat(localStorage.getItem('drill_total')), q = parseFloat(localStorage.getItem('drill_part')); if (v > 0) $('amt').value = v; if (q > 0) $('part').value = q; }catch(e){}
 draw(); loadLog();
 </script>
 <script src="/static/ui.js?v=5.492" defer></script>

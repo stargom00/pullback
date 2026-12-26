@@ -294,3 +294,10 @@ def test_scaling_matches_share_account():
 
 def test_hold_days_scaled():
     assert _node("holdDays([{at:1, ev:[], closed:true, sells:[{frac:.5,at:4},{frac:1,at:9}]},{at:1, ev:[], closed:false, sells:[{frac:.5,at:4},{frac:.5,at:6}]}])") == [8, None]
+
+
+def test_buy_button_never_disabled_while_playing():
+    """v5.516 — 사용자 "종가매수 버튼이 계속 눌려야돼": 끝난 판에서만 꺼진다. 옛 금액(drill_amt)을 총액으로 이어받지 않는다."""
+    src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
+    assert src.count("$('buyBtn').disabled =") == 1 and "$('buyBtn').disabled = S.over;" in src
+    assert "getItem('drill_amt')" not in src and src.count("'drill_total'") == 2
