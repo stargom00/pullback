@@ -130,6 +130,23 @@ def parse_fred(text: str) -> dict:
     return out
 
 
+def parse_treasury(text: str) -> dict:
+    """미국 재무부 일별 수익률 곡선 CSV(Date,…,"2 Yr",…,"10 Yr",…) → FRED와 같은 열쇠. 모양이 다르면 예외."""
+    rows = list(csv.DictReader(io.StringIO(text.lstrip("\ufeff"))))
+    if not rows or not {"Date", "2 Yr", "10 Yr"} <= set(rows[0]):
+        raise ValueError(f"재무부 모양이 다름: {text[:80]!r}")
+    out = {"DGS2": {}, "DGS10": {}, "T10Y2Y": {}}
+    for r in rows:
+        if not (r["2 Yr"] and r["10 Yr"]):
+            continue
+        m, d, y = r["Date"].split("/")
+        day, a, b = f"{y}-{int(m):02d}-{int(d):02d}", float(r["2 Yr"]), float(r["10 Yr"])
+        out["DGS2"][day], out["DGS10"][day], out["T10Y2Y"][day] = a, b, round(b - a, 2)
+    if not out["DGS2"]:
+        raise ValueError("재무부 값이 0건")
+    return out
+
+
 def _move(s: dict, base: str):
     ds = sorted(d for d in s if d <= base)
     if not ds:

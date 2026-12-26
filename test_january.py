@@ -101,6 +101,11 @@ def test_fred_and_conditions():
     for bad in ("<html>blocked</html>", "observation_date,X\n2026-12-25,.\n", ""):
         with pytest.raises(ValueError):
             jn.parse_fred(bad)
+    t = jn.parse_treasury('Date,"1 Mo","2 Yr","10 Yr"\n12/24/2026,4.4,4.86,5.05\n12/23/2026,4.4,4.84,5.01\n')
+    assert t["T10Y2Y"] == {"2026-12-24": .19, "2026-12-23": .17} and t["DGS2"]["2026-12-24"] == 4.86
+    with pytest.raises(ValueError):
+        jn.parse_treasury("<html>")
+
     def st(sp, y2, oas):
         us = {"T10Y2Y": {"2026-12-24": .19, "2027-01-10": sp}, "DGS2": {"2026-12-24": 4.86, "2027-01-10": y2}, "BAMLC0A0CM": {"2026-12-23": 1.0, "2027-01-08": oas}}
         return [c["state"] for c in jn.conditions(us)]
@@ -121,10 +126,10 @@ def test_server_build(monkeypatch, tmp_path):
     monkeypatch.setattr(app.naver_kr, "fetch_index_history", lambda c, days=0: df(k))
     import requests
     class R:
-        text = "observation_date,X\n2026-12-24,0.19\n"
+        def __init__(self, u): self.text = 'Date,"2 Yr","10 Yr"\n12/24/2026,4.86,5.05\n' if "treasury" in u else "observation_date,X\n2026-12-24,0.9\n"
         def raise_for_status(self): pass
         def json(self): return {"consensusInfo": {"priceTargetMean": "2,920,952"}}
-    monkeypatch.setattr(requests, "get", lambda *a, **kw: R())
+    monkeypatch.setattr(requests, "get", lambda u, **kw: R(u))
     assert "1위 A" in app._january_build_blocking(day) and "4/4" in app._january_us_blocking()
     j = json.loads(asyncio.run(app.january_api()).body)
     assert j["day"] == day and j["months"]["2027-01"]["rows"][0]["name"] == "A" and "tickers" not in j["months"]["2027-01"]["rows"][0]

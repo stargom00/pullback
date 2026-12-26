@@ -5,6 +5,8 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.520 [1월 추적 — 미국 금리를 재무부 공식 CSV로] FRED가 서버 요청에 응답하지 않음(4건 전부 읽기 시간 초과). 회사채 가산금리만 FRED로 남긴다.
+
 v5.519 [1월 추적 /january — 사용자 2026-12-26 하나증권 리포트를 보내며 "1월 국장 관점이야. 공부해" → "응 그리고 우리 시스템이랑 연결해서 추적할수있는건 해서 계속 업데이트해봐."]
   - january.py: 달별 섹터 순위(1월 말 종목 고정) → 1·2등과 꼴찌 2개의 2~3월·4~6월, 리포트 10종목(12-24 기준), 조건 둘(FRED 금리차·회사채 가산금리).
   - 정의·예측 docs/january_track.md(결과 전 고정, 등록부 12-26). 표시·기록 전용. 얼마냐봇 v3.41 `1월`·토요일 주간 리뷰.
@@ -9834,7 +9836,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.519"
+VERSION = "v5.520"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -27203,7 +27205,9 @@ _JANUARY_LOCK = _threading.RLock()
 _january_state = {"running": False, "us_try": 0.0, "us_ok": False}
 JANUARY_US_TTL, JANUARY_US_RETRY = 6 * 3600, 1800            # AI 어림값
 FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv"
-FRED_IDS = ("T10Y2Y", "DGS2", "DGS10", "BAMLC0A0CM")
+FRED_IDS = ("BAMLC0A0CM",)
+TREASURY_CSV = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{y}/all"
+JANUARY_UA = {"User-Agent": "pullback-scanner/5.5 (personal, python-requests)"}
 JANUARY_END = "2027-07-15"                                   # 4~6월이 확정된 뒤 멈춘다
 
 
@@ -27256,9 +27260,23 @@ def _january_us_blocking() -> str:
     import requests
     import january as jn
     got, err = {}, {}
+    with _JANUARY_LOCK:
+        have = (_january_load().get("us") or {}).get("DGS2") or {}
+    years = {datetime.now(KST).year} | ({2026} if jn.PICK_BASE not in have else set())
+    try:                                       # 금리 = 재무부 공식 파일(FRED가 서버 요청에 응답을 안 한 날이 있었다 — 2026-12-26 읽기 시간 초과)
+        for y in sorted(years):
+            r = requests.get(TREASURY_CSV.format(y=y), params={"type": "daily_treasury_yield_curve", "field_tdr_date_value": y, "_format": "csv"},
+                             headers=JANUARY_UA, timeout=25)
+            r.raise_for_status()
+            if y > 2026 and not r.text.strip():      # 새해 첫 며칠은 파일이 비어 있을 수 있다
+                continue
+            for k, v in jn.parse_treasury(r.text).items():
+                got.setdefault(k, {}).update(v)
+    except Exception as e:
+        err["금리"] = f"{type(e).__name__}: {str(e)[:160]}"
     for sid in FRED_IDS:
         try:
-            r = requests.get(FRED_CSV, params={"id": sid, "cosd": "2026-12-01"}, headers={"User-Agent": "Mozilla/5.0"}, timeout=25)
+            r = requests.get(FRED_CSV, params={"id": sid, "cosd": "2026-12-01"}, headers=JANUARY_UA, timeout=25)
             r.raise_for_status()
             got[sid] = jn.parse_fred(r.text)
         except Exception as e:
@@ -27271,7 +27289,7 @@ def _january_us_blocking() -> str:
         st.update(us=us, us_error=err or None, us_at=datetime.now(KST).isoformat(timespec="seconds"))
         _json_write_atomic(JANUARY_PATH, st)
     _january_state["us_ok"] = not err
-    return f"미국 자료 {len(got)}/{len(FRED_IDS)}개" + (f" · 실패 {err}" if err else "")
+    return f"미국 자료 {len(got)}/{3 + len(FRED_IDS)}개" + (f" · 실패 {err}" if err else "")
 
 
 async def _maybe_january():
