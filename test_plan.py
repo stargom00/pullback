@@ -30,7 +30,7 @@ def test_hub_trimmed():
     assert main.count('<a class="t" ') == 4 and main.count('class="tl"') == 28 and main.count('<div class="grp ') == 4
     grp = main.split('<div class="grp ')[1:]
     assert [g.count('class="tl"') for g in grp] == [7, 7, 7, 7]                      # 맥에서 한 묶음이 한 줄
-    for page in ("/pulls", "/pick", "/diary", "/track", "/watch", "/market#calendar", "/market#top30", "/screen", "/screen#tmr", "/near", "/drill", "/lynch", "/replay", "/mock", "/compare"):
+    for page in ("/pulls", "/pick", "/diary", "/track", "/watch", "/market#calendar", "/market#top30", "/screen", "/screen#tmr", "/near", "/drill", "/lynch", "/replay", "/mock", "/chart"):
         assert main.count(f'class="tl" href="{page}"') == 1, page
     for stopped in ("tab=종가베팅", "tab=돌파\"", "tab=US눌림목", "tab=저점일지"):
         assert stopped not in main and stopped in more, stopped

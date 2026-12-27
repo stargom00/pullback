@@ -1,10 +1,10 @@
 /* v5.410(v5.411 스캐너 설명 접기 추가) 공통 화면 틀 — 사용자 2026-12-03 "간결하고 한눈에 보기쉽게, 메뉴도 찾기쉽게 … 아이폰 화면처럼 … 서로 연결".
-   모든 페이지 아래에 같은 탭 4칸(홈·종목·내 선·일지), 설명 글은 ⓘ로 접기, 국장 종목 이름 옆에 "종목" 칩(→ /company).
+   모든 페이지 아래에 같은 탭 4칸(홈·종목·내 선·일지), 설명 글은 ⓘ로 접기, 국장 종목 이름 옆에 "종목" 칩(→ /chart, v5.530).
    <script src="/static/ui.js" defer></script> 한 줄로 붙인다. <body data-ui-help>면 .help 글을 ⓘ 버튼으로 접는다. */
 (function () {
   const TABS = [
     ['/hub', '홈', 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10'],
-    ['/company', '종목', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5'],
+    ['/chart', '종목', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5'],
     ['/track', '내 선', 'M4 20L20 4M4 14l6 6M14 4l6 6'],
     ['/diary', '일지', 'M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M10 8h5M10 12h5'],
   ];
@@ -138,7 +138,7 @@ body.ui-has-steps{padding-bottom:calc(128px + env(safe-area-inset-bottom,0px))!i
   }
   window.uiCoToChart = coToChart;
   function nameLinks(root) {
-    if (location.pathname === '/company') return;
+    if (location.pathname === '/company' || location.pathname === '/chart') return;
     (root || document).querySelectorAll('a[href^="/company?q="]').forEach(a => {
       if (a.dataset.uiCo || a.classList.contains('ui-co')) return;
       a.dataset.uiCo = '1';
@@ -147,22 +147,22 @@ body.ui-has-steps{padding-bottom:calc(128px + env(safe-area-inset-bottom,0px))!i
       a.href = r.chart; a.target = '_blank'; a.rel = 'noopener';
       a.title = '트레이딩뷰 차트';
       const c = document.createElement('a');
-      c.className = 'ui-co'; c.href = '/company?q=' + r.code; c.textContent = '종목';
-      c.title = '종목 페이지 — 지지·저항·실적·섹터';
+      c.className = 'ui-co'; c.href = '/chart?q=' + r.code; c.textContent = '종목';
+      c.title = '종목 한 화면 — 차트·계획·내 기록·회사';
       c.addEventListener('click', e => e.stopPropagation());
       a.insertAdjacentElement('afterend', c);
     });
   }
   function chips(root) {
-    if (location.pathname === '/company') return;
+    if (location.pathname === '/company' || location.pathname === '/chart') return;
     (root || document).querySelectorAll('a[href*="symbol=KRX"]').forEach(a => {
       if (a.dataset.uiCo || a.classList.contains('ui-co') || a.classList.contains('mc') || a.classList.contains('ui-nochip')) return;
       const code = krCode(a.getAttribute('href'));
       a.dataset.uiCo = '1';
       if (!code || !a.textContent.trim() || /트레이딩뷰|차트|TradingView/i.test(a.textContent)) return;
       const c = document.createElement('a');
-      c.className = 'ui-co'; c.href = '/company?q=' + code; c.textContent = '종목';
-      c.title = '종목 페이지 — 지지·저항·실적·섹터';
+      c.className = 'ui-co'; c.href = '/chart?q=' + code; c.textContent = '종목';
+      c.title = '종목 한 화면 — 차트·계획·내 기록·회사';
       c.addEventListener('click', e => e.stopPropagation());
       a.insertAdjacentElement('afterend', c);
     });
@@ -196,7 +196,7 @@ body.ui-has-steps{padding-bottom:calc(128px + env(safe-area-inset-bottom,0px))!i
       : { count, text: j.score.done === j.score.total ? '오늘 할 일 끝!' : '여기까지 끝', btn: '홈으로', href: '/hub' };
   }
   async function steps() {
-    if (['/', '/hub'].includes(location.pathname)) return;
+    if (['/', '/hub', '/chart'].includes(location.pathname)) return;
     let el = null, last = '';
     async function paint() {
       if (document.hidden) return;

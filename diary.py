@@ -97,6 +97,9 @@ def clean(b: dict, today: str) -> "tuple[dict | None, str | None]":
            "sell_mood": mood(b.get("sell_mood")) if sells else None,
            "sell_reasons": [r for r in SELL_REASONS if r in (b.get("sell_reasons") or [])] if sells else [],
            "sell_why": text("sell_why") if sells else "", "photos": photos}
+    pid = b.get("plan_id")                                     # v5.530 /chart 계획에서 온 거래 — 계획과 실제를 견주는 열쇠
+    if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0:
+        rec["plan_id"] = pid
     return (None, err) if (err := calc(rec).get("error")) else (rec, None)
 
 

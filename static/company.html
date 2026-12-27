@@ -210,7 +210,8 @@ async function go(ev){if(ev)ev.preventDefault();const q=$('q').value.trim();if(!
   $('msg').textContent='불러오는 중…';history.replaceState(null,'','?q='+encodeURIComponent(q)+location.hash);
   try{const [r,lr]=await Promise.all([fetch('/api/company?q='+encodeURIComponent(q)),fetch('/api/leaders').catch(()=>null)]);const j=await r.json();let lead=null;try{const lj=lr&&await lr.json();lead=lj&&lj.ok?leadRank(lj.snapshot,j.code):null}catch(e){}if(!j.ok){$('msg').textContent=j.error||'실패';$('out').innerHTML='';return}
     $('msg').textContent='';CUR=j;$('out').innerHTML=pageHTML(j,lead);loadWatch();loadBiz(j.code,j.name,j.industry&&j.industry.name);if(location.hash==='#sr'){const d=document.getElementById('more'),e=document.getElementById('sr');if(d)d.open=true;if(e)e.scrollIntoView()}}catch(e){$('msg').textContent='불러오지 못했어: '+e.message}}
+if(new URLSearchParams(location.search).get('embed')==='1'&&top!==window){$('f').style.display=document.querySelector('.top').style.display='none'}      // v5.530 /chart 안의 회사 탭
 const q0=new URLSearchParams(location.search).get('q');if(q0){$('q').value=q0;go()}
 </script>
-<script src="/static/ui.js?v=5.529" defer></script>
+<script src="/static/ui.js?v=5.530" defer></script>
 </body></html>

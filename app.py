@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.530 [종목 한 화면 /chart: 차트 위에서 계획 짜고 일지로 — 사용자 2026-12-27 "니가 이걸해주면 매매일지나 매매계획짜기가 더 수월해줄거같은데" → "시스템이 모두 연결되게 해야되는걸 잊지마. 그게 제일 중요해. 각자가 따로놀면 아무의미없음"]
+  - static/chart.html(TradingView Lightweight Charts 5.4.0, Apache 2.0, static/vendor) + trade_plan.py · stock_chart.py. 살 자리·손절·팔 자리를 끌어서 정하면 손익비·평균·잃는 돈 계산.
+  - plans.json(rev 저장) · GET /api/plans · PUT/DELETE /api/plans/{id} · GET /api/stock-chart · GET /api/my-stocks. 일지 기록에 plan_id → 계획과 실제. 살아 있는 계획 가격은 /api/track-lines?prices=0에 수평선으로 실려 봇이 알린다.
+  - 모든 화면의 "종목" 칩과 아래 탭 "종목"이 /chart로 간다(회사 정보는 그 안의 탭).
+
 v5.529 [오늘 할 일 전부 체크리스트로 · 한 달 공부 /study — 사용자 2026-12-27 "많은건 괜찮아. 내가 해야할일들을 정리가 안되서 자꾸 놓치는거야 … 공부도 넣었어? … 앞으로 한달동안 공부를 많이할꺼고, 장을 보는 눈을 키우는게 목표야"]
   - /hub: 세 개만 보이던 것을 되돌려 세 묶음(아침·공부·장 끝나고)을 전부 체크리스트로. 때 지난 것은 "놓침". routine.py order/missed.
   - study.py 한 달 수업 24개(12-28~01-23, 토 시험, 일 밀린 것) · study_log.json · GET /api/study · POST /api/study/answer. 답은 21:00 [check-feed] 줄로 밤 근거 체크가 읽는다.
@@ -9638,6 +9643,7 @@ _SYNC_TOKEN_GATED_PATHS = {"/api/positions/sync", "/api/positions/sync_error"}
 # 여기 없는 경로(예: POST /api/moneyflow/{market}/run)는 봇이 안 쓰므로
 # 의도적으로 제외, 세션 쿠키 없이는 여전히 막힘.
 _BOT_READ_EXACT_PATHS = {
+    "/api/plans",               # v5.530 매매 계획(GET만)
     "/api/study",               # v5.529 한 달 공부(GET만)
     "/api/routine",             # v5.527 오늘 할 일(GET만 — 체크는 로그인 필요)
     "/api/pull-notes",          # v5.526 눌림 판단(GET만)
@@ -9873,7 +9879,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.529"
+VERSION = "v5.530"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14236,6 +14242,7 @@ async def _scheduler_loop():
             _daily_backup(LP_FLOOR_PATH, "lowpoint_floor", lock=_LP_WATCH_LOCK)       # v5.365 저점관리(쌓이는 전환 기록)
             _daily_backup(LP_INTEREST_PATH, "lowpoint_interest", lock=_LP_INTEREST_LOCK)   # v5.328 관심 추적
             _daily_backup(LP_RANK_PATH, "lowpoint_rankings", lock=_LP_RANK_LOCK)   # v5.341 순위
+            _daily_backup(PLANS_PATH, "plans", lock=_PLANS_LOCK)   # v5.530 매매 계획
             _daily_backup(STUDY_LOG_PATH, "study_log", lock=_STUDY_LOCK)   # v5.529 한 달 공부 답
             _daily_backup(ROUTINE_LOG_PATH, "routine_log", lock=_ROUTINE_LOCK)   # v5.527 오늘 할 일
             _daily_backup(PULL_NOTES_PATH, "pull_notes", lock=_PULL_NOTES_LOCK)   # v5.526 눌림 판단
@@ -23120,7 +23127,12 @@ async def track_lines_list(prices: int = 1):
                 n_px_fail += 1
             out.append({**x, "view": tl.view_row(x, close, day or today)})
     else:
-        out = lines
+        import trade_plan
+        try:                                    # v5.530 봇에게만: 살아 있는 매매 계획의 가격을 수평선으로 같이(저장 안 함)
+            out = lines + trade_plan.alert_lines(_plans_view()[0])
+        except (OSError, ValueError, KeyError) as e:
+            print(f"[plans] ⚠️ 계획 가격을 봇에 못 넘김: {type(e).__name__}: {e}", flush=True)
+            out = lines
     return JSONResponse(_clean_nan({"ok": True, "lines": out, "n": len(out), "n_price_failed": n_px_fail,
                                     "near_pct": tl.NEAR_PCT, "labels": tl.LABELS}))
 
@@ -24881,7 +24893,10 @@ async def _maybe_check_feed():
             return
         since = st.get("at") or (now - timedelta(days=cf.FIRST_DAYS)).isoformat(timespec="seconds")
         rows = [cf.pick_row(r) for r in _one_pick_load()["records"].values()]
-        rows += [cf.trade_row(r, diary.calc(r), diary.MOODS) for r in _rec_list_load(DIARY_PATH) if r.get("kind") != "note"]
+        import trade_plan
+        plans = {p["id"]: p for p in _rec_list_load(PLANS_PATH)}      # v5.530 계획과 실제를 견주게 계획도 같이
+        rows += [{**cf.trade_row(r, diary.calc(r), diary.MOODS), **({"plan": trade_plan.feed(plans[r["plan_id"]])} if r.get("plan_id") in plans else {})}
+                 for r in _rec_list_load(DIARY_PATH) if r.get("kind") != "note"]
         rows += [cf.study_row(int(k), a) for k, a in _study_load().items()]      # v5.529
         for x in cf.lines(rows, since, today):
             print(x, flush=True)
@@ -25000,6 +25015,214 @@ async def one_pick_review(request: Request):
 @app.get("/pick")
 async def one_pick_page():
     return FileResponse("static/pick.html", headers=_NO_CACHE_HEADERS)
+
+
+# ── v5.530 종목 한 화면 /chart · 매매 계획 — trade_plan.py · stock_chart.py ─────────────────────
+# 연결이 이 기능의 목적이다: 차트·내 선·일지·원픽·눌림 판단·관찰을 종목 코드 하나로 모으고, 계획 → 일지 → 비교 → 봇 알림으로 잇는다.
+PLANS_PATH = _resolve_persistent_path("plans.json")
+PLANS_DELETE_LOG_PATH = os.path.join(os.path.dirname(PLANS_PATH), "plans_deletions.log")
+_PLANS_LOCK = _threading.RLock()
+_STOCK_BARS_CACHE: dict = {}          # {ticker: (ts, df)}
+STOCK_BARS_TTL = 120
+
+
+def _plans_view() -> "tuple[list, list]":
+    """(계획들 — 일지에서 읽은 상태 포함, 일지 거래들 — calc 포함)."""
+    import trade_plan
+    trades = [_diary_view(r) for r in _rec_list_load(DIARY_PATH) if r.get("kind") != "note"]
+    with _PLANS_LOCK:
+        plans = _rec_list_load(PLANS_PATH)
+    return [trade_plan.view(p, trades) for p in plans], trades
+
+
+def _stock_find_blocking(q: str) -> dict:
+    """이름·코드·미장 티커 → {code, name, mkt, ticker} (ticker는 국장이면 .KS/.KQ까지)."""
+    r = _diary_find_blocking(q)
+    if not r.get("ok"):
+        return r
+    if r["mkt"] == "US":
+        return {**r, "ticker": r["code"].replace(".", "-")}
+    k = _compare_resolve(r["code"])
+    return {"ok": False, "error": k["error"]} if k.get("error") else {**r, "ticker": k["ticker"]}
+
+
+def _stock_bars_blocking(ticker: str, mkt: str):
+    """10년 일봉(오늘 진행 중인 봉 포함). 국장 naver 통합, 미장 배당 미조정(일지에 적는 실제 체결가와 비교)."""
+    hit = _STOCK_BARS_CACHE.get(ticker)
+    if hit and time.time() - hit[0] < STOCK_BARS_TTL:
+        return hit[1]
+    if mkt == "KR":
+        df = naver_kr.fetch_history(ticker, days=3700)
+    else:
+        df = yf.Ticker(ticker).history(period="10y", interval="1d", auto_adjust=False)
+    # 화면용이라 거래정지 앞의 봉도 남긴다(_downcast는 앞을 통째로 버린다 — 유니온머티리얼 29봉). OHLC가 0인 정지일 봉만 뺀다. ATR·지지저항은 따로 _downcast한다
+    if df is not None and len(df):
+        df = df[(df[["Open", "High", "Low", "Close"]].fillna(0) > 0).all(axis=1)]
+    if df is None or not len(df):
+        return None
+    if len(_STOCK_BARS_CACHE) > 40:
+        _STOCK_BARS_CACHE.clear()
+    _STOCK_BARS_CACHE[ticker] = (time.time(), df)
+    return df
+
+
+def _stock_mine(code: str, days: list, errors: list) -> dict:
+    """이 종목에 대해 내가 남긴 것 전부. 하나를 못 읽으면 그것만 비우고 errors에 이름을 남긴다."""
+    import stock_chart as sc
+    import track_lines as tl
+    base = lambda t: str(t or "").upper().split(".")[0]      # noqa: E731
+
+    def safe(name, f, empty):
+        try:
+            return f()
+        except (OSError, ValueError, KeyError) as e:
+            errors.append(name)
+            print(f"[stock-chart] ⚠️ {name} 읽기 실패: {type(e).__name__}: {e}", flush=True)
+            return empty
+    plans, trades = safe("계획과 일지", _plans_view, ([], []))
+    mine = [t for t in trades if t["code"] == code]
+    notes = safe("일지 글", lambda: [r for r in _rec_list_load(DIARY_PATH) if r.get("kind") == "note" and r.get("code") == code], [])
+    rows = safe("내 선", lambda: [x for x in _track_lines_load() if base(x.get("ticker")) == code and x.get("status") != "종료"], [])
+    picks = safe("원픽", lambda: [r for r in _one_pick_load()["records"].values() if r.get("code") == code], [])
+    pulls = safe("눌림 판단", lambda: [n for n in _pull_notes_load()["notes"] if n.get("code") == code], [])
+    watch = safe("관찰", lambda: next((x for x in _rec_list_load(WATCH_LIST_PATH) if base(x.get("ticker")) == code), None), None)
+    return {"plans": sorted((p for p in plans if p["code"] == code), key=lambda p: -p["id"]), "trades": mine, "marks": sc.marks(mine, days),
+            "notes": [{k: n.get(k) for k in ("id", "d", "tag", "text")} for n in notes][-20:], "lines": sc.lines(rows, days, tl.line_value),
+            "picks": [{k: r.get(k) for k in ("day", "why", "reasons", "wrong_px", "base")} for r in picks][-10:], "pulls": pulls[-10:], "watch": watch}
+
+
+def _stock_chart_blocking(q: str, tf: str) -> dict:
+    import diary
+    import stock_chart as sc
+    r = _stock_find_blocking(q)
+    if not r.get("ok"):
+        return r
+    try:
+        df = _stock_bars_blocking(r["ticker"], r["mkt"])
+    except Exception as e:
+        print(f"[stock-chart] {r['ticker']} 일봉 실패: {type(e).__name__}: {e}", flush=True)
+        df = None
+    if df is None:
+        return {"ok": False, "error": f"{r['name']} 가격을 못 받았어요. 잠시 뒤 다시 열어 주세요."}
+    _lp_watch_mod()                     # scripts/screens를 sys.path에(stock_chart가 lowpoint를 쓴다)
+    import sr_now
+    body = sc.payload(df, tf)
+    through = _lp_watch_mod().confirmed_through(r["mkt"], datetime.now(KST).isoformat())
+    done = df[[str(i)[:10] <= through for i in df.index]]
+    done = _downcast(done) if len(done) else done
+    atr = diary.atr([(str(i)[:10], float(x.High), float(x.Low), float(x.Close)) for i, x in done.tail(400).iterrows()]) if len(done) else None
+    sr = sr_now.analyze(done) if len(done) else {"error": "확정 봉 없음"}
+    zone = lambda L: [{"lo": z["lo"], "hi": z["hi"]} for z in L or []][:2]      # noqa: E731
+    days, errors = [b[0] for b in body["bars"]] + body["future"], []
+    out = {"ok": True, **{k: r.get(k) for k in ("code", "name", "mkt", "ticker", "candidates")}, **body, "atr": atr, "through": through, "prev": float(df["Close"].iloc[-2]) if len(df) > 1 else None,
+           "sr": {"up": zone(sr.get("resistance")), "dn": zone(sr.get("support"))}, "mine": _stock_mine(r["code"], days, errors), "errors": errors}
+    out["mine"]["marks"] = [m for m in out["mine"]["marks"] if m["t"] <= body["bars"][-1][0]] if body["bars"] else []
+    out["tag"] = (_with_tags([{"code": r["code"], "ticker": r["ticker"]}]) or [{}])[0].get("tag") if r["mkt"] == "KR" else None
+    return out
+
+
+@app.get("/api/stock-chart")
+async def stock_chart_api(q: str = "", tf: str = "D"):
+    """종목 한 화면(GET·읽기 전용) — 봉·지표·ATR·지지저항과 이 종목에 내가 남긴 것 전부."""
+    if tf not in ("D", "W", "M") or not q.strip():
+        return JSONResponse({"ok": False, "error": "종목 이름이나 코드를 넣어 주세요"}, status_code=400)
+    return JSONResponse(_clean_nan(await asyncio.get_event_loop().run_in_executor(_executor, _stock_chart_blocking, q.strip(), tf)))
+
+
+@app.get("/api/my-stocks")
+async def my_stocks_api():
+    """내 종목 모음(GET·읽기 전용) — 보유(일지)·계획·관찰·최근 원픽·내 선을 종목 하나에 한 줄로."""
+    out, errors = {}, []
+    base = lambda t: str(t or "").upper().split(".")[0]      # noqa: E731
+
+    def put(code, name, badge, **kw):
+        if code:
+            x = out.setdefault(code, {"code": code, "name": name or code, "badges": []})
+            if badge not in x["badges"]:
+                x["badges"].append(badge)
+            x.update(kw)
+    def held():
+        plans, trades = _plans_view()
+        for t in trades:
+            if t["calc"].get("open_qty"):
+                put(t["code"], t["name"], "보유", avg=t["calc"]["avg"])
+        for p in sorted(plans, key=lambda p: -p["id"]):
+            if p["state"] == "계획":
+                put(p["code"], p["name"], "계획", plan_buy=p["buys"][0]["px"])
+    def rest(path, badge):
+        return lambda: [put(base(x.get("ticker")), x.get("name"), badge) for x in _rec_list_load(path) if x.get("status") != "종료"]
+    def picks():
+        R = _one_pick_load()["records"]
+        for d in sorted(R)[-5:]:
+            put(R[d].get("code"), R[d].get("name"), "원픽")
+    for name, f in (("일지와 계획", held), ("원픽", picks), ("관찰", rest(WATCH_LIST_PATH, "관찰")), ("내 선", rest(TRACK_LINES_PATH, "내 선"))):
+        try:
+            f()
+        except (OSError, ValueError, KeyError) as e:
+            errors.append(name)
+            print(f"[my-stocks] ⚠️ {name} 읽기 실패: {type(e).__name__}: {e}", flush=True)
+    rank = {"보유": 0, "계획": 1, "원픽": 2, "관찰": 3, "내 선": 4}
+    return JSONResponse(_clean_nan({"ok": True, "items": sorted(out.values(), key=lambda x: min(rank[b] for b in x["badges"])), "errors": errors}))
+
+
+@app.get("/api/plans")
+async def plans_get():
+    """매매 계획 전부(GET·읽기 전용), 최근 것부터. 상태는 일지에서 읽는다."""
+    try:
+        return JSONResponse(_clean_nan({"ok": True, "plans": sorted(_plans_view()[0], key=lambda p: -p["id"])}))
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"계획 읽기 실패: {e}"}, status_code=500)
+
+
+@app.put("/api/plans/{rid}")
+async def plan_put(rid: int, request: Request):
+    """계획 한 건 만들기/고치기(로그인 필요). body {record: {code, buys, stop, targets, budget, why, fib, dropped}, base_rev} — 낡은 rev는 409."""
+    import trade_plan
+    b = await _json_dict(request)
+    if not isinstance(b.get("record"), dict) or rid <= 0:
+        return JSONResponse({"ok": False, "error": "저장할 계획이 없어요"}, status_code=400)
+    val, err = trade_plan.clean(b["record"])
+    if err:
+        return JSONResponse({"ok": False, "error": err}, status_code=400)
+    s = await asyncio.get_event_loop().run_in_executor(_executor, _stock_find_blocking, str(b["record"].get("code") or ""))
+    if not s.get("ok"):
+        return JSONResponse({"ok": False, "error": s.get("error")}, status_code=400)
+    with _PLANS_LOCK:
+        try:
+            recs = _rec_list_load(PLANS_PATH)
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"읽기 실패(저장 안 함): {e}"}, status_code=500)
+        old = next((r for r in recs if r.get("id") == rid), None)
+        if old and old["code"] != s["code"]:
+            return JSONResponse({"ok": False, "error": "다른 종목의 계획이에요"}, status_code=400)
+        if old and any(r.get("plan_id") == rid for r in _rec_list_load(DIARY_PATH)):      # 산 뒤에 계획을 고치면 계획과 실제를 견줄 수 없다
+            return JSONResponse({"ok": False, "error": "이미 산 계획은 고칠 수 없어요. 손절을 옮기려면 일지에서 고쳐 주세요."}, status_code=409)
+        rec = {"id": rid, **{k: s[k] for k in ("code", "name", "mkt", "ticker")}, "created_at": (old or {}).get("created_at") or _now_iso(), **val}
+        status, payload, changed = _rev_store_put(recs, rid, rec, b.get("base_rev"))
+        if changed:
+            _rec_list_write(PLANS_PATH, recs)
+    return JSONResponse(_clean_nan(payload), status_code=status)
+
+
+@app.delete("/api/plans/{rid}")
+async def plan_delete(rid: int, request: Request):
+    with _PLANS_LOCK:
+        try:
+            recs = _rec_list_load(PLANS_PATH)
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"읽기 실패: {e}"}, status_code=500)
+        idx = next((i for i, r in enumerate(recs) if r.get("id") == rid), None)
+        if idx is None:
+            return JSONResponse({"ok": True, "already_gone": True})
+        removed = recs.pop(idx)
+        _rec_list_write(PLANS_PATH, recs)
+        _rev_store_delete_log(PLANS_DELETE_LOG_PATH, rid, request, removed, "plans")
+    return JSONResponse({"ok": True, "deleted": rid})
+
+
+@app.get("/chart")
+async def chart_page():
+    return FileResponse("static/chart.html", headers=_NO_CACHE_HEADERS)
 
 
 # ── v5.492 매매일지 /diary — diary.py ─────────────────────────────────────────────

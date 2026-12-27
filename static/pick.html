@@ -109,7 +109,11 @@ async function load(){try{const r=await fetch('/api/one-pick',{cache:'no-store'}
   $('now').hidden=!J.live;$('now').innerHTML=nowHtml(J.live);
   const rows=J.records;$('list').className=rows.length?'':'mut';$('list').innerHTML=rows.length?rows.map(recHtml).join(''):'아직 없어요. 오늘 첫 종목을 골라 보세요.';
   $('stBox').hidden=!J.stats.n;$('st').innerHTML=statHtml(J.stats)}
-load();
+// v5.530 /chart 계획에서 원픽으로 — 종목·이유·틀린 자리를 이어받는다(저장은 직접 누른다)
+(async()=>{const id=+new URLSearchParams(location.search).get('plan');await load();if(!id)return;history.replaceState(null,'','/pick');
+  if(!J||!J.window){$('win').textContent+=' 계획은 저장돼 있으니 그때 차트 화면에서 다시 눌러 주세요.';return}
+  try{const j=await (await fetch('/api/plans')).json(),x=j.ok&&j.plans.find(x=>x.id===id);if(!x)throw new Error('그 계획이 없어요');dirty=true;$('q').value=x.code;$('why').value=x.why||'';$('wp').value=Math.round(x.stop);look()}
+  catch(e){$('sm').className='msg bad';$('sm').textContent='계획을 못 가져왔어요: '+e.message}})();
 </script>
-<script src="/static/ui.js?v=5.529" defer></script>
+<script src="/static/ui.js?v=5.530" defer></script>
 </body></html>
