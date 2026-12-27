@@ -1,8 +1,9 @@
-"""v5.527 오늘 할 일 — 하루 루틴 한 목록(순수 함수, 네트워크·파일 없음).
+"""v5.527~528 오늘 할 일 — 하루 루틴 한 목록(순수 함수, 네트워크·파일 없음).
 사용자 2026-12-27 "매일 스케쥴로 내가 뭘해야하는지 테스크를 만들어봐. 만들어놓은게 많아서 헷갈리고있어 … 매일 루틴을 만들어서 나에게 보여줘. 만들어놓은걸 어떻게 공부하고 활용해야할지 연구해봐".
 
 - 시간은 최근 7일 접속 기록에 맞췄다: 07~17시(KST)에만 열었고 15~16시가 가장 많다. 18시 뒤엔 거의 안 열어서 저녁 할 일은 없다(봇만 정리해 보낸다).
 - 하루 세 묶음(장 시작 전 · 장 끝나고 · 공부), 바쁜 날은 ★ 세 개만. 셋 다 "먼저 판단하고 나중에 답을 받는" 일이다.
+- v5.528(2026-12-27 "글로 장황하게 써있어서 정리가 안됨 … 쉽게 루틴을 이어갈 수 잇는 효과적인 방법"): 화면·봇에는 ★ 세 개(core)만 짧은 이름(short)으로, 장 끝나고 한 자리에서 이어서. 나머지는 "시간 남으면"에 접는다.
 - 되도록 저절로 체크된다: auto = 그날 기록이 있으면 끝, open = 그 화면을 열면 끝, check = 손으로.
 - 홈(/hub)과 얼마냐봇이 이 목록 하나를 같이 쓴다. 할 일을 바꿀 때는 여기만. 분(min)·판 수는 Claude 어림값."""
 from __future__ import annotations
@@ -13,8 +14,12 @@ DRILL_N = 3
 KEEP_DAYS = 400
 
 
+SHORT = {"pulls": "눌림 판단", "pick": "원픽 고르기", "diary": "일지 한 줄", "drill": f"돌파 연습 {DRILL_N}판", "replay": "1분봉 1판", "company": "회사 하나 보기", "track": "내 선 정리",
+         "week": "채점표 보기", "cal": "강했던 섹터", "think": "기사 하나", "cands": "볼 종목 3개", "top30": "돈 몰린 곳", "report": "주간 결과 읽기", "nextweek": "다음 주 섹터 하나"}
+
+
 def _t(id_, title, how, href, mins, by, core=False, need=1):
-    return {"id": id_, "title": title, "how": how, "href": href, "min": mins, "by": by, "core": core, "need": need}
+    return {"id": id_, "short": SHORT[id_], "title": title, "how": how, "href": href, "min": mins, "by": by, "core": core, "need": need}
 
 
 PULLS = _t("pulls", "눌림 종목에 살 만함 / 아님", "이유 한 줄까지. 결과는 5일 뒤 저절로 채점돼요", "/pulls", 5, "auto", True)

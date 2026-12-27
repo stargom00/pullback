@@ -31,7 +31,12 @@ a.ui-co:hover{opacity:1}
 .ui-tabbar a.ui-tvapp.on2{color:var(--n-accent,var(--accent,#1d6b58));font-weight:700}
 .ui-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom,0px));z-index:99;
   background:#1b2320;color:#fff;font:13px/1.45 'IBM Plex Sans KR',-apple-system,sans-serif;padding:9px 14px;border-radius:10px;
-  max-width:90vw;box-shadow:0 4px 14px rgba(0,0,0,.25)}`;
+  max-width:90vw;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.ui-steps{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:89;display:flex;align-items:center;gap:10px;
+  width:min(440px,calc(100vw - 20px));box-sizing:border-box;padding:8px 8px 8px 14px;border-radius:14px;background:#17262b;color:#fff;font:600 14px/1.3 'IBM Plex Sans KR',-apple-system,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.28)}
+.ui-steps span{flex:1;min-width:0}.ui-steps i{font-style:normal;margin-right:8px;letter-spacing:3px;color:#7fd6bb}
+.ui-steps button{font:inherit;border:0;border-radius:10px;padding:9px 14px;background:#7fd6bb;color:#10231d;cursor:pointer;white-space:nowrap}
+body.ui-has-steps{padding-bottom:calc(128px + env(safe-area-inset-bottom,0px))!important}`;
 
   function current() {
     const p = location.pathname, h = decodeURIComponent(location.hash || '');
@@ -176,6 +181,50 @@ a.ui-co:hover{opacity:1}
       else location.href = url;
     });
   }
+  // v5.528 오늘 할 일 이어가기 — 하루 세 개(core) 화면에서 끝내면 바로 다음 것으로. 홈으로 돌아가 찾지 않아도 되게.
+  // 순수 함수(test_routine.py가 node로 실행): /api/routine 답 + 지금 경로 → 줄에 넣을 것, 없으면 null
+  function stepBar(j, path) {
+    if (!j || !j.ok || (j.trading && j.min < 930)) return null;
+    const core = j.blocks.flatMap(b => b.tasks).filter(t => t.core), cur = core.find(t => t.href.split('#')[0] === path);
+    if (!cur) return null;
+    const next = core.find(t => !t.done && t !== cur), dots = core.map(t => t.done ? '●' : '○').join('');
+    if (!cur.done) return { dots, text: cur.short, btn: '했어요', check: cur.id };
+    return next ? { dots, text: cur.short + ' 끝', btn: '다음: ' + next.short, href: next.href } : { dots, text: '오늘 끝! 쉬어도 돼요', btn: '홈으로', href: '/hub' };
+  }
+  async function steps() {
+    if (!['/pulls', '/pick', '/diary', '/market'].includes(location.pathname)) return;
+    let el = null, last = '';
+    async function paint() {
+      if (document.hidden) return;
+      let s;
+      try { s = stepBar(await (await fetch('/api/routine', { cache: 'no-store' })).json(), location.pathname); } catch (e) { return; }
+      const key = JSON.stringify(s);
+      if (key === last) return;
+      last = key;
+      if (el) el.remove();
+      el = null;
+      document.body.classList.toggle('ui-has-steps', !!s);
+      if (!s) return;
+      el = document.createElement('div');
+      el.className = 'ui-steps'; el.setAttribute('role', 'status');
+      const t = document.createElement('span'), d = document.createElement('i'), b = document.createElement('button');
+      d.textContent = s.dots; t.append(d, s.text); b.type = 'button'; b.textContent = s.btn;
+      b.onclick = async () => {
+        b.disabled = true;
+        if (s.check) {
+          try {
+            const j = await (await fetch('/api/routine/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: s.check, on: true }) })).json();
+            if (!j.ok) throw new Error(j.error);
+          } catch (e) { b.disabled = false; toast('체크를 저장 못 했어요'); return; }
+          last = ''; paint(); return;      // 바로 넘기지 않는다 — 쓰던 글이 있으면 잃는다
+        }
+        location.href = s.href;
+      };
+      el.append(t, b); document.body.appendChild(el);
+    }
+    paint(); setInterval(paint, 8000);
+    document.addEventListener('visibilitychange', paint);
+  }
   function start() {
     const st = document.createElement('style');
     st.textContent = css;
@@ -184,6 +233,7 @@ a.ui-co:hover{opacity:1}
     const embed = new URLSearchParams(location.search).get('embed') === '1' && window.top !== window;
     if (embed) { const base = document.createElement('base'); base.target = '_top'; document.head.appendChild(base); }
     else tabbar();
+    if (!embed) steps();
     helpToggle();
     tvAppClicks();
     byName();

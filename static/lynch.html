@@ -155,5 +155,5 @@ let scored=false;
 function tab(t){['think','score'].forEach(k=>document.getElementById('p-'+k).hidden=k!==t);document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));history.replaceState(null,'','#'+t);if(t==='think')growAll();if(t==='score'&&!scored){scored=true;load()}}
 tab(location.hash==='#score'?'score':'think');loadThink();
 </script>
-<script src="/static/ui.js?v=5.492" defer></script>
+<script src="/static/ui.js?v=5.528" defer></script>
 </body></html>

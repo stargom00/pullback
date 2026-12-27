@@ -36,17 +36,20 @@ a,button{-webkit-tap-highlight-color:transparent}
 .todo{background:var(--n-panel);border-radius:18px;padding:11px 14px 8px}
 .th{display:flex;align-items:center;justify-content:space-between;gap:10px}.th h2{font-family:'Jua','IBM Plex Sans KR',sans-serif;font-weight:400;font-size:20px;margin:0}
 .wk{display:flex;gap:4px}.wk span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:var(--n-muted);border:1px solid var(--n-line2)}
-.wk .h{background:var(--n-row);color:var(--n-text)}.wk .f{background:var(--n-accent);border-color:var(--n-accent);color:var(--on);font-weight:700}.wk .td{outline:2px solid var(--n-accent);outline-offset:1px}
-.tl2,.wait{margin:2px 0 4px;font-size:13px;color:var(--n-muted)}.st{font-style:normal;color:var(--star);margin-right:3px}
-.todo details{border-top:1px solid var(--n-line)}.todo summary{display:flex;align-items:baseline;gap:8px;padding:8px 0;font-weight:600;font-size:14px;cursor:pointer;list-style:none}.todo summary::-webkit-details-marker{display:none}
-.todo summary em{font-style:normal;font-weight:400;font-size:12.5px;color:var(--n-muted)}.todo summary .ct{margin-left:auto;font-variant-numeric:tabular-nums}.todo summary .cur{color:var(--n-accent)}
-.todo ul{list-style:none;margin:0;padding:0 0 4px}.todo li{display:flex;align-items:flex-start;gap:4px}
-.ck{flex:none;width:36px;height:40px;margin-left:-8px;border:0;background:none;cursor:pointer;position:relative}
-.ck::before{content:'';position:absolute;left:8px;top:9px;width:20px;height:20px;border:2px solid var(--n-line2);border-radius:7px}
-.ck[aria-checked=true]::before{background:var(--n-accent);border-color:var(--n-accent)}.ck[aria-checked=true]::after{content:'';position:absolute;left:15.5px;top:12px;width:5px;height:10px;border:solid var(--on);border-width:0 2.4px 2.4px 0;transform:rotate(42deg)}.ck[data-auto]{cursor:default}
-.todo li a{flex:1;min-width:0;color:inherit;text-decoration:none;padding:6px 6px 6px 0;border-radius:8px}.todo li b{display:block;font-weight:600;font-size:14.5px;line-height:1.35}.todo li small{display:block;font-size:12.5px;color:var(--n-muted);line-height:1.35}
-.dn b{color:var(--n-muted);text-decoration:line-through;text-decoration-thickness:1px}.todo .dn small{display:none}.pg{font-size:12px;color:var(--n-accent);font-weight:700}
-.mn{flex:none;font-size:12px;color:var(--n-muted);padding-top:8px;font-variant-numeric:tabular-nums}
+.wk .f{background:var(--n-accent);border-color:var(--n-accent);color:var(--on);font-weight:700}.wk .td{outline:2px solid var(--n-accent);outline-offset:1px}
+.tl2,.wait{margin:2px 0 6px;font-size:13px;color:var(--n-muted)}
+.todo ol,.todo ul{list-style:none;margin:0;padding:0}.todo li{display:flex;align-items:center}
+.ck{flex:none;border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center;color:inherit;font:inherit}
+.ck i{font-style:normal;display:grid;place-items:center;border:2px solid var(--n-line2);font-weight:700;font-variant-numeric:tabular-nums}
+.ck[aria-checked=true] i{background:var(--n-accent);border-color:var(--n-accent);color:var(--on)}.ck[data-auto]{cursor:default}
+.todo li a{flex:1;min-width:0;display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none;align-self:stretch}
+.sp .ck{width:44px;height:50px;margin-left:-4px}.sp .ck i{width:32px;height:32px;border-radius:50%;font-size:15px}
+.sp li{position:relative;border-radius:14px;padding:0 8px 0 4px}.sp li+li::before{content:'';position:absolute;left:21px;top:-9px;height:18px;width:2px;background:var(--n-line2)}
+.sp b{font-size:17px;font-weight:600}.sp .cur{background:var(--n-row)}.sp .cur .ck i{border-color:var(--n-accent);color:var(--n-accent)}
+.sp .go,.sp .mn{margin-left:auto;font-size:13px}.mn{color:var(--n-muted);font-variant-numeric:tabular-nums}.sp .go{background:var(--n-accent);color:var(--on);font-weight:700;font-size:14px;padding:7px 16px;border-radius:10px}
+.dn b{color:var(--n-muted);font-weight:500}
+.todo details{border-top:1px solid var(--n-line);margin-top:8px}.todo summary{display:flex;justify-content:space-between;padding:9px 0;font-size:13px;color:var(--n-muted);cursor:pointer;list-style:none}.todo summary::-webkit-details-marker{display:none}.todo summary::before{content:'+';margin-right:6px;font-weight:700}.todo details[open] summary::before{content:'−'}.todo summary span{margin-right:auto}
+.mo{display:grid;grid-template-columns:1fr 1fr;padding-bottom:4px!important}.mo .ck{width:36px;height:38px;margin-left:-8px}.mo .ck i{width:20px;height:20px;border-radius:7px;font-size:12px}.mo b{font-size:14px;font-weight:500}.pg{font-size:12px;color:var(--n-accent);font-weight:700}
 form.s{display:flex;gap:6px;align-items:center;background:var(--n-panel);border:1px solid var(--n-line2);border-radius:14px;padding:5px 6px 5px 14px}
 form.s:focus-within{border-color:var(--n-accent)}
 form.s input{flex:1;min-width:0;font:inherit;font-size:16px;border:0;outline:0;background:transparent;color:var(--n-text)}
@@ -71,7 +74,7 @@ a.t.hot .v{color:var(--n-accent)}
 .mut2{font-size:13px;color:var(--n-muted);margin:10px 0 0}
 .tl svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .tl .f{stroke:none}.m .f{fill:var(--m)}.y .f{fill:var(--y)}.c .f{fill:var(--c)}.g .f{fill:var(--g)}
-@media (hover:hover){.tl:hover,a.t:hover{background:var(--n-row)}.todo li a:hover{background:var(--n-row)}.foot button:hover{color:var(--n-text)}}
+@media (hover:hover){.tl:hover,a.t:hover{background:var(--n-row)}.sp li:hover{background:var(--n-row)}.foot button:hover{color:var(--n-text)}}
 dialog{border:0;padding:0;color:var(--n-text);background:var(--n-panel);width:min(640px,100%);max-width:none;max-height:86dvh;border-radius:22px;overflow:hidden}
 dialog::backdrop{background:rgba(12,24,26,.5)}
 dialog[open]{display:flex;flex-direction:column}
@@ -92,9 +95,9 @@ code{font-size:12.5px;background:var(--n-row);border-radius:5px;padding:1px 5px;
 @media (max-width:359px){.say h1{font-size:21px}.tl{font-size:11px}}
 @media (min-width:860px){
  .wrap{max-width:1180px;padding:16px 24px 10px;gap:14px;grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr);grid-template-rows:auto 1fr;align-items:start}
- .scene{grid-column:1;grid-row:1;height:158px;border-radius:24px}.todo{grid-column:1;grid-row:2;padding:14px 18px 8px}.side{grid-column:2;grid-row:1/3;gap:12px}
+ .scene{grid-column:1;grid-row:1;height:clamp(158px,calc(100dvh - 420px),360px);border-radius:24px}.todo{grid-column:1;grid-row:2;padding:14px 18px 8px}.side{grid-column:2;grid-row:1/3;gap:12px}
  .say{left:20px;bottom:14px}.say h1{font-size:28px}.scene .date{left:20px;font-size:14px}.scene .kq{right:20px;gap:20px}.kq a{font-size:14px}.kq span{font-size:12.5px}
- .todo summary{padding:6px 0}.todo li a{padding:4px 6px 4px 0}.ck{height:34px}.ck::before{top:6px}.ck[aria-checked=true]::after{top:9px}.mn{padding-top:5px}
+ .sp .ck{height:54px}.sp b{font-size:18px}
  .now{grid-template-columns:repeat(4,minmax(0,1fr))}a.t{padding:9px 14px}a.t:nth-child(n+3){border-top:0}a.t:nth-child(n+2){border-left:1px solid var(--n-line)}a.t .v{font-size:15px}
  .tools{padding:4px 10px 8px}.grp{grid-template-columns:repeat(7,minmax(0,1fr))}.tl{font-size:12.5px;padding:7px 0 6px}.tl svg{width:32px;height:32px}
 }
@@ -129,7 +132,7 @@ code{font-size:12.5px;background:var(--n-row);border-radius:5px;padding:1px 5px;
       <tr><td>09:05 · 12:00 · 15:41</td><td>🎯 <b>원픽</b> — 어제 고른 종목의 시가 · 중간 · 결과</td></tr>
       <tr><td>15:41 · 20:30</td><td>🎯 <b>오늘 원픽 고르기</b> — 안 골랐을 때만(20:30은 한 번 더)</td></tr>
       <tr><td>토 09:05</td><td>🗓 주간 리뷰</td></tr>
-      <tr><td>08:00</td><td>📚 <b>오늘 할 일</b> — 홈과 같은 목록 · <code>훈련시간 08:00 한국</code>으로 바꾸기</td></tr>
+      <tr><td>15:40</td><td>📚 <b>오늘 3개</b> — 홈과 같은 것 · <code>훈련시간 16:00 한국</code>으로 바꾸기</td></tr>
     </table></div><div data-panel="cmd" hidden><table class="al"><tr><td><code>주도</code></td><td>주도 섹터 지금</td></tr><tr><td><code>관찰종목 이름 메모</code></td><td>관찰 종목 기록 · <code>관찰종목</code> 목록 · <code>관찰종목삭제 번호</code></td></tr><tr><td><code>삼성전자</code> · <code>AAPL</code></td><td>현재가</td></tr><tr><td><code>ATR 바이넥스 6861 6600</code></td><td>하루 흔들림 · 손절 점검</td></tr><tr><td><code>매수추적 이름 티커 매수가</code></td><td>매수 종목 6개월 추적</td></tr><tr><td><code>빗각</code> · <code>이평</code></td><td>선 · 120·240일선 현황</td></tr><tr><td><code>거래대금</code> · <code>새테마</code> · <code>대금폭발</code></td><td>돈의 흐름</td></tr><tr><td><code>섹터눌림</code></td><td>시작된 섹터에서 지금 눌린 종목</td></tr><tr><td><code>판단 유니온 살만함 이유</code></td><td>눌린 종목에 내 판단 적기 · <code>판단</code> 결과 보기</td></tr><tr><td><code>수급 종목명</code> · <code>수급</code></td><td>한 종목 수급 · 섹터 수급</td></tr><tr><td><code>원픽</code></td><td>오늘 고른 종목 · 어제 고른 종목 흐름 · 성적</td></tr><tr><td><code>주간리뷰</code></td><td>이번 주 정리</td></tr><tr><td><code>1월</code></td><td>1월 섹터 순위 · 지수 조건 추적</td></tr><tr><td><code>메뉴</code> · <code>알려줘</code></td><td>명령어 전체</td></tr></table></div></div>
 </dialog>
 <script>
@@ -164,16 +167,18 @@ function ridge(cl,W,top,bot){if(!cl||cl.length<2)return null;const lo=Math.min(.
 function band(i,n,top,bot){const s=n>1?(bot-top)*.27:0,h=(bot-top)-s*(n-1);return[top+s*i,top+s*i+h]}
 function idxPct(v){return (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'%'}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-// 지금 펼칠 묶음: 장 시작 전 = 09:30까지, 장 끝나고 = 15:30부터, 그 사이엔 공부. 다 끝났으면 아직 남은 다음 묶음
-function curBlock(j){const left=b=>b.tasks.some(t=>!t.done),by=k=>j.blocks.find(b=>b.key===k);const want=j.trading?(j.min<570?'pre':j.min>=930?'post':'study'):'study';
-  const w=by(want);if(w&&left(w))return want;const n=['post','study','pre'].map(by).find(b=>b&&left(b));return (n||w||j.blocks[0]).key}
-function taskHtml(t){const p=t.need>1&&!t.done?` <span class="pg">${t.got||0}/${t.need}</span>`:'';
-  return `<li class="${t.done?'dn':''}"><button type="button" class="ck" role="checkbox" aria-checked="${t.done}" aria-label="${esc(t.title)} 끝냄" data-ck="${t.id}"${t.done&&t.by==='auto'&&(t.got||0)>=t.need?' data-auto="1"':''}></button><a href="${t.href}" data-go="${t.id}" data-by="${t.by}"><b>${t.core?'<i class="st" title="바쁜 날에도 하는 것">★</i>':''}${esc(t.title)}${p}</b><small>${t.unknown?'기록을 못 읽었어요. 했으면 직접 체크해요':esc(t.how)}</small></a><span class="mn">${t.min}분</span></li>`}
-function todoHtml(j,wide){const s=j.score,c=curBlock(j);
-  const wk=j.week.map((w,i)=>`<span class="${w.core&&w.core_done>=w.core?'f':w.done?'h':''}${i===j.week.length-1?' td':''}" title="${w.d.slice(5)} ${w.done}/${w.total}">${'일월화수목금토'[new Date(w.d+'T00:00:00Z').getUTCDay()]}</span>`).join('');
-  return `<div class="th"><h2>오늘 할 일</h2><span class="wk" aria-label="최근 7일">${wk}</span></div><p class="tl2">${s.done===s.total?'다 했어요. 오늘은 그만 봐도 돼요.':`${s.done}/${s.total} 끝냄, 남은 ${s.min_left}분. ${s.core_done<s.core?(s.core>1?`바쁘면 <i class="st">★</i> ${s.core}개만.`:''):'<i class="st">★</i>은 다 했어요.'}`}</p>`+
-   j.blocks.map(b=>{const d=b.tasks.filter(t=>t.done).length;return `<details data-b="${b.key}"${wide||b.key===c?' open':''}><summary><span class="${b.key===c?'cur':''}">${b.title}</span><em>${b.when}</em><em class="ct">${d}/${b.tasks.length}</em></summary><ul>${b.tasks.map(taskHtml).join('')}</ul></details>`}).join('')}
-function dueHrefs(j){return j.blocks.filter(b=>b.key===curBlock(j)).flatMap(b=>b.tasks).filter(t=>!t.done).map(t=>t.href)}
+// v5.528 하루 세 개만(core) — 장 끝나고(15:30~) 한 자리에서 차례로. 나머지는 "시간 남으면"에 접는다
+function todoSplit(j){const ts=j.blocks.flatMap(b=>b.tasks);return{core:ts.filter(t=>t.core),more:ts.filter(t=>!t.core),ready:!j.trading||j.min>=T_CLOSE}}
+function ckHtml(t,mark){return `<button type="button" class="ck" role="checkbox" aria-checked="${t.done}" aria-label="${esc(t.title)} 끝냄" data-ck="${t.id}"${t.done&&t.by==='auto'&&(t.got||0)>=t.need?' data-auto="1"':''}><i>${t.done?'✓':mark}</i></button>`}
+function linkHtml(t,rest){return `<a href="${t.href}" data-go="${t.id}" data-by="${t.by}" title="${esc(t.title)}"><b>${esc(t.short)}</b>${rest}</a>`}
+function todoHtml(j,open){const{core,more,ready}=todoSplit(j),left=core.filter(t=>!t.done),cur=ready&&left[0],mins=left.reduce((a,t)=>a+t.min,0);
+  const wk=j.week.map((w,i)=>`<span class="${w.core&&w.core_done>=w.core?'f':''}${i===j.week.length-1?' td':''}" title="${w.d.slice(5)} ${w.core_done}/${w.core}">${'일월화수목금토'[new Date(w.d+'T00:00:00Z').getUTCDay()]}</span>`).join('');
+  const say=!left.length?'오늘 끝! 이제 쉬어도 돼요.':ready?`${left.length}개 남았어요. ${mins}분이면 끝나요.`:`장 끝나고 3시 40분에. ${mins}분이면 끝나요.`;
+  const bad=[...core,...more].filter(t=>t.unknown).map(t=>t.short);
+  return `<div class="th"><h2>오늘 ${core.length}개만</h2><span class="wk" aria-label="최근 7일">${wk}</span></div><p class="tl2">${say}</p><ol class="sp">${core.map((t,i)=>`<li class="${t.done?'dn':t===cur?'cur':''}">${ckHtml(t,i+1)}${linkHtml(t,t===cur?'<span class="go">시작</span>':t.done?'':`<span class="mn">${t.min}분</span>`)}</li>`).join('')}</ol>`+
+   (more.length?`<details${open?' open':''}><summary><span>시간 남으면</span>${more.filter(t=>t.done).length}/${more.length}</summary><ul class="mo">${more.map(t=>`<li class="${t.done?'dn':''}">${ckHtml(t,'')}${linkHtml(t,t.need>1&&!t.done?`<span class="pg">${t.got||0}/${t.need}</span>`:'')}</li>`).join('')}</ul></details>`:'')+
+   (bad.length?`<p class="wait">기록을 못 읽었어요: ${esc(bad.join(', '))}. 했으면 직접 체크해요.</p>`:'')}
+function dueHrefs(j){const{core,ready}=todoSplit(j);return ready?core.filter(t=>!t.done).map(t=>t.href):[]}
 // ── 순수 함수 끝 ──
 const $=id=>document.getElementById(id);
 const SKY={dawn:{a:'#f6b98f',b:'#fbe3c4',ink:'#4a2c1f',far:'#a8626f',mid:'#5f8f7c',hill:'#2f6d5a',orb:'#fff3d6'},day:{a:'#8fcbe8',b:'#dff1ee',ink:'#173a4a',far:'#6fa9b8',mid:'#4f9a80',hill:'#1f6f58',orb:'#ffd35c'},
@@ -218,7 +223,7 @@ function put(id,t){const el=$(id);el.classList.toggle('hot',!!t.hot);el.querySel
 async function tile(id,url,fn,pick){try{const r=await fetch(url);const j=await r.json();if(j.ok===false)throw new Error(j.error||r.status);put(id,fn(pick?pick(j):j))}
   catch(e){put(id,{v:'못 불러옴',s:String(e.message||e).slice(0,40),hot:false})}}
 let RT=null;
-function paintTodo(){if(!RT)return;const el=$('todo');el.innerHTML=todoHtml(RT,innerWidth>=860&&innerHeight>=860);
+function paintTodo(){if(!RT)return;const el=$('todo'),d=el.querySelector('details');el.innerHTML=todoHtml(RT,!!(d&&d.open));
   const due=new Set(dueHrefs(RT));document.querySelectorAll('.tools .tl').forEach(a=>a.classList.toggle('due',due.has(a.getAttribute('href'))));
   el.querySelectorAll('[data-ck]').forEach(b=>b.onclick=()=>{if(b.dataset.auto){return}const on=b.getAttribute('aria-checked')!=='true';b.setAttribute('aria-checked',on);check(b.dataset.ck,on)});
   // 열어 보는 할 일은 링크를 누르면 끝난 것으로 — 화면을 떠나도 보내지게 sendBeacon
@@ -233,5 +238,5 @@ draw();loadTodo();homeDay();tile('tMkt','/api/leaders',tileMarket);tile('tThm','
 setInterval(draw,30000);setInterval(homeDay,600000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){homeDay();loadTodo()}});new ResizeObserver(()=>draw()).observe($('scene'));
 if(location.hash==='#more')openSheet();
 </script>
-<script src="/static/ui.js?v=5.492" defer></script>
+<script src="/static/ui.js?v=5.528" defer></script>
 </body></html>
