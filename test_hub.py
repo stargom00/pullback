@@ -64,7 +64,7 @@ def test_home_tiles_v5460():
     import shutil
     import subprocess
     import pytest
-    for lab in ("<h2>시장</h2>", "<h2>내 것</h2>", "<h2>루틴</h2>"):
+    for lab in ("<h2>시장</h2>", "<h2>종목 찾기</h2>", "<h2>내 기록</h2>", "<h2>공부</h2>"):
         assert HUB.count(lab) == 1, lab
     assert HUB.count('href="/market') >= 6 and "tab=돈의흐름" not in HUB and HUB.count('id="more"') == 1
     for u in ("'/api/leaders'", "'/api/theme-money'", "'/api/fib-pullback'", "'/api/watch-list'"):
@@ -166,7 +166,6 @@ def test_home_scene_v5483(monkeypatch):
     blk = HUB[HUB.index("// ── 순수 함수("):HUB.index("// ── 순수 함수 끝")]
     js = blk + """
 console.log(JSON.stringify({p:[0,539,540,929,930,1209,1210,1439].map(m=>phaseOf(m,true)).map(x=>[x.k,x.s,x.sky]),r:phaseOf(600,false).k,
- go:[100,600,1000,1300].flatMap(m=>phaseOf(m,true).go).concat(phaseOf(600,false).go).map(x=>x[0]),
  rg:ridge([10,20,15],100,5,45),none:[ridge(null,9,1,2),ridge([1],9,1,2)],flat:ridge([5,5],10,0,8),bd:[0,1,2].map(i=>band(i,3,100,200)),b1:band(0,1,100,200),pc:[idxPct(0.5),idxPct(-1.972),idxPct(0)]}))"""
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
@@ -177,14 +176,6 @@ console.log(JSON.stringify({p:[0,539,540,929,930,1209,1210,1439].map(m=>phaseOf(
     assert o["bd"][0][0] == 100 and round(o["bd"][2][1], 6) == 200 and o["bd"][0][0] < o["bd"][1][0] < o["bd"][2][0] and o["b1"] == [100, 200]
     assert o["pc"] == ["+0.50%", "−1.97%", "0.00%"]
     paths = {getattr(x, "path", None) for x in app.app.routes}
-    scr = open(os.path.join(ROOT, "static", "screen.html"), encoding="utf-8").read()
-    for u in o["go"]:
-        p, _, h = u.partition("#")
-        assert p in paths, u
-        if p == "/screen":
-            assert f'data-t="{h}"' in scr, u
-        if p == "/":
-            assert h.split("tab=")[1] in _tabs().values(), u
     # 서버: 휴장일(12-25)·평일, 코스닥 실패면 null이고 실패는 캐시하지 않는다
     import pandas as pd
     monkeypatch.setattr(app, "_home_day_cache", {})

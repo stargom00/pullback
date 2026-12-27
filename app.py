@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.527 [홈 다시 짬 · 오늘 할 일 — 사용자 2026-12-27 "주요 아이콘이 모두 보이게해줘 … 숨어들어가면 내가 잘 안옇게돼. 그리고 매일 스케쥴로 내가 뭘해야하는지 테스크를 만들어봐. 만들어놓은게 많아서 헷갈리고있어"]
+  - /hub: 아이콘 28개를 네 묶음(시장·종목 찾기·내 기록·공부)으로 첫 화면에. 안 쓰는 스캐너 탭만 "더 보기" 창에 남김.
+  - routine.py 오늘 할 일(장 시작 전·장 끝나고·공부, 바쁜 날은 ★ 세 개). 기록이 있으면 저절로 체크. /api/routine(봇 읽기) · POST /api/routine/check. 얼마냐봇 v3.44가 같은 목록을 아침에 보낸다.
+
 v5.526 [눌림 판단 /pulls — 사용자 2026-12-26 "일단 그냥 보내줘. 내가 보고 판단할께. 시간을 더 쌓아야할것 같아" → 12-27 "응 그리고 홈에도 페이지를 만들까? 어차피 기록을 할거고 결과를 받을거잖아"]
   - 섹터 눌림 종목마다 살 만함/아님 + 이유 한 줄, 5·20거래일째 결과를 KODEX 200과 비교. pull_note.py · pull_notes.json · /api/pull-notes(봇 읽기) · POST /api/pull-notes/add(봇 쓰기, 더하기만).
   - 정의 docs/sector_pull_forward.md 그대로. 판단은 닿은 날 09:00~다음 거래일 09:00 것만 센다. 기록 전용. 얼마냐봇 v3.43 `판단`.
@@ -9624,6 +9628,7 @@ _SYNC_TOKEN_GATED_PATHS = {"/api/positions/sync", "/api/positions/sync_error"}
 # 여기 없는 경로(예: POST /api/moneyflow/{market}/run)는 봇이 안 쓰므로
 # 의도적으로 제외, 세션 쿠키 없이는 여전히 막힘.
 _BOT_READ_EXACT_PATHS = {
+    "/api/routine",             # v5.527 오늘 할 일(GET만 — 체크는 로그인 필요)
     "/api/pull-notes",          # v5.526 눌림 판단(GET만)
     "/api/diary/week",          # v5.512 주간 리포트 요약(GET만, 글·사진 없음)
     "/api/theme-calendar",      # v5.504 섹터 달력(GET만)
@@ -9857,7 +9862,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.526"
+VERSION = "v5.527"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14219,6 +14224,7 @@ async def _scheduler_loop():
             _daily_backup(LP_FLOOR_PATH, "lowpoint_floor", lock=_LP_WATCH_LOCK)       # v5.365 저점관리(쌓이는 전환 기록)
             _daily_backup(LP_INTEREST_PATH, "lowpoint_interest", lock=_LP_INTEREST_LOCK)   # v5.328 관심 추적
             _daily_backup(LP_RANK_PATH, "lowpoint_rankings", lock=_LP_RANK_LOCK)   # v5.341 순위
+            _daily_backup(ROUTINE_LOG_PATH, "routine_log", lock=_ROUTINE_LOCK)   # v5.527 오늘 할 일
             _daily_backup(PULL_NOTES_PATH, "pull_notes", lock=_PULL_NOTES_LOCK)   # v5.526 눌림 판단
             _daily_backup(COIN_JOURNAL_PATH, "coin_journal", lock=_COIN_JOURNAL_LOCK)   # v5.347 코인 일지
             _daily_backup(DIARY_PATH, "diary", lock=_DIARY_LOCK)   # v5.492 매매일지
@@ -25626,6 +25632,84 @@ def _fib_pullback_save(day: str, dfs: dict, themes: list) -> str:
     ev = [r for r in rows if r["today"]]
     return (f"{day} 눌림 추적 — 대상 {len(use)}({universe}) · 봉 부족 {short} · 살아 있는 눌림 {len(rows)} · 오늘 일 {len(ev)} "
             f"{[(r['name'], r['today']) for r in ev[:6]]}")
+
+
+# ── v5.527 오늘 할 일 — routine.py ──────────────────────────────────────────────
+ROUTINE_LOG_PATH = _resolve_persistent_path("routine_log.json")      # {"days": {날짜: {할 일 id: 체크한 시각}}} — 저절로 체크되는 것은 저장 안 함
+_ROUTINE_LOCK = _threading.RLock()
+
+
+def _routine_log_load() -> dict:
+    try:
+        with open(ROUTINE_LOG_PATH, encoding="utf-8") as f:
+            d = _json.load(f)
+    except FileNotFoundError:
+        return {"days": {}}
+    if not isinstance(d, dict) or not isinstance(d.get("days"), dict):
+        raise ValueError("routine_log.json 모양이 다름")
+    return d
+
+
+def _routine_src() -> "tuple[dict, list]":
+    """할 일이 끝났는지 볼 기록들(읽기만). 하나가 실패하면 그것만 None + 이름을 errors에."""
+    def pulls():
+        d = _pull_notes_load()
+        has = {e["day"] for e in d["events"]}
+        return d["notes"], [x for x in d["days"] if x not in has]
+    out, bad = {"pull_empty": []}, []
+    for key, name, f in (("picks", "원픽", lambda: _one_pick_load()["records"]), ("diary", "매매일지", lambda: _rec_list_load(DIARY_PATH)),
+                         ("drill", "돌파 연습", lambda: _rec_list_load(DRILL_LOG_PATH)), ("replay", "1분봉 훈련", lambda: _rec_list_load(REPLAY_LOG_PATH)),
+                         ("lynch", "기사 연결", lambda: _rec_list_load(LYNCH_CHECKS_PATH)), ("pull_notes", "눌림 판단", pulls)):
+        try:
+            out[key] = f()
+        except (OSError, ValueError, KeyError) as e:
+            out[key] = None
+            bad.append(name)
+            print(f"[routine] ⚠️ {name} 읽기 실패: {type(e).__name__}: {e}", flush=True)
+    if out["pull_notes"] is not None:
+        out["pull_notes"], out["pull_empty"] = out["pull_notes"]
+    return out, bad
+
+
+@app.get("/api/routine")
+async def routine_get():
+    """오늘 할 일(GET·읽기 전용) — 묶음, 오늘 성적, 최근 7일."""
+    import routine as rt
+    now = datetime.now(KST)
+    day = now.strftime("%Y-%m-%d")
+    try:
+        with _ROUTINE_LOCK:
+            log = _routine_log_load()["days"]
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"체크 기록 읽기 실패: {e}"}, status_code=500)
+    src, bad = _routine_src()
+    bl = rt.view(day, _kr_trading(day), src, log.get(day) or {})
+    return JSONResponse({"ok": True, "day": day, "min": now.hour * 60 + now.minute, "trading": _kr_trading(day), "blocks": bl, "score": rt.score(bl),
+                         "week": rt.week(day, _kr_trading, src, log), "errors": bad})
+
+
+@app.post("/api/routine/check")
+async def routine_check(request: Request):
+    """오늘 할 일 체크/풀기(로그인 필요). body {id, on}. 날짜는 서버가 정한다. 기록으로 저절로 체크된 것은 여기서 안 풀린다."""
+    import routine as rt
+    b = await request.json()
+    now = datetime.now(KST)
+    day, id_ = now.strftime("%Y-%m-%d"), str(b.get("id") or "")
+    if not rt.can_check(day, _kr_trading(day), id_):
+        return JSONResponse({"ok": False, "error": "오늘 할 일에 없는 항목이야"}, status_code=404)
+    with _ROUTINE_LOCK:
+        try:
+            log = _routine_log_load()
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"체크 기록 읽기 실패(저장 안 함): {e}"}, status_code=500)
+        d = log["days"].setdefault(day, {})
+        if b.get("on", True):
+            d.setdefault(id_, now.isoformat(timespec="seconds"))
+        else:
+            d.pop(id_, None)
+        log["days"] = {k: log["days"][k] for k in sorted(log["days"])[-rt.KEEP_DAYS:]}
+        _save_json_atomic(ROUTINE_LOG_PATH, log)
+    return await routine_get()
 
 
 # ── v5.504 섹터 달력 — theme_calendar.py (사용자 2026-12-25 손글씨 달력 사진 + "달력을 만들어서 매일 주도주와 섹터를 한눈에 볼수잇게해줘") ──
