@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.529 [오늘 할 일 전부 체크리스트로 · 한 달 공부 /study — 사용자 2026-12-27 "많은건 괜찮아. 내가 해야할일들을 정리가 안되서 자꾸 놓치는거야 … 공부도 넣었어? … 앞으로 한달동안 공부를 많이할꺼고, 장을 보는 눈을 키우는게 목표야"]
+  - /hub: 세 개만 보이던 것을 되돌려 세 묶음(아침·공부·장 끝나고)을 전부 체크리스트로. 때 지난 것은 "놓침". routine.py order/missed.
+  - study.py 한 달 수업 24개(12-28~01-23, 토 시험, 일 밀린 것) · study_log.json · GET /api/study · POST /api/study/answer. 답은 21:00 [check-feed] 줄로 밤 근거 체크가 읽는다.
+  - /track(내 선): 종목마다 "삭제" 버튼, 테마 묶음은 끔(고치기는 /track#theme). 거래대금 상위는 그대로 — 사용자 "내 선에 등록된 종목들 내가 원하면 삭제할수있게 … 테마는 꺼도돼".
+  - ui.js 이어가기 줄은 할 일 화면 전부에서. 얼마냐봇 v3.47이 08:00·11:00·15:40·17:30(남은 것만)에 보낸다.
+
 v5.528 [오늘 3개만 — 사용자 2026-12-27 "내가해야할일들이 글로 장황하게 써있어서 정리가 안됨. 체크리스트나 다른 방법으로 … 쉽게 루틴을 이어갈 수 잇는 효과적인 방법"]
   - /hub 오늘 할 일: 설명 글을 없애고 세 개(눌림 판단·원픽·일지)만 번호로, 지금 할 것 하나에만 "시작". 나머지는 "시간 남으면"에 접음.
   - static/ui.js stepBar: 세 화면 아래에 "했어요 → 다음" 줄(장 마감 뒤·쉬는 날만). routine.py short. 얼마냐봇 v3.45는 15:40에 세 개만.
@@ -9632,6 +9638,7 @@ _SYNC_TOKEN_GATED_PATHS = {"/api/positions/sync", "/api/positions/sync_error"}
 # 여기 없는 경로(예: POST /api/moneyflow/{market}/run)는 봇이 안 쓰므로
 # 의도적으로 제외, 세션 쿠키 없이는 여전히 막힘.
 _BOT_READ_EXACT_PATHS = {
+    "/api/study",               # v5.529 한 달 공부(GET만)
     "/api/routine",             # v5.527 오늘 할 일(GET만 — 체크는 로그인 필요)
     "/api/pull-notes",          # v5.526 눌림 판단(GET만)
     "/api/diary/week",          # v5.512 주간 리포트 요약(GET만, 글·사진 없음)
@@ -9866,7 +9873,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.528"
+VERSION = "v5.529"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -10493,6 +10500,7 @@ KRX_HOLIDAYS_2026 = {
     "2026-10-05",  # 개천절 대체공휴일(10/3 토요일)
     "2026-10-09",  # 한글날
     "2026-12-25",  # 크리스마스
+    "2027-01-01",  # 신정(법정 휴장 — 2027년 나머지는 아직 미확인)
     "2026-12-31",  # 연말 휴장일(매년 정확한 날짜 KRX 공지로 재확인 권장)
 }
 # 2027 KRX: 조사 시점(2026-08-29) 기준 KRX 공식 캘린더 미발표(공휴일 사이트도
@@ -14228,6 +14236,7 @@ async def _scheduler_loop():
             _daily_backup(LP_FLOOR_PATH, "lowpoint_floor", lock=_LP_WATCH_LOCK)       # v5.365 저점관리(쌓이는 전환 기록)
             _daily_backup(LP_INTEREST_PATH, "lowpoint_interest", lock=_LP_INTEREST_LOCK)   # v5.328 관심 추적
             _daily_backup(LP_RANK_PATH, "lowpoint_rankings", lock=_LP_RANK_LOCK)   # v5.341 순위
+            _daily_backup(STUDY_LOG_PATH, "study_log", lock=_STUDY_LOCK)   # v5.529 한 달 공부 답
             _daily_backup(ROUTINE_LOG_PATH, "routine_log", lock=_ROUTINE_LOCK)   # v5.527 오늘 할 일
             _daily_backup(PULL_NOTES_PATH, "pull_notes", lock=_PULL_NOTES_LOCK)   # v5.526 눌림 판단
             _daily_backup(COIN_JOURNAL_PATH, "coin_journal", lock=_COIN_JOURNAL_LOCK)   # v5.347 코인 일지
@@ -24873,6 +24882,7 @@ async def _maybe_check_feed():
         since = st.get("at") or (now - timedelta(days=cf.FIRST_DAYS)).isoformat(timespec="seconds")
         rows = [cf.pick_row(r) for r in _one_pick_load()["records"].values()]
         rows += [cf.trade_row(r, diary.calc(r), diary.MOODS) for r in _rec_list_load(DIARY_PATH) if r.get("kind") != "note"]
+        rows += [cf.study_row(int(k), a) for k, a in _study_load().items()]      # v5.529
         for x in cf.lines(rows, since, today):
             print(x, flush=True)
         # 처음 한 번(상태 없음)은 시각과 상관없이 돌고, 그날 21:00에도 다시 돌게 day를 비워 둔다
@@ -25663,7 +25673,7 @@ def _routine_src() -> "tuple[dict, list]":
     out, bad = {"pull_empty": []}, []
     for key, name, f in (("picks", "원픽", lambda: _one_pick_load()["records"]), ("diary", "매매일지", lambda: _rec_list_load(DIARY_PATH)),
                          ("drill", "돌파 연습", lambda: _rec_list_load(DRILL_LOG_PATH)), ("replay", "1분봉 훈련", lambda: _rec_list_load(REPLAY_LOG_PATH)),
-                         ("lynch", "기사 연결", lambda: _rec_list_load(LYNCH_CHECKS_PATH)), ("pull_notes", "눌림 판단", pulls)):
+                         ("lynch", "기사 연결", lambda: _rec_list_load(LYNCH_CHECKS_PATH)), ("pull_notes", "눌림 판단", pulls), ("study", "한 달 공부", _study_load)):
         try:
             out[key] = f()
         except (OSError, ValueError, KeyError) as e:
@@ -25673,6 +25683,57 @@ def _routine_src() -> "tuple[dict, list]":
     if out["pull_notes"] is not None:
         out["pull_notes"], out["pull_empty"] = out["pull_notes"]
     return out, bad
+
+
+STUDY_LOG_PATH = _resolve_persistent_path("study_log.json")      # {"answers": {수업 번호: {text, first_at, updated_at}}}
+_STUDY_LOCK = _threading.RLock()
+
+
+def _study_load() -> dict:
+    try:
+        with open(STUDY_LOG_PATH, encoding="utf-8") as f:
+            d = _json.load(f)
+    except FileNotFoundError:
+        return {}
+    if not isinstance(d, dict) or not isinstance(d.get("answers"), dict):
+        raise ValueError("study_log.json 모양이 다름")
+    return d["answers"]
+
+
+@app.get("/api/study")
+async def study_get():
+    """한 달 공부(GET·읽기 전용) — 수업 24개와 내 답. 견줘 보기는 답을 쓴 수업에만 들어 있다."""
+    import study
+    day = datetime.now(KST).strftime("%Y-%m-%d")
+    try:
+        ans = _study_load()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"공부 기록 읽기 실패: {e}"}, status_code=500)
+    return JSONResponse({"ok": True, "day": day, "weeks": study.WEEKS, "lessons": study.view(day, ans), **study.summary(day, ans)})
+
+
+@app.post("/api/study/answer")
+async def study_answer(request: Request):
+    """수업 답 한 건 저장(로그인 필요). body {n, text}. 다시 쓰면 바뀌고, 처음 쓴 글과 시각은 남는다."""
+    import study
+    n, text, err = study.clean(await request.json())
+    if err:
+        return JSONResponse({"ok": False, "error": err}, status_code=400)
+    now = datetime.now(KST).isoformat(timespec="seconds")
+    with _STUDY_LOCK:
+        try:
+            ans = _study_load()
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"공부 기록 읽기 실패(저장 안 함): {e}"}, status_code=500)
+        old = ans.get(str(n)) or {}
+        ans[str(n)] = {"text": text, "first": old.get("first", text), "first_at": old.get("first_at", now), "updated_at": now}
+        _save_json_atomic(STUDY_LOG_PATH, {"answers": ans})
+    return await study_get()
+
+
+@app.get("/study")
+async def study_page():
+    return FileResponse("static/study.html", headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/api/routine")
@@ -25688,7 +25749,9 @@ async def routine_get():
         return JSONResponse({"ok": False, "error": f"체크 기록 읽기 실패: {e}"}, status_code=500)
     src, bad = _routine_src()
     bl = rt.view(day, _kr_trading(day), src, log.get(day) or {})
-    return JSONResponse({"ok": True, "day": day, "min": now.hour * 60 + now.minute, "trading": _kr_trading(day), "blocks": bl, "score": rt.score(bl),
+    m, tr = now.hour * 60 + now.minute, _kr_trading(day)
+    return JSONResponse({"ok": True, "day": day, "min": m, "trading": tr, "blocks": bl, "score": rt.score(bl), "order": rt.order(bl, m, tr),
+                         "missed": rt.missed(bl, m, tr), "course": None if src["study"] is None else rt.study.summary(day, src["study"]),
                          "week": rt.week(day, _kr_trading, src, log), "errors": bad})
 
 

@@ -335,5 +335,7 @@ def test_stock_level_edit_and_delete(store):
     after = {l["id"]: l for l in _list(0)["lines"]}
     assert after["tl_hybe_top"]["name"] == "하이브엔터" and after["tl_hybe_bot"]["status"] == "종료" and after["tl_nv"]["name"] == "엔비디아"
     html = open(os.path.join(ROOT, "static", "track.html"), encoding="utf-8").read()
+    assert html.count("onclick=\"delStock('${esc(g.ticker)}')\"") == 2                                      # v5.529 카드에 바로 보이는 삭제 + 수정 칸 안
+    assert "load();loadRank();if(THEME_ON){renderThemes();loadBaskets()}" in html and "if(!THEME_ON)return;" in html
     assert html.count("toggleStockEdit('${esc(g.ticker)}')") == 2 and html.count("stockEditHTML(g)") == 2
     assert "for(const id of ids){try{const res=await fetch('/api/track-lines/'+encodeURIComponent(id),{method:'DELETE'})" in html

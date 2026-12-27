@@ -16,46 +16,59 @@ import routine as rt
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 HUB = open(os.path.join(ROOT, "static/hub.html"), encoding="utf-8").read()
-EMPTY = {"picks": {}, "pull_notes": [], "pull_empty": [], "diary": [], "drill": [], "replay": [], "lynch": []}
-DAYS = [("2026-12-28", True), ("2026-12-29", True), ("2026-12-30", True), ("2026-12-31", True), ("2027-01-08", True), ("2027-01-02", False), ("2027-01-03", False), ("2027-01-01", False)]
+EMPTY = {"picks": {}, "pull_notes": [], "pull_empty": [], "diary": [], "drill": [], "replay": [], "lynch": [], "study": {}}
+DAYS = [("2026-12-28", True), ("2026-12-29", True), ("2026-12-30", True), ("2026-12-31", False), ("2027-01-07", True), ("2027-01-08", True), ("2027-01-02", False), ("2027-01-03", False), ("2027-01-01", False), ("2027-02-02", True)]
 
 
 def _tasks(day, trading, src=EMPTY, checks=None):
     return {t["id"]: t for b in rt.view(day, trading, src, checks or {}) for t in b["tasks"]}
 
 
-def test_every_day_is_small_and_links_exist():
+def test_every_day_has_study_and_links_exist():
     paths = {getattr(r, "path", None) for r in app.app.routes}
     scr, mkt = (open(os.path.join(ROOT, "static", f), encoding="utf-8").read() for f in ("screen.html", "market.html"))
     for d, tr in DAYS:
         ts = _tasks(d, tr)
-        assert 2 <= len(ts) <= 9 and sum(t["min"] for t in ts.values()) <= 65 and 1 <= sum(t["core"] for t in ts.values()) <= 3, d
+        assert 3 <= len(ts) <= 12 and sum(t["min"] for t in ts.values()) <= 110, d
+        assert ("study" in ts) == (rt.study.lesson_on(d) is not None) and ("drill" in ts or "late" in ts), d      # 공부가 없는 날은 없다
         for t in ts.values():
             p, _, h = t["href"].partition("#")
             assert p in paths, t
             if h:
                 assert (f'data-t="{h}"' in scr) if p == "/screen" else (f'data-src="/{h}?embed=1"' in mkt), t
             assert HUB.count(f'class="tl" href="{t["href"]}"') == 1, t["href"]          # 할 일의 화면은 첫 화면 아이콘에도 있다
-            assert "—" not in t["title"] + t["how"]
-    core = [t["id"] for t in _tasks("2026-12-28", True).values() if t["core"]]
-    assert core == ["pulls", "pick", "diary"]
+            assert len(t["short"]) <= 11
+    assert [b["key"] for b in rt.blocks("2026-12-28", True)] == ["pre", "study", "post"] and not app._kr_trading("2027-01-01")
 
 
 def test_auto_done_from_records():
     d = "2026-12-28"
-    src = {**EMPTY, "picks": {d: {}}, "diary": [{"kind": "note", "d": "2026-12-27", "updated_at": d}], "drill": [{"saved_at": d + "T10"}] * 2, "lynch": [{"read_at": d + "T08:00"}],
-           "pull_notes": [{"at": "2026-12-24T16:00:00"}], "replay": [{}]}
+    src = {**EMPTY, "picks": {d: {}}, "diary": [{"kind": "note", "d": "2026-12-27", "updated_at": d}], "drill": [{"saved_at": d + "T10"}] * 4, "lynch": [{"read_at": d + "T08:00"}],
+           "pull_notes": [{"at": "2026-12-24T16:00:00"}], "replay": [{}], "study": {"2": {}}}
     t = _tasks(d, True, src)
-    assert t["pick"]["done"] and t["think"]["done"] and not t["diary"]["done"] and not t["pulls"]["done"] and not t["replay"]["done"]
-    assert (t["drill"]["done"], t["drill"]["got"]) == (False, 2)
+    assert t["pick"]["done"] and t["think"]["done"] and not t["diary"]["done"] and not t["pulls"]["done"] and not t["replay"]["done"] and not t["study"]["done"]
+    assert (t["drill"]["done"], t["drill"]["got"]) == (False, 4)
     assert _tasks(d, True, {**src, "drill": src["drill"] + [{"saved_at": d}]})["drill"]["done"]
     assert _tasks(d, True, {**src, "diary": [{"id": 1, "updated_at": d + "T16"}]})["diary"]["done"] and _tasks(d, True, {**src, "pull_empty": [d]})["pulls"]["done"]
+    assert _tasks("2026-12-29", True, src)["study"]["done"]                                            # 2번 = 화요일 수업
+    sun = "2027-01-03"
+    assert not _tasks(sun, False, src)["late"]["done"] and _tasks(sun, False, {**src, "study": {str(i): {} for i in range(1, 7)}})["late"]["done"]
     u = _tasks(d, True, {**src, "picks": None})["pick"]
     assert u["unknown"] and not u["done"] and not _tasks(d, True, {**src, "picks": None}, {"pick": "x"})["pick"]["unknown"]
     s = rt.score(rt.view(d, True, src, {"cal": "x"}))
-    assert (s["done"], s["total"], s["core_done"], s["core"]) == (3, 9, 1, 3)
+    assert (s["done"], s["total"]) == (3, 11)
     w = rt.week(d, lambda x: date.fromisoformat(x).weekday() < 5, src, {"2026-12-27": {"nextweek": "x"}})
-    assert [x["d"] for x in w] == [(date(2026, 12, 28) - timedelta(days=i)).isoformat() for i in range(6, -1, -1)] and w[-2]["core_done"] == 1 and w[-1]["done"] == 2
+    assert [x["d"] for x in w] == [(date(2026, 12, 28) - timedelta(days=i)).isoformat() for i in range(6, -1, -1)] and w[-1]["done"] == 2
+
+
+def test_order_and_missed():
+    d = "2026-12-28"
+    v = lambda ck=None, tr=True: rt.view(d, tr, EMPTY, ck or {})      # noqa: E731
+    pre, st, post = (["idx", "cal", "think", "cands"], ["study", "drill", "replay"], ["top30", "pulls", "pick", "diary"])
+    assert rt.order(v(), 569, True) == pre + st and rt.order(v(), 570, True) == st + pre and rt.order(v(), 930, True) == post + st + pre
+    assert rt.order(v({"study": 1, "idx": 1}), 929, True) == st[1:] + pre[1:]
+    assert rt.missed(v({"cal": 1}), 570, True) == ["idx", "think", "cands"] and rt.missed(v(), 569, True) == [] and rt.missed(v(None, False), 1000, False) == []
+    assert rt.order(rt.view("2026-12-31", False, EMPTY, {}), 480, False) == ["study", "drill", "replay", "diary"]
 
 
 class _Req:
@@ -72,11 +85,12 @@ def _j(co):
 
 
 def test_api(monkeypatch, tmp_path):
-    for k, f in (("ROUTINE_LOG_PATH", "r"), ("ONE_PICK_PATH", "o"), ("DIARY_PATH", "d"), ("DRILL_LOG_PATH", "dr"), ("REPLAY_LOG_PATH", "re"), ("LYNCH_CHECKS_PATH", "l"), ("PULL_NOTES_PATH", "p")):
+    for k, f in (("ROUTINE_LOG_PATH", "r"), ("ONE_PICK_PATH", "o"), ("DIARY_PATH", "d"), ("DRILL_LOG_PATH", "dr"), ("REPLAY_LOG_PATH", "re"), ("LYNCH_CHECKS_PATH", "l"), ("PULL_NOTES_PATH", "p"), ("STUDY_LOG_PATH", "s")):
         monkeypatch.setattr(app, k, str(tmp_path / f"{f}.json"))
     monkeypatch.setattr(app, "_kr_trading", lambda d: True)
+    monkeypatch.setattr(rt, "blocks", lambda d, t, f=rt.blocks: f("2026-12-28", True))
     c, j = _j(app.routine_get())
-    assert c == 200 and j["score"]["done"] == 0 and len(j["week"]) == 7 and j["errors"] == []
+    assert c == 200 and j["score"]["done"] == 0 and j["order"] and j["course"]["total"] == 24 and len(j["week"]) == 7 and j["errors"] == []
     today = j["day"]
     assert _j(app.routine_check(_Req({"id": "없는것", "on": True})))[0] == 404 and not os.path.exists(app.ROUTINE_LOG_PATH)
     c, j = _j(app.routine_check(_Req({"id": "cal", "on": True, "day": "2020-01-01"})))
@@ -96,45 +110,43 @@ def test_api(monkeypatch, tmp_path):
     assert app._is_bot_read_path("GET", "/api/routine") and not app._is_token_writable_path("POST", "/api/routine/check")
 
 
-def test_hub_functions_in_node():
+def J(m, src=EMPTY, checks=None, trading=True, d="2026-12-28"):
+    b = rt.view(d, trading, src, checks or {})
+    return {"ok": True, "min": m, "trading": trading, "blocks": b, "score": rt.score(b), "order": rt.order(b, m, trading), "missed": rt.missed(b, m, trading),
+            "course": None if src["study"] is None else rt.study.summary(d, src["study"]), "week": rt.week(d, lambda x: True, src, {})}
+
+
+def _node(js):
     if not shutil.which("node"):
         pytest.skip("node 없음")
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def test_hub_functions_in_node():
     blk = HUB[HUB.index("// ── 순수 함수("):HUB.index("// ── 순수 함수 끝")]
     d = "2026-12-28"
-
-    def J(m, src=EMPTY, checks=None, trading=True):
-        b = rt.view(d, trading, src, checks or {})
-        return {"min": m, "trading": trading, "blocks": b, "score": rt.score(b), "week": rt.week(d, lambda x: True, src, {})}
     allc = {t: "x" for t in _tasks(d, True)}
-    a = [J(930), J(929), J(1000, {**EMPTY, "picks": {d: 1}, "drill": [{"saved_at": d}]}, {"cal": 1}), J(1000, checks=allc), J(600, trading=False), J(1000, {**EMPTY, "picks": None})]
-    r = subprocess.run(["node", "-e", blk + f"\nconst A={json.dumps(a, ensure_ascii=False)};console.log(JSON.stringify([A.map(x=>todoHtml(x,false)),A.map(dueHrefs),todoHtml(A[0],true)]))"], capture_output=True, text=True, timeout=30)
-    assert r.returncode == 0, r.stderr
-    h, due, op = json.loads(r.stdout)
-    assert [x.count('class="go">시작') for x in h] == [1, 0, 1, 0, 1, 1]                                   # 지금 할 것 하나만, 장 마감 전엔 없음
-    assert "오늘 3개만" in h[0] and "3개 남았어요. 20분" in h[0] and "3시 40분에" in h[1] and "오늘 끝!" in h[3] and "오늘 1개만" in h[4]
-    core = h[2][:h[2].index("<details")]
-    assert re.findall(r"<b>(.*?)</b>", core) == ["눌림 판단", "원픽 고르기", "일지 한 줄"] and core.count('aria-checked="true"') == 1 and core.count('data-auto="1"') == 1
-    assert "1/3" in h[2] and 'data-go="cal" data-by="open"' in h[2] and "<details>" in h[0] and "<details open>" in op and "못 읽었어요: 원픽 고르기" in h[5]
-    assert not any(t["how"] in x for x in h for b in a[0]["blocks"] for t in b["tasks"])                    # 설명 글은 화면에 없다
-    assert due == [["/pulls", "/pick", "/diary"], [], ["/pulls", "/diary"], [], ["/diary"], ["/pulls", "/pick", "/diary"]]
+    a = [J(480), J(600, {**EMPTY, "drill": [{"saved_at": d}] * 2}, {"cal": 1}), J(1000, {**EMPTY, "picks": {d: 1}}, {"top30": 1}), J(1000, checks=allc), J(600, {**EMPTY, "study": None}), J(600, d="2026-12-31", trading=False)]
+    h, due = _node(blk + f"\nconst A={json.dumps(a, ensure_ascii=False)};console.log(JSON.stringify([A.map(todoHtml),A.map(dueHrefs)]))")
+    for x, j in zip(h, a):
+        assert x.count("data-ck=") == j["score"]["total"] and "<details" not in x                       # 전부 보인다(접지 않는다)
+    assert [x.count('class="go2">시작') for x in h] == [1, 1, 1, 0, 1, 1] and [x.count("놓침") for x in h] == [0, 3, 3 + 1, 0, 4, 0]
+    assert "0/11" in h[0] and h[0].count('class="gr on"') == 1 and re.search(r'class="cur"><button[^>]*data-ck="idx"', h[0]) and re.search(r'class="cur"><button[^>]*data-ck="study"', h[1])
+    assert "2/5" in h[1] and h[2].count('data-auto="1"') == 1 and re.search(r'class="cur"><button[^>]*data-ck="pulls"', h[2]) and "다 했어요!" in h[3]
+    assert "1. 지수부터 보기" in h[0] and "0/24" in h[0] and "밀림 3" in h[5] and "못 읽었어요: 오늘의 수업" in h[4] and "한 달 공부" not in h[4]
+    assert due[0] == ["/market#leaders", "/market#calendar", "/lynch", "/screen#tmr"] and due[2] == ["/pulls", "/diary"] and due[3] == []
 
 
 def test_step_bar_in_node():
-    if not shutil.which("node"):
-        pytest.skip("node 없음")
     ui = open(os.path.join(ROOT, "static/ui.js"), encoding="utf-8").read()
     fn = ui[ui.index("  function stepBar("):ui.index("  async function steps(")]
     d = "2026-12-28"
-
-    def J(m, checks=None, trading=True):
-        return {"ok": True, "min": m, "trading": trading, "blocks": rt.view(d, trading, EMPTY, checks or {})}
-    c = [(J(930), "/pulls"), (J(929), "/pulls"), (J(940, {"pulls": 1}), "/pulls"), (J(940, {"diary": 1, "pulls": 1, "pick": 1}), "/diary"), (J(940), "/hub"), (J(500, None, False), "/diary"), ({"ok": False}, "/pick"), (J(940, {"diary": 1}), "/diary")]
-    r = subprocess.run(["node", "-e", fn + f"\nconsole.log(JSON.stringify({json.dumps(c, ensure_ascii=False)}.map(x=>stepBar(...x))))"], capture_output=True, text=True, timeout=30)
-    assert r.returncode == 0, r.stderr
-    o = json.loads(r.stdout)
-    assert o[0] == {"dots": "○○○", "text": "눌림 판단", "btn": "했어요", "check": "pulls"} and o[1] is None and o[4] is None and o[6] is None
-    assert o[2] == {"dots": "●○○", "text": "눌림 판단 끝", "btn": "다음: 원픽 고르기", "href": "/pick"} and o[3]["href"] == "/hub" and o[5]["check"] == "diary"
-    assert o[7]["href"] == "/pulls"                                                                          # 순서를 건너뛰어도 남은 첫 번째로
+    c = [(J(480), "/market", "#leaders"), (J(480, checks={"idx": 1}), "/market", "#leaders"), (J(480), "/market", "#money"), (J(600), "/diary", ""), (J(940), "/diary", ""), (J(480), "/hub", ""), ({"ok": False}, "/pick", ""),
+         (J(940, checks={t: 1 for t in _tasks(d, True)}), "/diary", ""), (J(600, checks={t: 1 for t in ("idx", "cal", "think", "cands", "study", "drill", "replay")}), "/study", ""), (J(600), "/study", "")]
+    o = _node(fn + f"\nconsole.log(JSON.stringify({json.dumps(c, ensure_ascii=False)}.map(x=>stepBar(...x))))")
+    assert o[0] == {"count": "0/11", "text": "지수 먼저 보기", "btn": "했어요", "check": "idx"} and o[1] == {"count": "1/11", "text": "지수 먼저 보기 끝", "btn": "다음: 강했던 섹터", "href": "/market#calendar"}
+    assert o[2] is None and o[3] is None and o[4]["check"] == "diary" and o[5] is None and o[6] is None
+    assert o[7]["text"] == "오늘 할 일 끝!" and o[7]["href"] == "/hub" and o[8]["text"] == "여기까지 끝" and o[9] is None            # 수업은 답을 써야 끝난다
     assert ui.count("if (!embed) steps();") == 1
-    for f in ("pulls", "pick", "diary", "market", "hub"):
-        assert "ui.js?v=5.528" in open(os.path.join(ROOT, "static", f + ".html"), encoding="utf-8").read(), f

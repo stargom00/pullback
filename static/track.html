@@ -109,6 +109,7 @@ input:focus,select:focus{outline:2px solid var(--n-accent);outline-offset:-1px}
 textarea{font:inherit;font-size:14px;color:var(--n-text);background:var(--n-panel);border:1px solid var(--n-line2);border-radius:8px;padding:8px 9px;width:100%;min-height:150px;resize:vertical}
 @media (max-width:760px){.frow{grid-template-columns:1fr 1fr}.wrap{padding:16px 14px 60px}.grid{grid-template-columns:1fr}}
 .rkday{font-size:12px;color:var(--n-muted)}  /* v5.465 날짜는 설명 접기(.help)에 안 걸리게 — 접힌 상태에서 "어느 날 기록인지"가 안 보여 오늘 값으로 읽혔다 */
+.chd{flex-wrap:wrap}.chd .nm,.chd .chip,.chd .ui-co{white-space:nowrap}.chd .btn.warn{margin-left:auto}.chd .acts2{display:flex;gap:4px;flex:1 0 100%;align-items:center}
 </style></head><body data-ui-help><div class="wrap">
 <div class="top"><h1>내 선</h1><span class="sub" id="sum"></span><span class="sp"></span><button class="btn pri" onclick="openForm()">+ 선 등록</button></div>
 <div id="formBox"></div>
@@ -117,7 +118,7 @@ textarea{font:inherit;font-size:14px;color:var(--n-text);background:var(--n-pane
 <div id="themeBox"></div>
 <div class="tabs" id="tabs"></div>
 <div id="list"><div class="empty">불러오는 중…</div></div>
-<div class="sub">선을 등록하면 얼마냐봇이 접근(±<span id="np">3</span>%)·종가 돌파·이탈을 알려 줘요 · 봇에 <code>빗각</code> = 전체 현황 · 거리 = 지금 종가에서 선까지 · 테마가 점화하면 봇이 알려 줘(봇에 <code>테마</code>) · 표시·알림 전용(측정 전)</div>
+<div class="sub">선을 등록하면 얼마냐봇이 접근(±<span id="np">3</span>%)·종가 돌파·이탈을 알려 줘요 · 봇에 <code>빗각</code> = 전체 현황 · 거리 = 지금 종가에서 선까지 · 표시·알림 전용(측정 전)</div>
 </div>
 <script>
 // v5.390 추적 장부 — 값·거리 계산은 전부 서버(track_lines.py view)가 한다. 여기는 묶어서 보여 주기와 양식만.
@@ -196,7 +197,9 @@ async function saveBasket(st){const f=B.form,g=id=>document.getElementById(id).v
     B.form=null;B.msg='';B.loading=true;renderThemes();await loadBaskets()}catch(e){B.msg='저장 실패: '+e.message;renderThemes()}}
 async function delBasket(){if(!B.delAsk){B.delAsk=true;renderThemes();return}const id=B.form.id;B.delAsk=null;B.form=null;
   try{const r=await fetch('/api/theme-baskets/'+encodeURIComponent(id),{method:'DELETE'});const j=await r.json();if(!j.ok)B.err=j.error||'삭제 실패'}catch(e){B.err='삭제 실패: '+e.message}await loadBaskets()}
-function renderThemes(){const r=B.rule;
+// v5.529 테마는 이 화면에서 끈다(사용자 2026-12-27 "내선 안에있는 테마는 꺼도돼. 다른데서 볼수있으니까") — 종목 넣고 빼기는 /track#theme에서만
+const THEME_ON=location.hash==='#theme';
+function renderThemes(){if(!THEME_ON)return;const r=B.rule;
   document.getElementById('themeBox').innerHTML=`<div style="display:flex;flex-direction:column;gap:10px"><div class="th-hd"><h2>테마</h2><span class="sub">${r?`점화 = +${r.up_pct}% 이상 종목이 ${r.min_count}개 이상이면서 ${Math.round(r.min_frac*100)}% 이상 · 등락률 = 전일 종가 대비(증권사 화면과 같은 기준) · 측정 전`:''}</span><span class="sp"></span><button class="btn sm" onclick="openBasket()">+ 테마</button></div>
    ${basketFormHTML()}${B.err?`<div class="msg">${esc(B.err)}</div>`:''}${B.loading?'<div class="calm">테마 종목 가격 받는 중…</div>':B.baskets.length?B.baskets.map(basketHTML).join(''):(B.err?'':'<div class="calm">아직 테마가 없어. "+ 테마"로 묶어 봐.</div>')}
    <div class="th-hd"><h2>내 선</h2></div></div>`}
@@ -273,10 +276,11 @@ function lineHTML(x){const v=x.view||{},end=x.status==='종료',near=!end&&v.zon
      <div class="acts"><button class="btn sm" onclick="openForm(S.lines.find(l=>l.id==='${esc(x.id)}'))">고치기</button><button class="btn sm" onclick="setStatus('${esc(x.id)}','${end?'추적':'종료'}')">${end?'다시 추적':'추적 종료'}</button><button class="btn sm warn" onclick="del('${esc(x.id)}')">${S.delAsk===x.id?'한 번 더 누르면 지워져':'지우기'}</button></div></div>`:''}</div>`}
 function cardHTML(g){const above=g.lines.filter(l=>g.close==null||(l.view?.value??0)>=g.close),below=g.lines.filter(l=>g.close!=null&&(l.view?.value??0)<g.close);
   const co=S.chart===g.ticker,cd=S.charts[g.ticker];
-  return `<div class="card${g.near.length?' hasnear':''}${co?' wide':''}" id="c-${esc(g.ticker)}"><div class="chd"><a class="nm" href="${tv(g.ticker)}" target="_blank" rel="noopener" title="트레이딩뷰에서 열기">${esc(g.name)}</a><span class="tk mono">${esc(g.ticker)}</span>${g.theme?`<span class="chip">${esc(g.theme)}</span>`:''}<span class="sp"></span>
+  return `<div class="card${g.near.length?' hasnear':''}${co?' wide':''}" id="c-${esc(g.ticker)}"><div class="chd"><a class="nm" href="${tv(g.ticker)}" target="_blank" rel="noopener" title="트레이딩뷰에서 열기">${esc(g.name)}</a><span class="tk mono">${esc(g.ticker)}</span>${g.theme?`<span class="chip">${esc(g.theme)}</span>`:''}<span class="acts2">
     <button class="btn sm${co?'':' ghost'}" title="캔들 위에 내 선을 그려 보기" onclick="toggleChart('${esc(g.ticker)}')">${co?'차트 닫기':'차트'}</button>
     <button class="btn sm ghost" title="이 종목에 선 추가" onclick="openForm(null,{ticker:'${esc(g.ticker)}',name:'${esc(g.name)}',theme:'${esc(g.theme)}'})">+ 선</button>
-    <button class="btn sm ghost" title="종목 이름·티커·테마 고치기 / 종목 지우기" onclick="toggleStockEdit('${esc(g.ticker)}')">${S.stockEdit===g.ticker?'닫기':'수정'}</button></div>
+    <button class="btn sm ghost" title="종목 이름·티커·테마 고치기 / 종목 지우기" onclick="toggleStockEdit('${esc(g.ticker)}')">${S.stockEdit===g.ticker?'닫기':'수정'}</button>
+    <button class="btn sm warn" title="이 종목의 선을 모두 지우기" onclick="delStock('${esc(g.ticker)}')">${S.stockDelAsk===g.ticker?`선 ${stockLines(S.lines,g.ticker).length}개 지울까요? 한 번 더`:'삭제'}</button></span></div>
    ${S.stockEdit===g.ticker?stockEditHTML(g):''}
    ${co?`<div class="chart">${!cd?'<div class="wait">차트 불러오는 중…</div>':cd.error?`<div class="cerr">${esc(cd.error)}</div>`:`<div class="cap"><span>${cd.tf==='week'?'주봉':'일봉'} · ${esc(cd.bars[0][0])} ~ ${esc(cd.bars[cd.bars.length-1][0])}${cd.log?' · 로그':''}</span>${cd.lines.map((l,i)=>`<span><i style="border-color:${LINE_COLORS[i%LINE_COLORS.length]}"></i>${esc(l.label)}</span>`).join('')}<span>점선 = 오늘 뒤로 늘린 선</span></div><div class="cscroll">${chartSVG(cd,isKR(g.ticker)?0:2)}</div>`}</div>`:''}
    <div class="lad">${above.map(lineHTML).join('')}${g.close!=null?`<div class="now"><span class="lb">지금</span><span class="px mono">${cur(g.ticker)}${fmt(g.close,g.ticker)}</span><span class="to mono">${esc(g.date.slice(5))} 종가</span></div>`:'<div class="nopx">가격을 못 받았어 — 거리 없이 표시</div>'}${below.map(lineHTML).join('')}</div></div>`}
@@ -304,7 +308,7 @@ async function saveStock(tk){const g=id=>document.getElementById(id).value;const
   if(bad){S.stockEdit=r.puts[0]?r.puts[0].rec.ticker:tk;S.stockMsg=`선 ${r.puts.length}개 중 ${bad}개 못 고쳤어 — ${last}`}else{S.stockEdit=null;S.stockMsg=''}render()}
 async function delStock(tk){if(S.stockDelAsk!==tk){S.stockDelAsk=tk;render();return}S.stockDelAsk=null;const ids=stockLines(S.lines,tk).map(l=>l.id);let bad=0,last='';
   for(const id of ids){try{const res=await fetch('/api/track-lines/'+encodeURIComponent(id),{method:'DELETE'});const j=await res.json();if(!j.ok){bad++;last=j.error||String(res.status)}}catch(e){bad++;last=e.message}}
-  S.charts={};S.chart=null;await load();if(bad){S.stockMsg=`선 ${ids.length}개 중 ${bad}개 못 지웠어 — ${last}`}else{S.stockEdit=null;S.stockMsg=''}render()}
+  S.charts={};S.chart=null;await load();if(bad){S.stockEdit=tk;S.stockMsg=`선 ${ids.length}개 중 ${bad}개 못 지웠어 — ${last}`}else{S.stockEdit=null;S.stockMsg=''}render()}
 function render(){document.getElementById('np').textContent=S.near;document.getElementById('formBox').innerHTML=formHTML();
   const act=S.lines.filter(l=>l.status!=='종료'),nEnd=S.lines.length-act.length,themes=[...new Set(S.lines.map(l=>l.theme).filter(Boolean))];
   document.getElementById('sum').textContent=`종목 ${new Set(act.map(l=>l.ticker)).size}개 · 선 ${act.length}개`;
@@ -314,8 +318,8 @@ function render(){document.getElementById('np').textContent=S.near;document.getE
     +(nEnd?`<button class="tab${S.showEnd?' on':''}" onclick="S.showEnd=!S.showEnd;render()">종료한 선${S.showEnd?' 숨기기':' 보기'}<span>${nEnd}</span></button>`:'');
   document.getElementById('list').innerHTML=(S.err?`<div class="msg">${esc(S.err)}</div>`:'')+(G.length?`<div class="grid">${G.map(cardHTML).join('')}</div>`:(S.err?'':'<div class="empty">아직 등록한 선이 없어. 오른쪽 위 "+ 선 등록"으로 시작해.</div>'));
   document.querySelectorAll('.cscroll').forEach(e=>{e.scrollLeft=e.scrollWidth})}
-load();renderThemes();loadBaskets();loadRank();
+load();loadRank();if(THEME_ON){renderThemes();loadBaskets()}
 // v5.410 종목 페이지 "+ 선 긋기" → /track?add=코드&name=이름 으로 바로 등록 양식
 (function(){const q=new URLSearchParams(location.search),a=q.get('add');if(a){openForm(null,{ticker:a.toUpperCase(),name:q.get('name')||''});history.replaceState(null,'','/track')}})();
-</script><script src="/static/ui.js?v=5.528" defer></script>
+</script><script src="/static/ui.js?v=5.529" defer></script>
 </body></html>

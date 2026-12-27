@@ -1,4 +1,4 @@
-"""v5.525 근거 체크 재료 — 새로 쓰거나 고친 원픽·매매일지 거래를 하루 한 번 로그에 한 줄씩 남긴다(순수 함수, 네트워크·파일 없음).
+"""v5.525 근거 체크 재료 — 새로 쓰거나 고친 원픽·매매일지 거래·한 달 공부 답(v5.529)을 하루 한 번 로그에 한 줄씩 남긴다(순수 함수, 네트워크·파일 없음).
 사용자 2026-12-26 "매일 원픽이랑 매매일지 근거를 네가 체크해줄수잇어?" — 밤 21:30 예약 작업(Claude)이 Railway 로그에서 이 줄을 읽어 차트와
 견줘 의견을 보낸다. 예약 작업은 스캐너에 로그인할 수 없고(비밀번호를 맡기지 않는다) 맥은 꺼져 있을 수 있어서 로그로 건넨다.
 글(근거)이 로그에 남는다 — 사용자 본인 Railway 프로젝트 안. 사진·메모(kind=note)는 안 남긴다. 0건인 날도 한 줄 남긴다(안 돈 것과 구분)."""
@@ -21,6 +21,13 @@ def _num(x):
 
 def pick_row(r: dict) -> dict:
     return {"kind": "pick", **{k: _num(r.get(k)) for k in ("day", "code", "name", "reasons", "why", "wrong_px", "base", "updated_at")}}
+
+
+def study_row(n: int, a: dict) -> dict:
+    """v5.529 한 달 공부 답 — 밤 근거 체크가 수업의 질문·견줘 보기와 나란히 본다."""
+    import study
+    x = study.LESSONS[n - 1]
+    return {"kind": "study", "n": n, "title": x["t"], "q": x["q"], "chk": x["chk"], "text": a["text"], "updated_at": a.get("updated_at")}
 
 
 def trade_row(r: dict, calc: dict, moods: list) -> dict:

@@ -1,70 +1,69 @@
-"""v5.527~528 오늘 할 일 — 하루 루틴 한 목록(순수 함수, 네트워크·파일 없음).
-사용자 2026-12-27 "매일 스케쥴로 내가 뭘해야하는지 테스크를 만들어봐. 만들어놓은게 많아서 헷갈리고있어 … 매일 루틴을 만들어서 나에게 보여줘. 만들어놓은걸 어떻게 공부하고 활용해야할지 연구해봐".
+"""v5.527~529 오늘 할 일 — 하루 루틴 한 목록(순수 함수, 네트워크·파일 없음).
+사용자 2026-12-27 "매일 스케쥴로 내가 뭘해야하는지 테스크를 만들어봐" → "글로 장황하게 써있어서 정리가 안됨" → "아니 많은건 괜찮아. 내가
+해야할일들을 정리가 안되서 자꾸 놓치는거야 … 공부도 넣었어? 적은양을 하지말고 체크리스트처럼 내가 꾸준히 할수잇는 시스템을 만들어야돼".
 
-- 시간은 최근 7일 접속 기록에 맞췄다: 07~17시(KST)에만 열었고 15~16시가 가장 많다. 18시 뒤엔 거의 안 열어서 저녁 할 일은 없다(봇만 정리해 보낸다).
-- 하루 세 묶음(장 시작 전 · 장 끝나고 · 공부), 바쁜 날은 ★ 세 개만. 셋 다 "먼저 판단하고 나중에 답을 받는" 일이다.
-- v5.528(2026-12-27 "글로 장황하게 써있어서 정리가 안됨 … 쉽게 루틴을 이어갈 수 잇는 효과적인 방법"): 화면·봇에는 ★ 세 개(core)만 짧은 이름(short)으로, 장 끝나고 한 자리에서 이어서. 나머지는 "시간 남으면"에 접는다.
-- 되도록 저절로 체크된다: auto = 그날 기록이 있으면 끝, open = 그 화면을 열면 끝, check = 손으로.
-- 홈(/hub)과 얼마냐봇이 이 목록 하나를 같이 쓴다. 할 일을 바꿀 때는 여기만. 분(min)·판 수는 Claude 어림값."""
+- 양을 줄이거나 접지 않는다. 세 묶음(아침 · 공부 · 장 끝나고) 전부 보이고, 이름은 짧게, 설명 글은 안 붙인다.
+- 저절로 체크: auto = 그날 기록이 있으면 끝, open = 그 화면을 열면 끝, check = 손으로.
+- 홈(/hub) · 페이지 아래 이어가기 줄(ui.js) · 얼마냐봇이 이 목록 하나를 같이 쓴다. 바꿀 때는 여기만. 분(min)·판 수는 Claude 어림값.
+- 시간은 접속 기록(07~17시 KST)에 맞췄다. 18시 뒤 할 일은 없다."""
 from __future__ import annotations
 
 from datetime import date, timedelta
 
-DRILL_N = 3
+import study
+
+DRILL_N = 5
 KEEP_DAYS = 400
+PRE_END, POST_FROM = 570, 930          # 09:30 · 15:30
 
 
-SHORT = {"pulls": "눌림 판단", "pick": "원픽 고르기", "diary": "일지 한 줄", "drill": f"돌파 연습 {DRILL_N}판", "replay": "1분봉 1판", "company": "회사 하나 보기", "track": "내 선 정리",
-         "week": "채점표 보기", "cal": "강했던 섹터", "think": "기사 하나", "cands": "볼 종목 3개", "top30": "돈 몰린 곳", "report": "주간 결과 읽기", "nextweek": "다음 주 섹터 하나"}
+def _t(id_, short, href, mins, by, need=1):
+    return {"id": id_, "short": short, "href": href, "min": mins, "by": by, "need": need}
 
 
-def _t(id_, title, how, href, mins, by, core=False, need=1):
-    return {"id": id_, "short": SHORT[id_], "title": title, "how": how, "href": href, "min": mins, "by": by, "core": core, "need": need}
-
-
-PULLS = _t("pulls", "눌림 종목에 살 만함 / 아님", "이유 한 줄까지. 결과는 5일 뒤 저절로 채점돼요", "/pulls", 5, "auto", True)
-PICK = _t("pick", "오늘의 원픽 하나", "근거와 틀렸다고 볼 가격을 적어요. 밤에 Claude가 근거를 따져요", "/pick", 10, "auto", True)
-DIARY = _t("diary", "일지 한 줄", "매매가 없었으면 오늘 배운 것 한 줄", "/diary", 5, "auto", True)
-DRILL = _t("drill", f"돌파 연습 {DRILL_N}판", "사기 전에 손절부터 정해요", "/drill", 15, "auto", need=DRILL_N)
-REPLAY = _t("replay", "1분봉 훈련 1판", "멈추고 다음 봉을 먼저 말해 봐요", "/replay", 10, "auto")
-STUDY = {0: REPLAY,
-         1: _t("company", "모르는 주도주 회사 하나 보기", "뭐 해서 돈 버는지 한 문장으로", "/company", 7, "open"),
-         2: _t("track", "내 선 점검", "가격이 멀어진 선은 지우고, 가까운 선만 남겨요", "/track", 7, "open"),
-         3: REPLAY,
-         4: _t("week", "이번 주 채점표 보기", "내 판단과 결과가 갈린 종목 하나를 골라 이유 찾기", "/pulls", 10, "open")}
+LESSON = _t("study", "오늘의 수업", "/study", 20, "auto")
+DRILL = _t("drill", f"돌파 연습 {DRILL_N}판", "/drill", 25, "auto", DRILL_N)
+REPLAY = _t("replay", "1분봉 1판", "/replay", 10, "auto")
+DIARY = _t("diary", "일지 한 줄", "/diary", 5, "auto")
+TRACK = _t("track", "내 선 정리", "/track", 7, "open")
+WEEK = _t("week", "눌림 채점표", "/pulls", 7, "check")
+EXTRA = {1: _t("company", "회사 하나 보기", "/company", 7, "open"), 2: TRACK, 3: _t("watch", "관찰종목 정리", "/watch", 5, "open"), 4: WEEK}
 
 
 def blocks(day: str, trading: bool) -> list:
     wd = date.fromisoformat(day).weekday()
+    lesson = [LESSON] if study.lesson_on(day) else []
     if trading:
         return [
-            {"key": "pre", "title": "장 시작 전", "when": "8:00~9:00", "tasks": [
-                _t("cal", "어제 강했던 섹터 보기", "맨 위 섹터와 주도주 두 개만 기억해요", "/market#calendar", 2, "open"),
-                _t("think", "기사 하나 읽고 내 생각 한 줄", "답을 보기 전에 어떤 종목이 떠오르는지 먼저", "/lynch", 6, "auto"),
-                _t("cands", "오늘 볼 종목 3개 정하기", "3개만. 나머지는 안 봐도 돼요", "/screen#tmr", 5, "open")]},
-            {"key": "post", "title": "장 끝나고", "when": "15:40~17:00", "tasks": [
-                _t("top30", "오늘 돈이 몰린 곳 보기", "1위 섹터가 왜 올랐는지 한마디로", "/market#top30", 3, "open"), PULLS, PICK, DIARY]},
-            {"key": "study", "title": "공부", "when": "아무 때나", "tasks": [DRILL, STUDY.get(wd, REPLAY)]}]
+            {"key": "pre", "title": "아침", "when": "8:00", "tasks": [
+                _t("idx", "지수 먼저 보기", "/market#leaders", 2, "open"), _t("cal", "강했던 섹터", "/market#calendar", 2, "open"),
+                _t("think", "기사 하나", "/lynch", 6, "auto"), _t("cands", "볼 종목 3개", "/screen#tmr", 5, "open")]},
+            {"key": "study", "title": "공부", "when": "11:00", "tasks": lesson + [DRILL, REPLAY] + ([EXTRA[wd]] if wd in EXTRA else [])},
+            {"key": "post", "title": "장 끝나고", "when": "3:40", "tasks": [
+                _t("top30", "돈 몰린 곳", "/market#top30", 3, "open"), _t("pulls", "눌림 판단", "/pulls", 5, "auto"),
+                _t("pick", "원픽 고르기", "/pick", 10, "auto"), DIARY]}]
     if wd == 5:
-        return [{"key": "study", "title": "토요일", "when": "아무 때나", "tasks": [
-            {**DIARY, "title": "이번 주 돌아보기 한 줄", "how": "되풀이한 실수 하나만 골라요"},
-            _t("report", "주간 실험 결과 읽기", "오후 1시 반쯤 Claude 앱으로 와요", "/mock", 5, "check"), DRILL]}]
-    if wd == 6:
-        return [{"key": "study", "title": "일요일", "when": "아무 때나", "tasks": [
-            _t("nextweek", "다음 주에 볼 섹터 하나 고르기", "며칠째 이어지는지 보고 하나만", "/market#calendar", 5, "open", True), STUDY[2]]}]
-    return [{"key": "study", "title": "장 쉬는 날", "when": "아무 때나", "tasks": [DRILL, REPLAY, DIARY]}]
+        ts = lesson + [DRILL, REPLAY, _t("report", "주간 실험 결과", "/mock", 5, "check"), {**DIARY, "short": "이번 주 돌아보기"}]
+    elif wd == 6:
+        ts = [_t("late", "밀린 수업 따라잡기", "/study", 20, "auto"), _t("nextweek", "다음 주 섹터 하나", "/market#calendar", 5, "open"), TRACK]
+    else:
+        ts = lesson + [DRILL, REPLAY, DIARY]
+    return [{"key": "study", "title": "토요일" if wd == 5 else "일요일" if wd == 6 else "쉬는 날", "when": "11:00", "tasks": ts}]
 
 
 def evidence(day: str, src: dict) -> dict:
-    """그날 기록이 몇 건인지 {할 일 id: 수}. src = {picks: {날: 기록}, pull_notes, diary, drill, replay, lynch} — 못 읽은 것은 None(셀 수 없음)."""
+    """그날 기록이 몇 건인지 {할 일 id: 수}. src = {picks: {날: 기록}, pull_notes, diary, drill, replay, lynch, study} — 못 읽은 것은 None(셀 수 없음)."""
     on = lambda v: str(v or "")[:10] == day      # noqa: E731
     n = lambda key, f: None if src.get(key) is None else sum(bool(f(x)) for x in src[key])      # noqa: E731
+    st = src.get("study")
     return {"pick": None if src.get("picks") is None else int(day in src["picks"]),
             "pulls": 1 if day in (src.get("pull_empty") or ()) else n("pull_notes", lambda x: on(x.get("at"))),      # 새로 닿은 종목이 없던 날은 할 일이 없다
             "diary": n("diary", lambda x: x.get("d") == day if x.get("kind") == "note" else on(x.get("updated_at"))),
             "drill": n("drill", lambda x: on(x.get("saved_at"))),
             "replay": n("replay", lambda x: on(x.get("saved_at"))),
-            "think": n("lynch", lambda x: on(x.get("read_at")))}
+            "think": n("lynch", lambda x: on(x.get("read_at"))),
+            "study": None if st is None else int(str(study.lesson_on(day)) in st),      # 늦게 써도 그날 수업이 채워진다
+            "late": None if st is None else int(not study.late(day, st))}
 
 
 def view(day: str, trading: bool, src: dict, checks: dict) -> list:
@@ -79,11 +78,21 @@ def view(day: str, trading: bool, src: dict, checks: dict) -> list:
     return out
 
 
+def order(bl: list, minute: int, trading: bool) -> list:
+    """지금부터 할 차례(안 끝난 할 일 id). 지금 시간의 묶음 → 공부 → 놓친 아침. 장이 안 끝났으면 '장 끝나고'는 아직 없다."""
+    want = ("pre" if minute < PRE_END else "post" if minute >= POST_FROM else "study") if trading else "study"
+    keys = [want] + [k for k in ("study", "pre", "post") if k != want and not (k == "post" and trading and minute < POST_FROM)]
+    return [t["id"] for k in keys for b in bl if b["key"] == k for t in b["tasks"] if not t["done"]]
+
+
+def missed(bl: list, minute: int, trading: bool) -> list:
+    """때가 지났는데 안 한 할 일 id(아침 묶음만 때가 정해져 있다)."""
+    return [t["id"] for b in bl if b["key"] == "pre" and trading and minute >= PRE_END for t in b["tasks"] if not t["done"]]
+
+
 def score(bl: list) -> dict:
     ts = [t for b in bl for t in b["tasks"]]
-    core = [t for t in ts if t["core"]]
-    return {"done": sum(t["done"] for t in ts), "total": len(ts), "core_done": sum(t["done"] for t in core), "core": len(core),
-            "min_left": sum(t["min"] for t in ts if not t["done"])}
+    return {"done": sum(t["done"] for t in ts), "total": len(ts), "min_left": sum(t["min"] for t in ts if not t["done"])}
 
 
 def week(day: str, is_trading, src: dict, log: dict, n: int = 7) -> list:

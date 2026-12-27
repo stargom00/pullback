@@ -96,5 +96,5 @@ async function unhold(sym,name){if(!confirm(name+' 보유에서 뺄까?'))return
 async function unpin(sym,name){if(!confirm(name+' 직접 추가에서 뺄까?'))return;const j=await post({q:sym,action:'remove'});if(!j.ok)alert(j.error||'실패');load()}
 load();
 </script>
-<script src="/static/ui.js?v=5.528" defer></script>
+<script src="/static/ui.js?v=5.529" defer></script>
 </body></html>

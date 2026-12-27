@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>한 달 공부</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#eef2f0;--n-panel:#fff;--n-line:#e0e6e3;--n-line2:#cdd6d2;--n-text:#17262b;--n-muted:#586a6d;--n-accent:#1d6b58;--n-row:#f3f6f4;--on:#fff;--late:#a35f00}
+:root[data-theme="dark"]{--n-bg:#101617;--n-panel:#182021;--n-line:#253031;--n-line2:#33403f;--n-text:#e6edea;--n-muted:#9aaaa8;--n-accent:#5ec2a4;--n-row:#1e2829;--on:#0d1a15;--late:#f2bb4e;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:15px;line-height:1.55}
+.wrap{max-width:1040px;margin:0 auto;padding:18px 16px 96px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+h1{font-size:22px;margin:0}.sub{color:var(--n-muted);font-size:13.5px;margin:2px 0 8px}
+.pb{height:8px;border-radius:9px;background:var(--n-line);overflow:hidden}.pb i{display:block;height:100%;background:var(--n-accent)}
+.box{background:var(--n-panel);border-radius:18px;padding:18px 20px}
+.k{font-size:13px;color:var(--n-accent);font-weight:600}.box h2{font-size:21px;margin:2px 0 8px;line-height:1.35}
+.say{margin:0 0 6px}.box h3{font-size:14px;margin:16px 0 4px}
+ol,ul{margin:0;padding-left:20px}li{margin:3px 0}
+.go{display:inline-block;margin-top:10px;font-weight:600;color:var(--n-accent);border:1px solid var(--n-accent);border-radius:10px;padding:7px 14px;text-decoration:none}
+.q{margin:18px 0 8px;font-weight:600}
+textarea{width:100%;min-height:130px;font:inherit;font-size:16px;padding:11px 13px;border:1px solid var(--n-line2);border-radius:12px;background:var(--n-bg);color:inherit;resize:vertical}
+.save{width:100%;margin-top:8px;min-height:46px;font:inherit;font-size:16px;font-weight:700;border:0;border-radius:12px;background:var(--n-accent);color:var(--on);cursor:pointer}.save[disabled]{opacity:.5}
+.msg{font-size:13px;color:var(--n-muted);margin:8px 0 0;min-height:20px}.bad{color:#c8402f}
+.chk{background:var(--n-row);border-radius:12px;padding:12px 16px;margin-top:12px}.chk b{font-size:14px}
+.first{font-size:13px;color:var(--n-muted);margin-top:10px}.first summary{cursor:pointer}.first p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 0}
+.wk h3{font-size:13.5px;margin:14px 0 2px}.wk:first-child h3{margin-top:0}
+.ls button{width:100%;display:flex;gap:10px;align-items:center;text-align:left;font:inherit;font-size:14.5px;padding:8px 8px;border:0;border-radius:10px;background:none;color:inherit;cursor:pointer}
+.ls button[aria-current=true]{background:var(--n-row);font-weight:600}.ls i{flex:none;font-style:normal;width:22px;height:22px;border-radius:50%;border:2px solid var(--n-line2);display:grid;place-items:center;font-size:12px;font-weight:700}
+.ls .done i{background:var(--n-accent);border-color:var(--n-accent);color:var(--on)}.ls .today i{border-color:var(--n-accent)}.ls em{margin-left:auto;flex:none;font-style:normal;font-weight:400;font-size:12.5px;color:var(--n-muted)}.ls .late em{color:var(--late);font-weight:700}
+:is(textarea,button,a,summary):focus-visible{outline:2px solid var(--n-accent);outline-offset:2px}
+@media (hover:hover){.ls button:hover{background:var(--n-row)}}
+@media (min-width:860px){.wrap{grid-template-columns:minmax(0,1fr) 340px;align-items:start}.hd{grid-column:1/-1}}
+</style></head>
+<body><main class="wrap">
+<header class="hd"><h1>한 달 공부</h1><p class="sub" id="top">불러오는 중…</p><div class="pb"><i id="pb" style="width:0"></i></div></header>
+<article class="box" id="les" hidden></article>
+<nav class="box" id="list" aria-label="수업 목록" hidden></nav>
+</main>
+<script>
+// ── 순수 함수(test_study.py가 node로 실행) ──
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function md(d){const x=String(d).split('-');return `${+x[1]}월 ${+x[2]}일`}
+function topText(j){const l=j.late.length;return `${j.done}/${j.total} 끝냄. ${md(j.start)}부터 ${md(j.end)}까지.`+(l?` 밀린 수업 ${l}개.`:j.day<j.start?' 미리 해도 돼요.':'')}
+// 처음 펼칠 수업: 오늘 것(안 썼으면) → 가장 오래 밀린 것 → 오늘 것 → 다음 것
+function pickN(j){const t=j.lessons.find(x=>x.n===j.n);if(t&&!t.answer)return t.n;if(j.late.length)return j.late[0];if(t)return t.n;const n=j.lessons.find(x=>!x.answer);return n?n.n:j.total}
+function listHtml(j,cur){return j.weeks.map((w,i)=>`<section class="wk"><h3>${i+1}주. ${esc(w)}</h3><div class="ls">${j.lessons.filter(x=>x.week===i).map(x=>`<button type="button" data-n="${x.n}" class="${x.state}" aria-current="${x.n===cur}"><i>${x.answer?'✓':x.n}</i><span>${esc(x.t)}</span><em>${x.state==='late'?'밀림':x.state==='today'?'오늘':md(x.day)}</em></button>`).join('')}</div></section>`).join('')}
+function lessonHtml(x,draft){const a=x.answer;
+  return `<div class="k">${x.n}번, ${md(x.day)}${x.state==='late'?', 밀림':''}</div><h2>${esc(x.t)}</h2>${x.say.map(s=>`<p class="say">${esc(s)}</p>`).join('')}<h3>${x.test?'시험':'해 보기'}</h3><ol>${x.do.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><a class="go" href="${x.href}" target="_blank" rel="noopener">화면 열기</a>`+
+   `<p class="q">${esc(x.q)}</p><textarea id="a" maxlength="3000" aria-label="내 답" placeholder="틀려도 돼요. 내 말로 써요">${esc(draft!=null?draft:a?a.text:'')}</textarea><button type="button" class="save" id="sv">${a?'다시 저장':'저장하고 견줘 보기'}</button><p class="msg" id="m" role="status"></p>`+
+   (a?`<div class="chk"><b>견줘 보기. 내 답에 이게 있나요?</b><ul>${x.chk.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></div>`+(a.first!==a.text?`<details class="first"><summary>처음 쓴 답</summary><p>${esc(a.first)}</p></details>`:''):'')}
+// ── 순수 함수 끝 ──
+const $=id=>document.getElementById(id);let J=null,N=0;
+const dk=n=>'studyDraft'+n;function draft(n){try{return localStorage.getItem(dk(n))}catch(e){return null}}
+function keep(n,v){try{v==null?localStorage.removeItem(dk(n)):localStorage.setItem(dk(n),v)}catch(e){}}
+function show(n,move){N=n;const x=J.lessons[n-1];$('les').innerHTML=lessonHtml(x,draft(n));$('list').innerHTML=listHtml(J,n);$('les').hidden=$('list').hidden=false;
+  $('a').oninput=e=>keep(n,e.target.value);$('sv').onclick=save;$('list').querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>show(+b.dataset.n,true));if(move)scrollTo({top:0,behavior:'smooth'})}
+function paint(){$('top').textContent=topText(J);$('pb').style.width=J.done/J.total*100+'%'}
+async function save(){const n=N,b=$('sv'),m=$('m');b.disabled=true;m.className='msg';m.textContent='저장하는 중…';
+  try{const r=await fetch('/api/study/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({n,text:$('a').value})});const j=await r.json();if(!j.ok)throw new Error(j.error||r.status);J=j;keep(n,null);paint();show(n);$('m').textContent='저장했어요. 아래에서 견줘 보세요.';dispatchEvent(new Event('ui-done'))}
+  catch(e){m.className='msg bad';m.textContent='저장 못 했어요: '+(e.message||e);b.disabled=false}}
+(async()=>{try{const r=await fetch('/api/study',{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.error||r.status);J=j}catch(e){$('top').textContent='못 불러왔어요: '+(e.message||e);return}
+  const q=+new URLSearchParams(location.search).get('n');paint();show(q>=1&&q<=J.total?q:pickN(J))})();
+</script>
+<script src="/static/ui.js?v=5.529" defer></script>
+</body></html>
