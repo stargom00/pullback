@@ -12,8 +12,9 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path[:0] = [ROOT, HERE]
+from pull_note import FIRST, HORIZONS, NEED, fill      # noqa: E402  v5.526 정의는 pull_note.py 한 곳(값은 등록 때 그대로)
 PATH = os.path.join(HERE, "sector_pull_forward.json")
-FIRST, BUY, SELL, HORIZONS, NEED = "2026-12-28", 0.002, 0.0045, (5, 20), 100
 LINE = re.compile(r"\[theme-cal\] (\d{4}-\d\d-\d\d) — .*? · 눌림 (\[.*?\]) · 따라가는 종목")
 
 
@@ -25,16 +26,7 @@ def parse(text: str) -> dict:
     return {d: sorted(v) for d, v in out.items() if d >= FIRST}
 
 
-def outcome(o: dict, c: dict, day: str, n: int) -> "tuple | None":
-    """닿은 날 다음 봉 시가 매수 → 산 날을 1일째로 센 n일째 종가. (매수일, 매도일, 수익률 %) 또는 아직이면 None."""
-    ds = [d for d in sorted(o) if d > day]
-    if len(ds) < n:
-        return None
-    return ds[0], ds[n - 1], (c[ds[n - 1]] * (1 - SELL) / (o[ds[0]] * (1 + BUY)) - 1) * 100
-
-
 def main():
-    sys.path[:0] = [ROOT, HERE]
     import harness
     import naver_kr
     why = harness.check_run_window(["kr"])
@@ -70,11 +62,7 @@ def main():
         except Exception as x:
             fail.append((e["n"], type(x).__name__))
             continue
-        for n in HORIZONS:
-            r = None if f"d{n}" in e else outcome(o, c, e["day"], n)
-            if r and r[0] in ko and r[1] in kc:
-                k = (kc[r[1]] / ko[r[0]] - 1) * 100
-                e[f"d{n}"] = {"buy": r[0], "sell": r[1], "ret": round(r[2], 2), "kodex": round(k, 2), "ex": round(r[2] - k, 2)}
+        fill(e, o, c, ko, kc)
     st["days"].sort()
     st.update(stamp=harness.run_stamp(), run_window=why)
     json.dump(st, open(PATH, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

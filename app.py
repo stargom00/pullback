@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.526 [눌림 판단 /pulls — 사용자 2026-12-26 "일단 그냥 보내줘. 내가 보고 판단할께. 시간을 더 쌓아야할것 같아" → 12-27 "응 그리고 홈에도 페이지를 만들까? 어차피 기록을 할거고 결과를 받을거잖아"]
+  - 섹터 눌림 종목마다 살 만함/아님 + 이유 한 줄, 5·20거래일째 결과를 KODEX 200과 비교. pull_note.py · pull_notes.json · /api/pull-notes(봇 읽기) · POST /api/pull-notes/add(봇 쓰기, 더하기만).
+  - 정의 docs/sector_pull_forward.md 그대로. 판단은 닿은 날 09:00~다음 거래일 09:00 것만 센다. 기록 전용. 얼마냐봇 v3.43 `판단`.
+
 v5.525 [원픽 틀림은 종가로 · 근거 체크 재료 — 사용자 2026-12-26 "종가로 판단해야되지않아?" · "매일 원픽이랑 매매일지 근거를 네가 체크해줄수잇어?"]
   - one_pick: wrong_hit = 정규장 종가가 틀린 자리 아래, 장중에만 닿은 것은 wrong_touch로 따로. 얼마냐봇 v3.42.
   - check_feed.py: 21:00에 새로 쓰거나 고친 원픽·거래를 로그 [check-feed]로. 21:30 예약 작업이 읽어 의견을 보낸다.
@@ -9620,6 +9624,7 @@ _SYNC_TOKEN_GATED_PATHS = {"/api/positions/sync", "/api/positions/sync_error"}
 # 여기 없는 경로(예: POST /api/moneyflow/{market}/run)는 봇이 안 쓰므로
 # 의도적으로 제외, 세션 쿠키 없이는 여전히 막힘.
 _BOT_READ_EXACT_PATHS = {
+    "/api/pull-notes",          # v5.526 눌림 판단(GET만)
     "/api/diary/week",          # v5.512 주간 리포트 요약(GET만, 글·사진 없음)
     "/api/theme-calendar",      # v5.504 섹터 달력(GET만)
     "/api/one-pick",            # v5.490 오늘의 원픽(GET만 — 쓰기 PUT은 로그인 필요, _is_bot_read_path가 GET만 통과시킨다)
@@ -9715,6 +9720,7 @@ def _is_bot_read_path(method: str, path: str) -> bool:
 # v5.410: 관찰 종목 한 목록 — 봇이 "관찰종목 …" 명령을 여기 저장(레코드 단위 POST 2개, 관찰 목록 외 데이터 안 건드림).
 _TOKEN_WRITABLE_EXACT_PATHS = {"/api/calendar/macro/run", "/api/watch-list/upsert", "/api/watch-list/remove",
                                "/api/held-list/upsert", "/api/held-list/remove",   # v5.462 봇 `보유` 명령
+                               "/api/pull-notes/add",   # v5.526 봇 `판단`(한 줄 더하기만 — 고치기·지우기 경로 없음)
                                "/api/alert-board/log"}   # v5.422 얼마냐봇 알림 종목 기록
 _TOKEN_READABLE_EXACT_PATHS = {"/api/theme_map", "/api/calendar/macro/status"}
 _TOKEN_READABLE_PATH_PREFIXES = ("/api/theme_map/",)
@@ -9851,7 +9857,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.525"
+VERSION = "v5.526"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14203,6 +14209,7 @@ async def _scheduler_loop():
             await _maybe_build_theme_wide()   # v5.451: 네이버 테마 전체 쏠림 기록 하루 1회(새로 뜬 테마)
             await _maybe_build_sector_flow()   # v5.413: 섹터 수급(외국인·기관) 하루 1회(그날 값이 나온 뒤)
             await _maybe_collect_minute_bank()   # v5.417: 1분봉 훈련 자료(최근 6거래일 · 오늘은 종가 확정 뒤)
+            await _maybe_update_pull_notes()   # v5.526: 눌림 판단 — 그날 사건 옮겨 적기 · 5·20거래일째 결과
             await _maybe_run_mock()   # v5.470: 모의투자 — 플스포 돌려차기(확정 거래일 하루씩)
             _journal_daily_backup()   # v5.300: 날짜별 일지 사본(그날 없을 때만)
             _daily_backup(LP_TRADES_PATH, "lowpoint_trades", lock=_LP_TRADES_LOCK)   # v5.302
@@ -14212,6 +14219,7 @@ async def _scheduler_loop():
             _daily_backup(LP_FLOOR_PATH, "lowpoint_floor", lock=_LP_WATCH_LOCK)       # v5.365 저점관리(쌓이는 전환 기록)
             _daily_backup(LP_INTEREST_PATH, "lowpoint_interest", lock=_LP_INTEREST_LOCK)   # v5.328 관심 추적
             _daily_backup(LP_RANK_PATH, "lowpoint_rankings", lock=_LP_RANK_LOCK)   # v5.341 순위
+            _daily_backup(PULL_NOTES_PATH, "pull_notes", lock=_PULL_NOTES_LOCK)   # v5.526 눌림 판단
             _daily_backup(COIN_JOURNAL_PATH, "coin_journal", lock=_COIN_JOURNAL_LOCK)   # v5.347 코인 일지
             _daily_backup(DIARY_PATH, "diary", lock=_DIARY_LOCK)   # v5.492 매매일지
             _daily_backup(MOCK_PATH, "mock_plspo", lock=_MOCK_LOCK)   # v5.470 모의투자(되돌릴 수 없는 전방 기록)
@@ -25759,6 +25767,153 @@ async def theme_calendar_api(ym: str = ""):
 @app.get("/calendar")
 async def theme_calendar_page():
     return FileResponse("static/calendar.html", headers=_NO_CACHE_HEADERS)
+
+
+# ── v5.526 눌림 판단 — pull_note.py ──────────────────────────────────────────────
+PULL_NOTES_PATH = _resolve_persistent_path("pull_notes.json")      # {"days": [본 날], "events": [...], "notes": [...]}
+_PULL_NOTES_LOCK = _threading.RLock()
+_pull_notes_state = {"running": False, "at": 0.0, "filled": None, "error": None}
+PULL_NOTES_RETRY_SEC = 1800
+
+
+def _pull_notes_load() -> dict:
+    try:
+        with open(PULL_NOTES_PATH, encoding="utf-8") as f:
+            d = _json.load(f)
+    except FileNotFoundError:
+        return {"days": [], "events": [], "notes": []}
+    if not isinstance(d, dict) or not all(isinstance(d.get(k), list) for k in ("days", "events", "notes")):
+        raise ValueError("pull_notes.json 모양이 다름")
+    return d
+
+
+def _pull_notes_bars(ticker: str, through: str) -> "tuple[dict, dict]":
+    """확정 봉까지 (시가, 종가) — 무거래 봉은 뺀다."""
+    df = naver_kr.fetch_history(ticker, days=400)
+    if df is None or df.empty:
+        raise RuntimeError(f"{ticker} 일봉 없음")
+    df = df[(df["Open"] > 0) & (df["Close"] > 0) & (df["Volume"] > 0)]
+    return tuple({str(i)[:10]: float(x) for i, x in df[k].items() if str(i)[:10] <= through} for k in ("Open", "Close"))
+
+
+def _pull_notes_blocking(through: str) -> "tuple[str, bool]":
+    """새 사건을 옮겨 적고 결과를 채운다 → (로그 한 줄, 전부 받았나). 네트워크는 잠금 밖에서."""
+    import pull_note as pn
+    with _PULL_NOTES_LOCK:
+        data = _pull_notes_load()
+        seen, ev = pn.new_events(_theme_cal_load(), data["days"])
+        if seen:
+            data["days"] += seen
+            data["events"] += ev
+            _save_json_atomic(PULL_NOTES_PATH, data)
+        todo = [dict(e) for e in data["events"] if any(f"d{n}" not in e for n in pn.HORIZONS)]
+    n_fill, fail = 0, []
+    if todo:
+        ko, kc = _pull_notes_bars("069500.KS", through)
+        cache = {}
+        for e in todo:
+            try:
+                if e["t"] not in cache:
+                    cache[e["t"]] = _pull_notes_bars(e["t"], through)
+            except Exception as x:
+                fail.append(f"{e['n']} {type(x).__name__}")
+                continue
+            n_fill += pn.fill(e, *cache[e["t"]], ko, kc)
+        if n_fill:
+            key = lambda e: (e["day"], e["t"], e["lv"])      # noqa: E731
+            got = {key(e): e for e in todo}
+            with _PULL_NOTES_LOCK:
+                data = _pull_notes_load()
+                data["events"] = [got.get(key(e), e) for e in data["events"]]
+                _save_json_atomic(PULL_NOTES_PATH, data)
+    rows, _rest = pn.attach(data["events"], data["notes"], _kr_trading)
+    return (f"{through} — 새 날 {seen} · 새 사건 {len(ev)} · 결과 채움 {n_fill}건(대상 {len(todo)})" + (f" · ⚠️ 못 받음 {fail}" if fail else "")
+            + f" · 성적 {_json.dumps(pn.stats(rows), ensure_ascii=False)}"), not fail
+
+
+async def _maybe_update_pull_notes():
+    """스케줄러 — 그날 섹터 달력 확정 칸이 생긴 뒤 하루 한 번(실패하면 30분 뒤 다시). 유료 API 아님."""
+    import pull_note as pn
+    st, day = _pull_notes_state, _last_kr_trading_day(confirmed_through_kr())
+    if st["running"] or day < pn.FIRST or st["filled"] == day or time.time() - st["at"] < PULL_NOTES_RETRY_SEC:
+        return
+    st["running"] = True
+    try:
+        if "pull" not in (_theme_cal_load().get(day) or {}):      # 달력이 아직 — 다음 바퀴에
+            return
+        st["at"] = time.time()
+        msg, ok = await asyncio.get_event_loop().run_in_executor(_executor, _pull_notes_blocking, day)
+        st.update(filled=day if ok else None, error=None if ok else "일부 종목 일봉을 못 받음")
+        print(f"[pull-note] {msg}", flush=True)
+    except Exception as e:
+        st.update(at=time.time(), error=f"{type(e).__name__}: {e}")
+        print(f"[pull-note] ⚠️ 채우기 실패(기록 그대로): {type(e).__name__}: {e}", flush=True)
+    finally:
+        st["running"] = False
+
+
+@app.get("/api/pull-notes")
+async def pull_notes_get():
+    """눌림 판단(GET·읽기 전용) — 적을 종목(가장 최근 날, 장중이면 잠정), 지난 사건과 결과, 성적."""
+    import pull_note as pn
+    r = await theme_calendar_api()
+    cal = _json.loads(r.body)
+    if not cal.get("ok"):
+        return JSONResponse(cal, status_code=500)
+    try:
+        with _PULL_NOTES_LOCK:
+            data = _pull_notes_load()
+        days = {**_theme_cal_load(), **cal["days"]}
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"기록 읽기 실패: {e}"}, status_code=500)
+    import theme_calendar as tc
+    day = max((d for d in days if "pull" in days[d]), default=None)
+    px = {x["t"]: x for x in cal["track"]["rows"]} if day and cal["track"]["day"] == day else {}
+    cur = [{"day": day, "t": e["t"], "n": e["n"], "sector": e["sector"], "start": e.get("start"), "lv": e["ev"],
+            **{k: px.get(e["t"], {}).get(k) for k in ("close", "base", "peak", "depth")}}
+           for e in tc.ko_sector((days.get(day) or {}).get("pull") or []) if isinstance(e["ev"], (int, float))]
+    cur, _ = pn.attach(cur, data["notes"], _kr_trading)
+    rows, rest = pn.attach(tc.ko_sector(data["events"]), data["notes"], _kr_trading)
+    old = {(e["day"], e["t"].split(".")[0]) for e in cur}
+    rest = [x for x in rest if not any(e["t"].split(".")[0] == x["code"] and f"{e['day']}T{pn.CUT}" <= x["at"] < e["until"] for e in cur)]
+    return JSONResponse(_clean_nan({"ok": True, "first": pn.FIRST, "now": datetime.now(KST).isoformat(timespec="seconds"),
+                                    "today": {"day": day, "live": bool((days.get(day) or {}).get("live")), "until": pn.cutoff(day, _kr_trading) if day else None, "rows": cur},
+                                    "events": [e for e in reversed(rows) if (e["day"], e["t"].split(".")[0]) not in old][:200],
+                                    "loose": rest[::-1][:30], "stats": pn.stats(rows), "error": _pull_notes_state["error"]}))
+
+
+@app.post("/api/pull-notes/add")
+async def pull_notes_add(request: Request):
+    """판단 한 줄 더하기. body {q: 이름·코드, verdict: buy|no, why, src}. 고치기·지우기는 없다 — 다시 적으면 마지막 것이 쓰인다."""
+    import pull_note as pn
+    b = await request.json()
+    val, err = pn.clean(b)
+    if err:
+        return JSONResponse({"ok": False, "error": err}, status_code=400)
+    r = await asyncio.get_event_loop().run_in_executor(_executor, _compare_resolve, str(b.get("q") or ""))
+    if r.get("error"):
+        return JSONResponse({"ok": False, "error": r["error"]}, status_code=400)
+    now = datetime.now(KST)
+    note = {"at": now.strftime("%Y-%m-%dT%H:%M:%S"), "code": r["ticker"].split(".")[0], "n": r["name"], **val}
+    with _PULL_NOTES_LOCK:
+        try:
+            data = _pull_notes_load()
+        except (OSError, ValueError) as e:
+            return JSONResponse({"ok": False, "error": f"기록 읽기 실패(저장 안 함): {e}"}, status_code=500)
+        repeat = pn.is_repeat(data["notes"], note)
+        if not repeat:
+            data["notes"].append(note)
+            _save_json_atomic(PULL_NOTES_PATH, data)
+    if not repeat:
+        print(f"[pull-note] 판단 {_json.dumps(note, ensure_ascii=False)}", flush=True)
+    j = _json.loads((await pull_notes_get()).body)
+    hit = next((e for e in ((j.get("today") or {}).get("rows") or []) if e["t"].split(".")[0] == note["code"] and e["note"] and e["note"]["at"] == note["at"]), None)
+    return JSONResponse({"ok": True, "note": note, "event": hit and {k: hit[k] for k in ("day", "lv", "sector", "until")}, "counted": bool(hit and hit["day"] >= pn.FIRST), "first": pn.FIRST})
+
+
+@app.get("/pulls")
+async def pull_notes_page():
+    return FileResponse("static/pulls.html", headers=_NO_CACHE_HEADERS)
 
 
 def _fib_pullback_only_blocking(day: str) -> str:

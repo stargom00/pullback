@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>눌림 판단</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#f1f3ef;--n-panel:#ffffff;--n-line:#e5e9e3;--n-line2:#d6dbd5;--n-text:#1b2320;--n-muted:#5f6b65;--n-accent:#1d6b58;--on:#fff;--up:#c8402f;--dn:#2f62c8;--warn:#9a6412}
+:root[data-theme="dark"]{--n-bg:#111513;--n-panel:#181e1b;--n-line:#222a26;--n-line2:#2b3430;--n-text:#e4eae6;--n-muted:#97a39d;--n-accent:#5ec2a4;--on:#0d1a15;--up:#ef6f5e;--dn:#6f9bf0;--warn:#e0b04f;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:640px;margin:0 auto;padding:18px max(16px,env(safe-area-inset-left)) 96px}
+h1{font-size:22px;margin:0}.sub{color:var(--n-muted);font-size:13px;margin:2px 0 14px}
+.box{background:var(--n-panel);border:1px solid var(--n-line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.box h2{font-size:15px;margin:0 0 10px}
+label.f{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}label.f:first-of-type{margin-top:0}label.f small{font-weight:400;color:var(--n-muted)}
+input,textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--n-line2);border-radius:10px;background:var(--n-bg);color:inherit}
+textarea{min-height:76px;resize:vertical}
+:is(input,textarea,button,a):focus-visible{outline:2px solid var(--n-accent);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}.chips button{font:inherit;font-size:14px;min-height:38px;padding:0 13px;border-radius:999px;border:1px solid var(--n-line2);background:none;color:inherit;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--n-accent);border-color:var(--n-accent);color:var(--on);font-weight:600}
+.save{width:100%;margin-top:16px;min-height:46px;font:inherit;font-size:16px;font-weight:700;border:0;border-radius:12px;background:var(--n-accent);color:var(--on);cursor:pointer}
+.save[disabled]{opacity:.5}
+.msg{font-size:13px;margin-top:8px;min-height:20px}.msg.bad{color:var(--up)}.msg button{font:inherit;font-size:13px;margin:2px 4px 0 0;border:1px solid var(--n-line2);border-radius:8px;background:none;color:inherit;padding:3px 9px;cursor:pointer}
+.from{font-size:13px;color:var(--n-muted);margin:8px 0 0}.from a{color:var(--n-accent)}
+.nm{font-size:18px;font-weight:700}.nm a{color:inherit;text-decoration:none}.sec{font-size:13px;color:var(--n-accent);font-weight:600}
+.mut{color:var(--n-muted);font-size:13px}.why{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.rs{font-size:13px;color:var(--n-muted)}
+.num{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums}.up{color:var(--up)}.dn{color:var(--dn)}
+.q{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}.q div{border-top:2px solid var(--n-line2);padding-top:5px;font-size:12px;color:var(--n-muted)}.q b{display:block;font-size:16px;color:var(--n-text);font-weight:600}.q b.up{color:var(--up)}.q b.dn{color:var(--dn)}
+.rec{border-top:1px solid var(--n-line);padding:14px 0}.rec:first-child{border-top:0;padding-top:0}.rec:last-child{padding-bottom:0}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.five{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;margin-top:8px}
+.rv{display:flex;gap:8px;margin-top:10px}.rv input{font-size:16px;padding:8px 10px}.rv button{flex:none;font:inherit;font-weight:600;border:1px solid var(--n-line2);border-radius:10px;background:none;color:inherit;padding:0 14px;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 2px;border-top:1px solid var(--n-line);text-align:right}th{font-weight:500;color:var(--n-muted);font-size:12px;border-top:0}td:first-child,th:first-child{text-align:left}
+.warn{color:var(--warn);font-weight:600}
+.lv{font-size:12.5px;font-weight:600;border:1px solid var(--n-line2);border-radius:999px;padding:2px 9px;white-space:nowrap}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 8px}.vs button{font:inherit;font-weight:600;min-height:44px;border:1px solid var(--n-line2);border-radius:11px;background:none;color:inherit;cursor:pointer}
+.vs button[aria-pressed=true]{background:var(--n-accent);border-color:var(--n-accent);color:var(--on)}
+.ln{display:flex;gap:8px}.ln input{flex:1;min-width:0}.ln button{flex:none;min-width:64px;font:inherit;font-weight:700;border:0;border-radius:10px;background:var(--n-accent);color:var(--on);cursor:pointer}.ln button[disabled]{opacity:.45;cursor:default}
+.me{margin:8px 0 0;font-size:14px;overflow-wrap:anywhere}.me b{color:var(--n-accent)}
+.rz{display:flex;gap:18px;flex-wrap:wrap;margin-top:6px;font-size:13px;color:var(--n-muted)}.rz b{font-size:15px;font-weight:600}
+</style></head>
+<body><div class="wrap">
+<h1>눌림 판단</h1><p class="sub" id="top">불러오는 중…</p>
+<div class="box" id="today"><h2 id="th">새로 닿은 종목</h2><div id="tl"></div></div>
+<div class="box" id="stBox"><h2>결과</h2><div id="st" class="mut">불러오는 중…</div></div>
+<div class="box"><h2>지난 종목</h2><div id="list" class="mut">불러오는 중…</div></div>
+<div class="box" id="lsBox" hidden><h2>비교에 안 들어간 판단</h2><div id="ls"></div></div>
+<p class="mut help">종목은 신호가 시작된 섹터의 주도주가 0.382, 0.5, 0.618까지 내려온 날에 올라온다(📐 알림과 같다). 결과는 닿은 다음 날 시가에 사서 5거래일째, 20거래일째 종가에 판 값이고 비용을 뺐다. 판단은 닿은 날 아침 9시부터 다음 거래일 아침 9시까지 적은 것 중 마지막 하나만 센다. 다시 적으면 새 것이 쓰이고, 앞의 것도 기록에는 남는다. 텔레그램 봇에 "판단 유니온 살만함 이유"라고 보내도 여기 저장된다.</p>
+</div>
+<script>
+// ── 순수 함수(test_pull_note.py가 node로 실행) ──
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function p(v){return v==null?'–':(v>0?'+':'')+(+v).toFixed(1)+'%'}
+function cl(v){return v>0?'up':v<0?'dn':''}
+function md(d){const x=String(d||'').slice(0,10).split('-');return x.length===3?`${+x[1]}월 ${+x[2]}일`:''}
+function won(v){return v==null?'':Math.round(v).toLocaleString('en-US')}
+const VN={buy:'살 만함',no:'아님'};
+function nm(t,n){return `<span class="nm"><a href="/company?q=${esc(t.split('.')[0])}">${esc(n)}</a></span>`}
+function meHtml(x){return x?`<p class="me"><b>${VN[x.verdict]}</b>${x.why?' '+esc(x.why):''} <span class="mut">${md(x.at)} ${esc(x.at.slice(11,16))}</span></p>`:''}
+function openNow(t,now){return !!(t&&t.until&&now.slice(0,16)<t.until)}
+function topText(j){const t=j.today;if(!t.day)return '아직 기록이 없어요.';
+  if(!openNow(t,j.now))return `${md(t.day)} 종목은 마감됐어요. 새 종목은 장이 열리면 나와요.`;
+  return `${md(t.until)} 아침 9시까지 적은 판단만 결과와 비교해요.`+(t.day<j.first?` ${md(t.day)} 종목은 연습이에요. ${md(j.first)} 종목부터 결과를 세요.`:'')}
+function headText(t){return `${md(t.day)} 새로 닿은 종목${t.live?' (장중이라 바뀔 수 있어요)':''}`}
+function todayRow(e,i,open,d){const v=d&&d.v||(e.note&&e.note.verdict)||'',w=d&&d.w!=null?d.w:(e.note&&e.note.why)||'';
+  return `<div class="rec"><div class="hd"><span>${nm(e.t,e.n)} <span class="sec">${esc(e.sector)}</span></span><span class="lv">${e.lv} 닿음</span></div>`+
+   (e.close?`<div class="mut num">지금 ${won(e.close)}원, 바닥 ${won(e.base)}원, 꼭지 ${won(e.peak)}원</div>`:'')+meHtml(e.note)+
+   (open?`<div class="vs" role="group" aria-label="${esc(e.n)} 판단"><button type="button" data-i="${i}" data-v="buy" aria-pressed="${v==='buy'}">살 만함</button><button type="button" data-i="${i}" data-v="no" aria-pressed="${v==='no'}">아님</button></div>`+
+    `<div class="ln"><input data-i="${i}" maxlength="300" value="${esc(w)}" placeholder="이유 한 줄" aria-label="${esc(e.n)} 이유"><button type="button" data-s="${i}">${e.note?'다시 적기':'저장'}</button></div><div class="msg" id="m${i}" role="status"></div>`:'')+'</div>'}
+function resHtml(e){const c=(k,l)=>e[k]?`<span>${l} <b class="num ${cl(e[k].ret)}">${p(e[k].ret)}</b> (KODEX 200 ${p(e[k].kodex)})</span>`:`<span>${l} 기다리는 중</span>`;return `<div class="rz">${c('d5','5일째')}${c('d20','20일째')}</div>`}
+function evHtml(e){return `<div class="rec"><div class="hd"><span>${nm(e.t,e.n)} <span class="sec">${esc(e.sector)}</span></span><span class="mut">${md(e.day)}, ${e.lv}</span></div>${e.note?meHtml(e.note):'<p class="me mut">판단 안 적음</p>'}${resHtml(e)}</div>`}
+function looseHtml(x){return `<div class="rec"><div class="hd">${nm(x.code,x.n)}<span class="mut">${x.late?'늦게 적음':'새로 닿은 날이 아님'}</span></div>${meHtml(x)}</div>`}
+function statHtml(s,first,now){if(!s.events)return `<p class="mut" style="margin:0">${md(first)} 종목부터 쌓여요. 5일째 결과는 그 다음 주부터 나와요.</p>`;
+  const row=(l,k)=>`<tr><td>${l}</td>${['d5','d20'].map(d=>{const x=s[d][k];return `<td class="num">${x.n}</td><td class="num ${cl(x.ret)}">${p(x.ret)}</td><td class="num ${cl(x.ex)}">${x.ex==null?'–':p(x.ex)+'p'}</td>`}).join('')}</tr>`;
+  return `<p class="mut" style="margin:0 0 6px"><span class="warn">20일째 결과 ${s.d20.all.n}/${s.need}건.</span> ${s.d20.all.n<s.need?'아직 결론을 내기엔 적어요.':''} 지금까지 ${s.events}종목, 판단 ${s.judged}건.</p>`+
+   `<div style="overflow-x:auto"><table><tr><th></th><th>5일째</th><th>평균</th><th>지수 대비</th><th>20일째</th><th>평균</th><th>지수 대비</th></tr>${row('전부','all')}${row('살 만함','buy')}${row('아님','no')}</table></div>`}
+// ── 순수 함수 끝 ──
+const $=id=>document.getElementById(id);let J=null,D={};
+function dk(i){const e=J.today.rows[i];return e.day+e.t}
+function draw(){const t=J.today,open=openNow(t,J.now);$('top').textContent=topText(J)+(J.error?' (결과 채우기: '+J.error+')':'');$('th').textContent=t.day?headText(t):'새로 닿은 종목';
+  $('tl').innerHTML=t.rows.length?t.rows.map((e,i)=>todayRow(e,i,open,D[dk(i)])).join(''):'<p class="mut" style="margin:0">새로 닿은 종목이 없어요.</p>';
+  $('tl').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const k=dk(b.dataset.i);D[k]={...D[k],v:b.dataset.v};b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+  $('tl').querySelectorAll('input').forEach(x=>{x.oninput=()=>{const k=dk(x.dataset.i);D[k]={...D[k],w:x.value}};x.onkeydown=ev=>{if(ev.key==='Enter'&&!ev.isComposing)save(+x.dataset.i)}});
+  $('tl').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>save(+b.dataset.s));
+  $('st').className='';$('st').innerHTML=statHtml(J.stats,J.first);
+  $('list').className=J.events.length?'':'mut';$('list').innerHTML=J.events.length?J.events.map(evHtml).join(''):'아직 없어요.';
+  $('lsBox').hidden=!J.loose.length;$('ls').innerHTML=J.loose.map(looseHtml).join('')}
+async function save(i){const e=J.today.rows[i],k=dk(i),d=D[k]||{},v=d.v||(e.note&&e.note.verdict),m=$('m'+i),b=document.querySelector(`[data-s="${i}"]`);
+  if(!v){m.className='msg bad';m.textContent='살 만함인지 아님인지 먼저 눌러 주세요.';return}
+  b.disabled=true;m.className='msg';m.textContent='저장하는 중…';
+  try{const r=await fetch('/api/pull-notes/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:e.t.split('.')[0],verdict:v,why:d.w!=null?d.w:(e.note&&e.note.why)||'',src:'web'})});const j=await r.json();if(!j.ok)throw new Error(j.error||r.status);
+    delete D[k];await load();const n=$('m'+i);if(n)n.textContent='저장했어요.'}
+  catch(x){m.className='msg bad';m.textContent='저장 못 했어요: '+(x.message||x);b.disabled=false}}
+async function load(){try{const r=await fetch('/api/pull-notes',{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.error||r.status);J=j}
+  catch(e){$('top').textContent='못 불러왔어요: '+(e.message||e);return}draw()}
+load();
+</script>
+<script src="/static/ui.js?v=5.492" defer></script>
+</body></html>
