@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.531 [장 시작 10분 돈 유입 종목에 섹터 — 사용자 2026-12-28 "거기에 나오는 종목 섹터도 알려줘. 아직 종목이 어떤섹터인지 내가 잘몰라"]
+  - /api/opening-surge 줄마다 tag(조건검색과 같은 이름표, sector_tag.py). 얼마냐봇 v3.49가 종목 아래 줄에 보인다.
+
 v5.530 [종목 한 화면 /chart: 차트 위에서 계획 짜고 일지로 — 사용자 2026-12-27 "니가 이걸해주면 매매일지나 매매계획짜기가 더 수월해줄거같은데" → "시스템이 모두 연결되게 해야되는걸 잊지마. 그게 제일 중요해. 각자가 따로놀면 아무의미없음"]
   - static/chart.html(TradingView Lightweight Charts 5.4.0, Apache 2.0, static/vendor) + trade_plan.py · stock_chart.py. 살 자리·손절·팔 자리를 끌어서 정하면 손익비·평균·잃는 돈 계산.
   - plans.json(rev 저장) · GET /api/plans · PUT/DELETE /api/plans/{id} · GET /api/stock-chart · GET /api/my-stocks. 일지 기록에 plan_id → 계획과 실제. 살아 있는 계획 가격은 /api/track-lines?prices=0에 수평선으로 실려 봇이 알린다.
@@ -9879,7 +9882,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.530"
+VERSION = "v5.531"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -18152,7 +18155,7 @@ async def opening_surge():
     body = {
         "asof": now.strftime("%Y-%m-%d %H:%M"),
         "session_elapsed_pct": round(ratio_elapsed * 100, 1),
-        "hits": out[:15],
+        "hits": [{k: v for k, v in r.items() if k != "code"} for r in _with_tags([{**r, "code": r["ticker"].split(".")[0]} for r in out[:15]])],      # v5.531 섹터 이름표
         "n_stale_excluded": n_stale,
     }
     if not out and n_stale:
