@@ -85,3 +85,17 @@ def test_unparseable_index_is_excluded_not_assumed_today(monkeypatch, surge_env)
     df = _df(surge_env[0]).reset_index(drop=True)   # 날짜 인덱스 없음
     body = _run(monkeypatch, {"005930.KS": df})
     assert body["hits"] == [] and body["n_stale_excluded"] == 1
+
+
+def test_hits_carry_sector_tag_v5534(surge_env, monkeypatch):
+    """사용자 2026-12-28 "거기에 나오는 종목 섹터도 알려줘" — 테마 파일을 못 읽어도 알림 목록은 나온다."""
+    today, _ = surge_env
+    monkeypatch.setattr(app, "_sector_tag_cache", {"idx": None, "at": 0.0})
+    monkeypatch.setattr(app, "_theme_baskets_load", lambda: [{"name": "보안", "members": [{"ticker": "053300.KQ"}]}])
+    monkeypatch.setattr(app, "_naver_themes_load", lambda: {"themes": []})
+    data = {"053300.KQ": _df(today, last_vol=10_000_000)}
+    h = _run(monkeypatch, data)["hits"][0]
+    assert h["tag"]["themes"] == ["보안"] and "code" not in h
+    monkeypatch.setattr(app, "_sector_tag_cache", {"idx": None, "at": 0.0})
+    monkeypatch.setattr(app, "_theme_baskets_load", lambda: 1 / 0)
+    assert _run(monkeypatch, data)["hits"][0]["tag"]["themes"] == []

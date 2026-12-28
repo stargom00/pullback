@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.534 [장 시작 10분 돈 유입 종목에 섹터 — 사용자 2026-12-28 "거기에 나오는 종목 섹터도 알려줘. 아직 종목이 어떤섹터인지 내가 잘몰라"]
+  - /api/opening-surge 줄마다 tag(조건검색과 같은 이름표, sector_tag.py). 얼마냐봇 v3.49가 종목 아래 줄에 보인다.
+
 v5.533 [빗각 자동 일정 끔 — 사용자 2026-12-28 "12월 25일 종목이 이렇게 많은데, 이거뭐로잡힌거야? 그날 휴장이었는데" → "A로"]
   - 저점관리의 빗각×기준선 수렴을 달력에 자동으로 넣던 것을 끔(LP_CONVERGE_EVENTS_ON). 이미 예약된 것(2027-01-01 61개)도 /api/user-events/due에서 뺀다. 직접 넣은 일정은 그대로.
   - 12-25에 온 68개는 알림 종목판·트레이딩뷰 파일에서 뺀다. 저장된 일정 파일은 안 지웠다.
@@ -9890,7 +9893,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.533"
+VERSION = "v5.534"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -18163,7 +18166,7 @@ async def opening_surge():
     body = {
         "asof": now.strftime("%Y-%m-%d %H:%M"),
         "session_elapsed_pct": round(ratio_elapsed * 100, 1),
-        "hits": out[:15],
+        "hits": [{k: v for k, v in r.items() if k != "code"} for r in _with_tags([{**r, "code": r["ticker"].split(".")[0]} for r in out[:15]])],      # v5.534 섹터 이름표
         "n_stale_excluded": n_stale,
     }
     if not out and n_stale:
