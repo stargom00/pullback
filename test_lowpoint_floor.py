@@ -595,6 +595,7 @@ def test_converge_events_create_once_and_respect_deletions(monkeypatch, tmp_path
     log = tmp_path / "user_events_deletions.log"
     monkeypatch.setattr(app, "USER_EVENTS_PATH", str(p))
     monkeypatch.setattr(app, "USER_EVENTS_DELETE_LOG_PATH", str(log))
+    monkeypatch.setattr(app, "LP_CONVERGE_EVENTS_ON", True)               # v5.533부터 기본은 꺼짐
     rows = {"036890.KQ": {"status": "ok", "name": "진성티이씨", "mkt": "KR", "last_close": 8900.0,
                           "dtline": {"a_date": "2026-05-08", "b_date": "2026-08-14"},
                           "converge": {"near": True, "meet_week": "2026-11-20", "weeks": 1.2, "line_now": 9000.0,
@@ -615,6 +616,20 @@ def test_converge_events_create_once_and_respect_deletions(monkeypatch, tmp_path
     p.write_text("[]")
     log.write_text(json.dumps({"id": "ue_auto_conv_036890-KQ_20261120"}) + "\n")
     assert app._lp_converge_events(rows, now) == []                        # 지운 일정은 다시 안 만든다
+    log.write_text("")
+    monkeypatch.setattr(app, "LP_CONVERGE_EVENTS_ON", False)
+    assert app._lp_converge_events(rows, now) == [] and p.read_text() == "[]"      # 꺼지면 안 만든다
+
+
+def test_converge_off_by_default_and_due_hides_stored(monkeypatch, tmp_path):
+    """v5.533 — 이미 예약된 빗각 일정은 봇에 안 가고, 직접 넣은 일정은 간다. 파일은 그대로."""
+    import asyncio as _a
+    p = tmp_path / "user_events.json"
+    p.write_text(json.dumps([{"id": "ue_a", "date": "2027-01-01", "title": "x", "ticker": "SXTP", "source": "auto_converge"}, {"id": "ue_c", "date": "2027-01-01", "title": "직접"}]))
+    was = p.read_text()
+    monkeypatch.setattr(app, "USER_EVENTS_PATH", str(p))
+    assert app.LP_CONVERGE_EVENTS_ON is False
+    assert [e["id"] for e in json.loads(_a.run(app.user_events_due("2027-01-01")).body)["events"]] == ["ue_c"] and p.read_text() == was
 
 
 def test_added_endpoint_filters_by_source_and_since(monkeypatch, tmp_path):

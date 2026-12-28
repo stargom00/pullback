@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.533 [빗각 자동 일정 끔 — 사용자 2026-12-28 "12월 25일 종목이 이렇게 많은데, 이거뭐로잡힌거야? 그날 휴장이었는데" → "A로"]
+  - 저점관리의 빗각×기준선 수렴을 달력에 자동으로 넣던 것을 끔(LP_CONVERGE_EVENTS_ON). 이미 예약된 것(2027-01-01 61개)도 /api/user-events/due에서 뺀다. 직접 넣은 일정은 그대로.
+  - 12-25에 온 68개는 알림 종목판·트레이딩뷰 파일에서 뺀다. 저장된 일정 파일은 안 지웠다.
+
 v5.532 [매매 연습 내 돈 · R 계산 고침 — 사용자 2026-12-28 "-5R이야? … 매수하고 손절을 당하면, 100만원에서 얼마로 줄었는지도 실시간으로 보여주면 좋겠어. 진짜 돈의 흐름을 보여줘"]
   - 한 판에 여러 번 사면 매매별 R을 더하던 것 → 판 전체 손익 ÷ 매매 한 번에 건 돈의 평균(돈과 부호가 늘 같다). 옛 판은 읽을 때 다시 계산(파일은 그대로), /plan 단계 시험 합계도 같이 바뀐다.
   - 내 돈 칸: 지금 가진 돈·날마다 선·현금·주식·확정 손익·들고 있는 손익. 손절하면 현금이 줄고 남은 현금까지만 산다(전엔 다 팔면 늘 처음 돈으로 돌아와 다시 100만 원을 샀다).
@@ -9886,7 +9890,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.532"
+VERSION = "v5.533"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -22861,10 +22865,16 @@ def _user_event_deleted_ids() -> set:
     return out
 
 
+LP_CONVERGE_EVENTS_ON = False   # v5.533 꺼짐(사용자 2026-12-28 "A로" = 빗각 자동 예약을 끄고 이미 예약된 것도 안 오게). 켜려면 사용자 확인
+
+
 def _lp_converge_events(rows: dict, now: "datetime") -> list:
     """v5.377(사용자 지시 2026-11-07 "빗각이랑 사이가 좁아질때(변곡점 가까이 올때) 홈화면 달력에 추가해주고 알림봇으로 알림도 보내줘.
     추가되면") — 저점관리 행 중 자동 빗각과 기준선이 CONVERGE_ALERT_WEEKS 안에 만나는 종목을 홈 달력 일정(만나는 주 금요일)으로.
     id = 종목·만나는 주로 고정 → 같은 수렴은 한 번만, 사용자가 지운 id는 다시 안 만든다. 반환: 새로 만든 일정 목록(로그용)."""
+    if not LP_CONVERGE_EVENTS_ON:
+        print("[lowpoint-floor] 빗각 수렴 일정: 꺼짐(v5.533) — 0건", flush=True)
+        return []
     import re as _re
     fl = _lp_floor_mod()
     created = []
@@ -22975,7 +22985,7 @@ async def user_events_due(date: str = ""):
         events = _rec_list_load(USER_EVENTS_PATH)
     except (OSError, ValueError) as e:
         return JSONResponse({"ok": False, "error": f"일정 읽기 실패: {e}"}, status_code=500)
-    due = [e for e in events if e.get("date") == d]
+    due = [e for e in events if e.get("date") == d and (LP_CONVERGE_EVENTS_ON or e.get("source") != "auto_converge")]      # v5.533 이미 예약된 빗각 일정도 안 보낸다(파일은 그대로)
     due.sort(key=lambda e: (0 if e.get("ticker") else 1, e.get("time") or "99:99", str(e.get("title") or "")))
     return JSONResponse({"ok": True, "date": d, "events": due})
 
@@ -26918,6 +26928,9 @@ def _ab_keep_days(today: str, log: list) -> list:
     return sorted({x["day"] for x in log if x["day"] >= str(d)}, reverse=True)
 
 
+AB_HIDE_LABEL = "오늘 열어볼 종목 · 2026-12-25"      # v5.533 휴장일에 온 빗각 자동 일정 68개 — 종목판·txt에서 뺀다(기록은 30일 뒤 저절로 지워짐)
+
+
 def _ab_sections() -> dict:
     import alert_board as ab
     today = datetime.now(KST).strftime("%Y-%m-%d")
@@ -26932,7 +26945,7 @@ def _ab_sections() -> dict:
             holds.append({"sym": h["code"], "name": h["name"], "labels": src})
     with _WATCH_LIST_LOCK:
         watch = [{"sym": r.get("ticker"), "name": r.get("name"), "memo": r.get("memo")} for r in _rec_list_load(WATCH_LIST_PATH)]
-    secs = ab.sections(d["alerts"], d["manual"], watch, holds, _ab_keep_days(today, d["alerts"]),
+    secs = ab.sections([x for x in d["alerts"] if x["label"] != AB_HIDE_LABEL], d["manual"], watch, holds, _ab_keep_days(today, d["alerts"]),
                        daily=d["daily"] if "daily" in d else ab.DAILY_DEFAULT)
     return {"sections": secs, "today": today, "keep_days": ab.KEEP_DAYS}
 
