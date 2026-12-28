@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.531 [매매 연습 한 판 두 배 — 사용자 2026-12-28 "매매훈련, 너무 일찍 끝나는거같은데 지금 몇봉이지?", 그 판 메모 "아직 안끝낫는데, 너무 일찍 끝나버린다"]
+  - breakout_drill.AFTER 120 → 250봉(약 1년). 문제 고르는 규칙은 그대로, 끝낸 뒤 흐름 120봉도 그대로. 기록 steps는 실제로 넘긴 날까지(전엔 늘 최대 일수).
+
 v5.530 [종목 한 화면 /chart: 차트 위에서 계획 짜고 일지로 — 사용자 2026-12-27 "니가 이걸해주면 매매일지나 매매계획짜기가 더 수월해줄거같은데" → "시스템이 모두 연결되게 해야되는걸 잊지마. 그게 제일 중요해. 각자가 따로놀면 아무의미없음"]
   - static/chart.html(TradingView Lightweight Charts 5.4.0, Apache 2.0, static/vendor) + trade_plan.py · stock_chart.py. 살 자리·손절·팔 자리를 끌어서 정하면 손익비·평균·잃는 돈 계산.
   - plans.json(rev 저장) · GET /api/plans · PUT/DELETE /api/plans/{id} · GET /api/stock-chart · GET /api/my-stocks. 일지 기록에 plan_id → 계획과 실제. 살아 있는 계획 가격은 /api/track-lines?prices=0에 수평선으로 실려 봇이 알린다.
@@ -9879,7 +9882,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.530"
+VERSION = "v5.531"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집

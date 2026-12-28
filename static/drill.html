@@ -46,7 +46,7 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
 <div class="top"><h1>📏 매매 연습</h1><span class="sp"></span><select id="mode" class="btn"><option value="x">섞어서</option><option value="a">A 돌파만</option><option value="b">B 추세 눌림만</option></select><button class="btn pri" id="newBtn" onclick="newProblem()">새 문제</button></div>
 <div class="help">과거 한국 종목 일봉에서 저항 근처 구간을 무작위로 꺼낸다. <b>저항을 넘는 문제와, 밑까지 왔다가 못 넘는 문제가 섞여 있다</b> — 안 넘으면 안 사는 게 맞다. 종목·날짜는 끝날 때 공개.
 <ol><li>지난 봉을 보고 <b>저항선을 긋는다</b>(선 긋기 → 차트 클릭)</li>
-<li><b>다음 날 ▶</b>(또는 → 키)로 하루씩, <b>5일 ▶▶</b>(↑ 키)로 닷새씩 넘긴다 — 한 판은 최대 120여 일</li>
+<li><b>다음 날 ▶</b>(또는 → 키)로 하루씩, <b>5일 ▶▶</b>(↑ 키)로 닷새씩 넘긴다 — 한 판은 최대 250여 일(약 1년), 그 전에 <b>끝내기</b>로 마쳐도 된다</li>
 <li>종가로 넘었고 다음 날 거래량이 받쳐 주면 <b>종가 매수</b> — 손절은 <b>선 바로 밑</b></li>
 <li>나눠 사려면 <b>이번에 살 돈</b>을 30%처럼 적게 넣고 산다. 들고 있는 동안 버튼이 <b>추가 매수</b>로 바뀐다</li>
 <li><b>종가가 손절가 아래로 끝나면</b> 그날 종가에 자동으로 팔린다(장중에 찍고 올라오면 안 팔림 — 옆에서 "장중에 닿으면"으로 바꿀 수 있음). 끝나면 결과(R)와 자가 체크</li></ol>
@@ -276,7 +276,7 @@ async function finish(){
   S.over = true; render();
   try{ const j = await getJ('/api/drill/reveal/' + S.id); S.reveal = j.ok ? j : null; }catch(e){ S.reveal = null; }
   if (S.reveal && S.reveal.mode) S.mode = S.reveal.mode;      // 섞어서(x)로 푼 판은 여기서 진짜 모드가 정해진다
-  S.cur = S.maxCur;
+  S.endCur = S.cur; S.cur = S.maxCur;
   if (S.reveal && Array.isArray(S.reveal.more) && S.reveal.more.length){      // 그 뒤 흐름: 끝낸 뒤에만 이어 붙인다(매매·결과와 무관)
     S.after = S.bars.length; S.bars = S.bars.concat(S.reveal.more); S.rsi = rsiSeries(S.bars, 14); S.cur = S.bars.length - 1;
     feed(`그 뒤 ${S.reveal.more.length}거래일 흐름을 이어 붙였어(세로 점선 "연습 끝" 뒤)`); }
@@ -294,7 +294,7 @@ async function saveLog(){
   if (!S || !S.over) return;
   const R = roundR(S.trades, null), P = roundPct(S.trades), T0 = S.trades[0];
   const body = {id: S.id, entry: T0 ? T0.ev[0].px : null, stop: T0 ? T0.stop0 : null, result_r: R == null ? null : +R.toFixed(2), result_pct: P == null ? null : +P.toFixed(2), buys: S.trades.flatMap((t, k) => t.ev.filter(e => e.buy).map(e => ({entry: e.px, stop: e.stop, at: e.at - S.start, w: +e.w.toFixed(4), t: k}))),
-    trades: S.sells.map(s => ({...s, at: s.at - S.start})), stop_mode: $('stopMode').value, hold_days: holdSum(S.trades), lines: S.lines, steps: S.maxCur - S.start + 1, note: $('memo').value.trim(),
+    trades: S.sells.map(s => ({...s, at: s.at - S.start})), stop_mode: $('stopMode').value, hold_days: holdSum(S.trades), lines: S.lines, steps: S.endCur - S.start + 1, note: $('memo').value.trim(),
     checks: Object.fromEntries(S.checksQ.map((q, k) => [q, !!document.querySelector(`#resChecks input[data-q="${k}"]`)?.checked]))};
   $('saveBtn').disabled = true;
   try{ const j = await getJ('/api/drill/log', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!j.ok) throw new Error(j.error);

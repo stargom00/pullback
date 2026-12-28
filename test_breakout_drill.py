@@ -179,19 +179,19 @@ def test_js_hold_days():
 
 
 def test_longer_practice_v5466():
-    """사용자 2026-12-17 "다음날 누르는게 너무 짧아 … 더 늘려줘" — 한 판 30 → 120봉, 5일 넘기기."""
-    assert bd.AFTER == 120 and bd.MORE_AFTER == 120
+    """사용자 2026-12-17 "다음날 누르는게 너무 짧아 … 더 늘려줘" — 한 판 30 → 120 → 250봉(v5.531), 5일 넘기기."""
+    assert bd.AFTER == 250 and bd.MORE_AFTER == 120
     src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
     assert src.count('onclick="skipDays(5)"') == 1 and src.count("ev.key === 'ArrowUp'") == 1 and src.count("$('skipBtn').disabled") == 1
     i = src.index("function skipDays(n){")
     body = src[i:src.index("\n", i)]
     assert "S.cur >= S.maxCur" in body and "if (had && !S.pos) return" in body          # 끝에서 멈춤 · 손절에 걸린 날 멈춤
-    # 문제 길이가 실제로 늘었다 — 픽스처 종목에서 돌파일 뒤 120봉이 다 들어간다
+    # 문제 길이가 실제로 늘었다 — 픽스처 종목에서 돌파일 뒤 250봉이 다 들어간다
     c = bd.find_breaks(BARS)
-    assert c and all(t < len(BARS) - 120 for t in c)
+    assert c and all(t < len(BARS) - 250 for t in c)
     import random
     p = bd.make_problem(BARS, c[0], random.Random(1))
-    assert len(p["bars"]) - 1 - p["break_at"] == 120
+    assert len(p["bars"]) - 1 - p["break_at"] == 250
 
 
 def test_nav_buttons_above_variable_boxes_v5468():
