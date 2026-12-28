@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.532 [매매 연습 내 돈 · R 계산 고침 — 사용자 2026-12-28 "-5R이야? … 매수하고 손절을 당하면, 100만원에서 얼마로 줄었는지도 실시간으로 보여주면 좋겠어. 진짜 돈의 흐름을 보여줘"]
+  - 한 판에 여러 번 사면 매매별 R을 더하던 것 → 판 전체 손익 ÷ 매매 한 번에 건 돈의 평균(돈과 부호가 늘 같다). 옛 판은 읽을 때 다시 계산(파일은 그대로), /plan 단계 시험 합계도 같이 바뀐다.
+  - 내 돈 칸: 지금 가진 돈·날마다 선·현금·주식·확정 손익·들고 있는 손익. 손절하면 현금이 줄고 남은 현금까지만 산다(전엔 다 팔면 늘 처음 돈으로 돌아와 다시 100만 원을 샀다).
+
 v5.531 [매매 연습 한 판 두 배 — 사용자 2026-12-28 "매매훈련, 너무 일찍 끝나는거같은데 지금 몇봉이지?", 그 판 메모 "아직 안끝낫는데, 너무 일찍 끝나버린다"]
   - breakout_drill.AFTER 120 → 250봉(약 1년). 문제 고르는 규칙은 그대로, 끝낸 뒤 흐름 120봉도 그대로. 기록 steps는 실제로 넘긴 날까지(전엔 늘 최대 일수).
 
@@ -9882,7 +9886,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.531"
+VERSION = "v5.532"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -27251,6 +27255,8 @@ async def drill_log_get():
             items = _rec_list_load(DRILL_LOG_PATH)
     except (OSError, ValueError) as e:
         return JSONResponse({"ok": False, "error": f"연습 기록 읽기 실패: {e}"}, status_code=500)
+    import breakout_drill
+    items = [{**r, "result_r": breakout_drill.round_r(r)} for r in items]      # v5.532 여러 번 산 옛 판도 지금 R 정의로(파일은 그대로)
     # v5.511 전체를 준다 — 최근 50판만 주면 화면 합계에서 새 판이 들어올 때마다 가장 옛 판이 빠졌다(번 판을 더했는데 합계가 줄어듦).
     return JSONResponse({"ok": True, "items": items, "count": len(items)})
 

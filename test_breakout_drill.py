@@ -77,7 +77,7 @@ def _node(expr):
         pytest.skip("node 없음")
     src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
     blk = src[src.index("// ── 순수 함수("):src.index("// ── 순수 함수 끝")]
-    r = subprocess.run(["node", "-e", blk + "\nconsole.log(JSON.stringify(" + expr + "));"], capture_output=True, text=True, timeout=30)
+    r = subprocess.run(["node", "-"], input=blk + "\nconsole.log(JSON.stringify(" + expr + "));", capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
 
@@ -94,13 +94,13 @@ def test_js_stop_and_r():
 def test_js_round_r_multi_trades():
     """v5.434 — 한 판에 두 번 산 사용자 판(포바이포 2026-12-14): 5,488 매수·5,133 손절 → 5,162 다시 매수(손절 5,133) → 15,935·18,837 절반씩 매도."""
     t = "[{entry:5488, stop0:5133, sells:[{frac:1, px:5133}]}, {entry:5162, stop0:5133, sells:[{frac:0.5, px:15935},{frac:0.5, px:18837}]}]"
-    second = (0.5 * (15935 - 5162) + 0.5 * (18837 - 5162)) / (5162 - 5133)
-    assert _node(f"roundR({t}, null)") == pytest.approx(-1 + second)
+    pnl = (5133 / 5488 - 1) + (0.5 * (15935 / 5162 - 1) + 0.5 * (18837 / 5162 - 1))
+    assert _node(f"roundR({t}, null)") == pytest.approx(pnl / (((1 - 5133 / 5488) + (1 - 5133 / 5162)) / 2))      # v5.532 판 손익 ÷ 평균 1R
     assert _node(f"roundPct({t})") == pytest.approx((5133 / 5488 - 1) * 100 + (0.5 * (15935 / 5162 - 1) + 0.5 * (18837 / 5162 - 1)) * 100)
     # 옛 식(버그): 매도를 한 줄로 쌓고 마지막 진입가로 계산 → -1R. 새 식이 이 값이 아니어야 한다.
     assert _node("resultR(5162, 5133, [{frac:1, px:5133},{frac:0.5, px:15935},{frac:0.5, px:18837}], null)") == pytest.approx(-1)
     # 들고 있는 마지막 매매만 지금 종가로 평가, 매수 없으면 null, 한 번 매매는 resultR과 같다
-    assert _node("roundR([{entry:100, stop0:97, sells:[{frac:1, px:97}]}, {entry:100, stop0:95, sells:[]}], 110)") == pytest.approx(1)
+    assert _node("roundR([{entry:100, stop0:97, sells:[{frac:1, px:97}]}, {entry:100, stop0:95, sells:[]}], 110)") == pytest.approx(.07 / .04)
     assert _node("[roundR([], null), roundPct([])]") == [None, None]
     assert _node("roundR([{entry:100, stop0:97, sells:[{frac:0.5, px:106},{frac:0.5, px:97}]}], null)") == pytest.approx(0.5)
     # 옛 기록 판별: buys 없고 매도 비중 합 > 1
@@ -157,7 +157,7 @@ def test_js_profit_won():
     assert _node("[wonOf(15, 1000000), wonOf(-3, 1000000), wonOf(null, 1000000), wonOf(5, 0)]") == [150000, -30000, None, None]
     assert _node("[fmtWon(150000), fmtWon(-30000), fmtWon(2300000), fmtWon(5000), fmtWon(null)]") == ["+15.0만 원", "−3.0만 원", "+230만 원", "+5,000원", "-"]
     src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
-    assert 'id="amt"' in src and "<th>수익금</th>" in src and "지금 수익금" in src
+    assert 'id="amt"' in src and "<th>수익금</th>" in src and 'id="moneyBox"' in src
 
 
 def test_js_stop_by_close():
@@ -301,3 +301,68 @@ def test_buy_button_never_disabled_while_playing():
     src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
     assert src.count("$('buyBtn').disabled =") == 1 and "$('buyBtn').disabled = S.over;" in src
     assert "getItem('drill_amt')" not in src and src.count("'drill_total'") == 2
+
+
+# ── v5.532 내 돈 · R 부호 ─────────────────────────────
+def _rand_rounds(n):
+    """현금 안에서만 사는 무작위 판 n개 — 날마다 종가, 그날 매매, 주식 수로 따로 센 내 돈."""
+    rnd, out = random.Random(532), []
+    for _ in range(n):
+        px, cash, sh, trades, bars, want = 10000.0, 1.0, 0.0, [], [], []
+        for d in range(40):
+            px *= rnd.uniform(.88, 1.14); bars.append([px, px, px, px, 1])
+            if rnd.random() < .35 and cash > .01:
+                w = min(cash, rnd.choice([.3, .5, 1]))
+                if sh == 0:
+                    trades.append({"ev": []})
+                trades[-1]["ev"].append({"buy": 1, "px": px, "w": w, "stop": px * rnd.uniform(.8, .99), "at": d}); cash -= w; sh += w / px
+            elif sh and rnd.random() < .4:
+                f = rnd.choice([.5, 1]); trades[-1]["ev"].append({"px": px, "f": f, "at": d}); cash += sh * f * px; sh = 0.0 if f == 1 else sh * (1 - f)
+            want.append((cash, cash + sh * px))
+        out.append((trades, bars, want))
+    return out
+
+
+def test_money_matches_share_account_every_day():
+    R = _rand_rounds(60)
+    got = _node(json.dumps([[t, b] for t, b, _ in R]) + ".map(([t, b]) => [moneySeries(t, b, 0, b.length - 1), account(t, b[b.length - 1][3]).cash, account(t, b[b.length - 1][3]).total, roundR(t, b[b.length - 1][3]), roundPct(t, b[b.length - 1][3])])")
+    n = 0
+    for (t, b, want), (ser, cash, total, r, p) in zip(R, got):
+        assert ser == pytest.approx([w[1] for w in want]) and cash == pytest.approx(want[-1][0], abs=1e-9) and total == pytest.approx(want[-1][1])
+        if t:
+            assert p == pytest.approx((total - 1) * 100, abs=1e-6) and r * (total - 1) >= 0      # R의 부호 = 돈의 부호
+            n += len(t) > 1
+    assert n > 20                                                                                # 여러 번 산 판이 실제로 섞여 있다
+
+
+def test_r_sign_case_user_1228():
+    """좁은 손절로 세 번 잃고 한 번 크게 번 판: 매매별 R 합은 마이너스인데 돈은 플러스 — 새 R은 플러스."""
+    t = [{"ev": [{"buy": 1, "px": 100, "w": 1, "stop": 98, "at": 0}, {"px": 93, "f": 1, "at": 1}]} for _ in range(3)] + [{"ev": [{"buy": 1, "px": 100, "w": .79, "stop": 77, "at": 2}]}]
+    each = _node(f"{json.dumps(t)}.map((x, k) => tradeCalc(x.ev, k === 3 ? 164 : null).r)")
+    assert sum(each) < 0 and _node(f"roundR({json.dumps(t)}, 164)") > 0 and _node(f"account({json.dumps(t)}, 164).total") > 1
+
+
+def test_round_r_server_same_as_screen():
+    for t, b, _ in _rand_rounds(40):
+        if not t:
+            continue
+        last = b[-1][3]; r, p = _node(f"[roundR({json.dumps(t)}, {last}), roundPct({json.dumps(t)}, {last})]")
+        buys = [{"entry": e["px"], "stop": e["stop"], "w": e["w"], "t": k} for k, x in enumerate(t) for e in x["ev"] if e.get("buy")]
+        got = bd.round_r({"result_r": -99 if len(t) > 1 else round(r, 2), "result_pct": p, "buys": buys})
+        assert got == pytest.approx(r, abs=.006)
+    assert bd.round_r({"result_r": None}) is None and bd.round_r({"result_r": 1.2, "result_pct": 3}) == 1.2          # 안 산 판 · 옛 판(buys 없음)
+    assert bd.round_r({"result_r": -9, "result_pct": 7, "buys": [{"entry": 100, "stop": 97}, {"entry": 100, "stop": 95}]}) == 1.75      # w·t 없던 때
+
+
+def test_log_get_recomputes_multi_buy(srv):
+    app, c = srv
+    app._rec_list_write(app.DRILL_LOG_PATH, [{"id": "a", "result_r": -5.92, "result_pct": 43.0, "buys": [{"entry": 100, "stop": 98, "w": 1, "t": 0}, {"entry": 100, "stop": 80, "w": 1, "t": 1}]}])
+    assert c.get("/api/drill/log").json()["items"][0]["result_r"] == pytest.approx(3.91, abs=.01)
+    assert app._rec_list_load(app.DRILL_LOG_PATH)[0]["result_r"] == -5.92          # 파일은 그대로
+
+
+def test_buy_capped_by_cash_but_button_alive():
+    src = open(os.path.join(HERE, "static", "drill.html"), encoding="utf-8").read()
+    body = src[src.index("function doBuy(){"):src.index("function moveStop(){")]
+    assert "w = rem;" in body and "현금이 없어" in body and body.index("w = rem;") < body.index("ev.push({buy: 1")
+    assert src.index('id="navBox"') < src.index('id="moneyBox"')

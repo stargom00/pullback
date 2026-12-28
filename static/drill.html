@@ -30,7 +30,7 @@ body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex S
 @media (max-width:900px){.main{grid-template-columns:1fr}}
 canvas{width:100%;height:min(72vh,680px);display:block;touch-action:none;cursor:crosshair}
 .tools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}.kv b{text-align:right}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}.kv b{text-align:right;white-space:nowrap}
 .side{display:flex;flex-direction:column;gap:10px}
 .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 input.num{font:inherit;width:120px;padding:5px 8px;border:1px solid var(--n-line2);border-radius:8px;background:var(--n-panel);color:var(--n-text)}
@@ -48,7 +48,7 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
 <ol><li>지난 봉을 보고 <b>저항선을 긋는다</b>(선 긋기 → 차트 클릭)</li>
 <li><b>다음 날 ▶</b>(또는 → 키)로 하루씩, <b>5일 ▶▶</b>(↑ 키)로 닷새씩 넘긴다 — 한 판은 최대 250여 일(약 1년), 그 전에 <b>끝내기</b>로 마쳐도 된다</li>
 <li>종가로 넘었고 다음 날 거래량이 받쳐 주면 <b>종가 매수</b> — 손절은 <b>선 바로 밑</b></li>
-<li>나눠 사려면 <b>이번에 살 돈</b>을 30%처럼 적게 넣고 산다. 들고 있는 동안 버튼이 <b>추가 매수</b>로 바뀐다</li>
+<li>나눠 사려면 <b>이번에 살 돈</b>을 30%처럼 적게 넣고 산다. 들고 있는 동안 버튼이 <b>추가 매수</b>로 바뀐다. 손절하면 <b>내 돈</b>이 줄고, 다음엔 남은 현금까지만 살 수 있다</li>
 <li><b>종가가 손절가 아래로 끝나면</b> 그날 종가에 자동으로 팔린다(장중에 찍고 올라오면 안 팔림 — 옆에서 "장중에 닿으면"으로 바꿀 수 있음). 끝나면 결과(R)와 자가 체크</li></ol>
 <b>B 추세 눌림</b>: 오르는 추세 안에서 RSI가 30 아래로 가는 구간. 추세선(T, 두 번 클릭)을 긋고, RSI 30 아래 → 추세선 근처 양봉 종가에 매수, 손절은 추세선 밑, 매도는 채널 상단·RSI 70 근처.<br>성공한 돌파만 고르지 않는다 — 실패하는 돌파도 그대로 섞여 있다. 훈련 전용.</div>
 <div class="main">
@@ -71,6 +71,13 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
     <button class="btn" id="skipBtn" onclick="skipDays(5)" title="5일 넘기기(↑ 키) — 손절에 걸리면 그날 멈춘다">5일 ▶▶</button>
     <button class="btn" id="endBtn" onclick="finish()">끝내기</button>
    </div>
+  </div>
+  <div class="box" id="moneyBox">
+   <div class="lb" id="mStart">내 돈</div>
+   <div class="mono" style="font-size:22px;font-weight:700;line-height:1.3" id="mNow">-</div>
+   <div class="mono" style="font-size:13px" id="mDiff">-</div>
+   <svg id="mSvg" viewBox="0 0 260 46" preserveAspectRatio="none" style="width:100%;height:46px;display:block;margin:6px 0" role="img" aria-label="날마다 내 돈"></svg>
+   <div class="kv mono" id="mKv"></div>
   </div>
   <div class="box">
    <div class="kv mono" id="kv"></div>
@@ -137,13 +144,21 @@ function tradeCalc(ev, last){ let q = 0, avg = 0, qb = 0, risk = 0, pnl = 0;
   for (const e of ev){ if (e.buy){ const n = e.w / e.px; avg = (q * avg + e.w) / (q + n); q += n; qb += n; risk += e.w * (1 - e.stop / e.px); } else { const n = q * e.f; pnl += n * (e.px - avg); q -= n; } }
   if (last != null) pnl += q * (last - avg);
   return {avg, q, cost: q * avg, pnl, risk, qb, r: risk > 0 ? pnl / risk : null}; }
-// 한 판에 여러 번 사고판 결과: 매매마다 R을 따로 내서 더한다(매매마다 자기 진입가·자기 처음 손절). last는 아직 들고 있는 마지막 매매에만 쓴다.
-// trades = [{entry, stop0, sells:[{frac, px}]}]. 매수가 없으면 null.
+// 한 판의 R = 판 전체 손익 ÷ 매매 한 번에 건 돈(1R)의 평균. 한 번만 샀으면 그 매매의 R 그대로. last는 아직 들고 있는 마지막 매매에만 쓴다.
+// v5.532 — 전엔 매매마다 R을 따로 내서 더했다. 손절폭이 좁은 매매가 크게 부풀어 돈은 +43%인데 −5.92R이 나왔다(사용자 2026-12-28). 이제 부호가 늘 돈과 같다.
+// trades = [{ev}] 또는 옛 모양 [{entry, stop0, sells:[{frac, px}]}]. 매수가 없으면 null.
 function roundR(trades, last){
-  if (!trades || !trades.length) return null; let t = 0;
-  for (let k = 0; k < trades.length; k++){ const L = k === trades.length - 1 ? last : null, r = trades[k].ev ? tradeCalc(trades[k].ev, L).r : resultR(trades[k].entry, trades[k].stop0, trades[k].sells, L); if (r == null) return null; t += r; }
-  return t;
+  if (!trades || !trades.length) return null; let pnl = 0, risk = 0;
+  for (let k = 0; k < trades.length; k++){ const t = trades[k], L = k === trades.length - 1 ? last : null;
+    if (t.ev){ const c = tradeCalc(t.ev, L); pnl += c.pnl; risk += c.risk; } else { const d = 1 - t.stop0 / t.entry, r = resultR(t.entry, t.stop0, t.sells, L); if (r == null) return null; pnl += r * d; risk += d; } }
+  return risk > 0 ? pnl / (risk / trades.length) : null;
 }
+// 내 돈(처음 = 1): cash 현금 · hold 들고 있는 주식의 지금 값 · total 둘의 합 · done 판 것으로 확정된 손익 · open 들고 있는 것의 손익.
+function account(trades, last){ let done = 0, cost = 0, hold = 0;
+  for (const t of trades || []){ const c = tradeCalc(t.ev); done += c.pnl; if (c.q > 1e-12){ cost += c.cost; hold += c.q * last; } }
+  return {cash: 1 + done - cost, hold, total: 1 + done - cost + hold, done, open: hold - cost}; }
+// 날마다 내 돈: i0부터 i1까지, 그날까지 일어난 매매만 그날 종가로 평가.
+function moneySeries(trades, bars, i0, i1){ const out = []; for (let i = i0; i <= i1; i++) out.push(account(trades.map(t => ({ev: t.ev.filter(e => e.at <= i)})), bars[i][3]).total); return out; }
 // 수익률 합(%): 매매마다 (매도가/진입가-1)×비중. last가 있으면 마지막 매매의 남은 비중을 그 값으로 평가.
 function roundPct(trades, last){ if (!trades || !trades.length) return null; let t = 0;
   trades.forEach((tr, k) => { if (tr.ev){ t += tradeCalc(tr.ev, k === trades.length - 1 ? last : null).pnl; return; } let left = 1; for (const s of tr.sells){ t += (s.px / tr.entry - 1) * s.frac; left -= s.frac; } if (k === trades.length - 1 && last != null && left > 1e-9) t += (last / tr.entry - 1) * left; });
@@ -206,29 +221,29 @@ async function newProblem(){
 }
 function last(){ return S.bars[S.cur]; }
 const curTrade = () => S.trades[S.trades.length - 1];
-// 아직 안 쓴 돈의 비중. 일부 팔면 그만큼 돌아온다(원금 기준).
-function remain(){ return S.pos ? Math.max(0, 1 - tradeCalc(curTrade().ev).cost) : 1; }
+// 지금 현금(처음 돈 = 1). v5.532 손절로 잃으면 줄고 벌면 는다 — 전엔 다 팔면 늘 처음 돈으로 돌아왔다.
+function remain(){ return Math.max(0, account(S.trades, last()[3]).cash); }
 function partSave(){ try{ localStorage.setItem('drill_part', $('part').value); }catch(e){} }
 function partWon(){ const v = parseFloat($('part').value); return v > 0 ? v * 10000 : 0; }
-function setPart(f){ const A = amtWon() / 10000, m = S ? remain() * A : A; if (m < 0.1) return; $('part').value = +Math.min(m, f * A).toFixed(1); partSave(); if (S) render(); }
+function setPart(f){ const A = amtWon() / 10000, m = S ? remain() * A : A; if (m < 0.1) return; $('part').value = f >= 1 ? Math.floor(m * 10 + 1e-6) / 10 : +Math.min(m, f * A).toFixed(1); partSave(); if (S) render(); }
 const fmtMan = w => (Math.round(w / 1000) / 10).toLocaleString() + '만 원';
 // 들고 있을 때: 지금 더 사면 평균 단가와 손절됐을 때 잃는 돈이 어떻게 되나
-function addNote(p, st, c){ if (!p || S.over) return ''; const w = partWon() / amtWon(), rem = remain(); if (!(w > 0) || !(st < c)) return '';
-  const x = tradeCalc([...curTrade().ev, {buy: 1, px: c, w, stop: st}], st); return `<br>${fmtMan(w * amtWon())} 더 사면 평균 ${fmt(x.avg)} · 손절되면 ${fmtWon(Math.round(x.pnl * amtWon()))}${w > rem + 1e-6 ? ' <span class="bad">(쓸 돈을 넘어)</span>' : ''}`; }
+function addNote(p, st, c){ if (!p || S.over) return ''; const rem = remain(), w = Math.min(partWon() / amtWon(), rem); if (!(w > 0) || !(st < c)) return '';
+  const x = tradeCalc([...curTrade().ev, {buy: 1, px: c, w, stop: st}], st); return `<br>${fmtMan(w * amtWon())} 더 사면 평균 ${fmt(x.avg)} · 손절되면 ${fmtWon(Math.round(x.pnl * amtWon()))}`; }
 function render(){
   if (!S) return;
   const b = last(), vr = volRatio(S.bars, S.cur, 20), p = S.pos;
-  const r = roundR(S.trades, p ? b[3] : null), pp = roundPct(S.trades, p ? b[3] : null);
+  const r = p ? tradeCalc(curTrade().ev, b[3]).r : null;
   const above = nearestAbove(vals(), b[3]), tc = p ? tradeCalc(curTrade().ev) : null, rem = remain();
   $('dayLb').textContent = `연습 ${S.cur - S.start + 1}일째 / 최대 ${S.maxCur - S.start + 1}일`;
   $('kv').innerHTML = `<span>종가</span><b>${fmt(b[3])}</b><span>등락</span><b class="${b[3] >= S.bars[S.cur - 1][3] ? 'up' : 'dn'}">${pct((b[3] / S.bars[S.cur - 1][3] - 1) * 100)}</b>` +
-    `<span>거래량(20일 평균 대비)</span><b>${vr == null ? '-' : vr.toFixed(1) + '배'}</b><span>RSI 14</span><b>${S.rsi[S.cur] == null ? '-' : S.rsi[S.cur].toFixed(1)}</b><span>위 첫 선</span><b>${above == null ? '-' : fmt(above)}</b>` +
+    `<span>거래량(평소 대비)</span><b>${vr == null ? '-' : vr.toFixed(1) + '배'}</b><span>RSI 14</span><b>${S.rsi[S.cur] == null ? '-' : S.rsi[S.cur].toFixed(1)}</b><span>위 첫 선</span><b>${above == null ? '-' : fmt(above)}</b>` +
     `<span>보유</span><b>${p ? fmtMan(tc.cost * amtWon()) + ' @ ' + fmt(p.entry) : '-'}</b><span>손절</span><b>${p ? fmt(p.stop) + ' (' + pct((p.stop / p.entry - 1) * 100) + ')' : '-'}</b>` +
-    `<span>지금 R</span><b class="${r == null ? '' : r >= 0 ? 'up' : 'dn'}">${r == null ? '-' : (r >= 0 ? '+' : '') + r.toFixed(2) + 'R'}</b>` +
-    `<span>지금 수익금</span><b class="${pp == null ? '' : pp >= 0 ? 'up' : 'dn'}">${pp == null ? '-' : fmtWon(wonOf(pp, amtWon())) + ' (' + pct(pp) + ')'}</b>`;
+    `<span>이번 매매 R</span><b class="${r == null ? '' : r >= 0 ? 'up' : 'dn'}">${r == null ? '-' : (r >= 0 ? '+' : '') + r.toFixed(2) + 'R'}</b>`;
+  drawMoney();
   const st = parseFloat($('stop').value), rr = rrTo(b[3], st, above);
   // v5.514 이 종목의 R — 줄 수를 늘 같게(빈 값은 -) 해서 아래 매수 버튼이 안 움직인다. 보유 중엔 산 가격·처음 손절 기준.
-  const atr = atrAt(S.bars, p ? p.at : S.cur), ri = p ? riskInfo(tc.avg, tc.avg - tc.risk / tc.qb, atr, tc.qb * tc.avg * amtWon()) : riskInfo(b[3], st, atr, partWon()), A = atr == null ? null : atr / (p ? p.entry : b[3]) * 100;
+  const atr = atrAt(S.bars, p ? p.at : S.cur), ri = p ? riskInfo(tc.avg, tc.avg - tc.risk / tc.qb, atr, tc.qb * tc.avg * amtWon()) : riskInfo(b[3], st, atr, Math.min(partWon(), rem * amtWon())), A = atr == null ? null : atr / (p ? p.entry : b[3]) * 100;
   $('rBox').innerHTML = `<span>${p ? '처음 손절' : '손절 자리'}</span><b class="${ri ? 'dn' : ''}">${ri ? pct(ri.pct) : '-'}</b><span>1R (손절되면 잃는 돈)</span><b>${ri ? fmtWon(-ri.won) : '-'}</b>` +
     `<span>하루 흔들림(ATR)</span><b>${A == null ? '-' : A.toFixed(1) + '%'}</b><span>손절폭 ÷ 하루 흔들림</span><b class="${ri && ri.tight ? 'bad' : ''}">${ri && ri.x != null ? ri.x.toFixed(1) + '배' : '-'}</b>` +
     `<span>+1R 가격</span><b>${ri ? fmt(ri.r1) : '-'}</b><span>+2R 가격</span><b>${ri ? fmt(ri.r2) : '-'}</b>`;
@@ -242,24 +257,32 @@ function render(){
   $('nextBtn').disabled = $('skipBtn').disabled = S.over || S.cur >= S.maxCur; $('endBtn').disabled = S.over;
   draw();
 }
+// 내 돈 칸 — 줄 수를 늘 같게 둔다(아래 매수 버튼이 안 움직이게).
+function drawMoney(){ const A = amtWon(), end = Math.min(S.cur, S.endCur == null ? S.cur : S.endCur), a = account(S.trades, S.bars[end][3]), col = v => Math.abs(v) < 1e-9 ? '' : v > 0 ? 'up' : 'dn', won = v => fmtWon(Math.round(v * A));
+  $('mStart').textContent = `내 돈 · ${fmtMan(A)}으로 시작`; $('mNow').textContent = fmtMan(a.total * A);
+  $('mDiff').className = 'mono ' + col(a.total - 1); $('mDiff').textContent = `${won(a.total - 1)} (${pct((a.total - 1) * 100)})`;
+  $('mKv').innerHTML = `<span>현금</span><b>${fmtMan(a.cash * A)}</b><span>주식(지금 값)</span><b>${fmtMan(a.hold * A)}</b><span>팔아서 확정된 손익</span><b class="${col(a.done)}">${won(a.done)}</b><span>들고 있는 손익</span><b class="${col(a.open)}">${won(a.open)}</b>`;
+  const m = moneySeries(S.trades, S.bars, S.start - 1, end), lo = Math.min(1, ...m), hi = Math.max(1, ...m), g = hi - lo || 1, x = i => m.length < 2 ? 0 : i / (m.length - 1) * 260, y = v => 43 - (v - lo) / g * 40;
+  $('mSvg').innerHTML = `<line x1="0" x2="260" y1="${y(1).toFixed(1)}" y2="${y(1).toFixed(1)}" stroke="var(--n-muted)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><polyline fill="none" stroke="${a.total >= 1 ? 'var(--c-up)' : 'var(--c-dn)'}" stroke-width="2" vector-effect="non-scaling-stroke" points="${m.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}"/>`; }
 function stopBelow(){ if (!S) return; const l = nearestBelow(vals(), last()[3]); if (l == null){ feed('종가 밑에 그은 선이 없어'); return; } $('stop').value = Math.floor(l * 0.99); render(); }
 function stopAt(k){ if (!S || S.over) return; const v = lineVal(S.lines[k], S.cur); if (!(v < last()[3])) return; $('stop').value = Math.floor(v * 0.99); render(); }
 function doBuy(){
   if (!S || S.over) return;
-  const b = last(), st = parseFloat($('stop').value), A = amtWon(), rem = remain(), w = partWon() / A;
+  const b = last(), st = parseFloat($('stop').value), A = amtWon(), rem = remain(); let w = partWon() / A;
   if (!(st > 0 && st < b[3])){ alert('손절가를 종가보다 낮게 먼저 넣어 줘'); return; }
   if (!(w > 0)){ alert('이번에 살 돈을 넣어 줘'); return; }
+  if (rem * A < 1000){ alert('현금이 없어 — 더 사려면 먼저 일부를 팔아야 해'); return; }
+  if (w > rem){ if (w > rem + 1e-6) feed(`현금이 ${fmtMan(rem * A)}이라 그만큼만 샀어`); w = rem; }
   const add = !!S.pos;
   if (!add){ S.trades.push({entry: b[3], stop0: st, at: S.cur, sells: [], ev: [], closed: false}); S.pos = {entry: b[3], stop: st, at: S.cur}; S.buyAt = S.cur; }
   const t = curTrade(); t.ev.push({buy: 1, px: b[3], w, stop: st, at: S.cur}); t.entry = S.pos.entry = tradeCalc(t.ev).avg;
   if (add && st !== S.pos.stop) feed(`손절 옮김 → ${fmt(st)}`); S.pos.stop = st;
   feed(add ? `추가 매수 ${fmt(b[3])} · ${fmtMan(w * A)} · 평균 ${fmt(t.entry)}` : `매수 ${fmt(b[3])} · ${fmtMan(w * A)} · 손절 ${fmt(st)} (${pct((st / b[3] - 1) * 100)})`);
-  if (w > rem + 1e-6) feed(`처음 정한 ${fmtMan(A)}을 넘겨서 샀어`);
   render();
 }
 function moveStop(){ const st = parseFloat($('stop').value), p = S && S.pos; if (!p) return; if (!(st > 0 && st < last()[3])){ alert('손절은 지금 종가보다 낮아야 해'); return; } p.stop = st; feed(`손절 옮김 → ${fmt(st)}`); render(); }
 // f = 지금 들고 있는 것 중 파는 비율(1 = 전부)
-function sellAt(f, px, why){ const p = S.pos, tr = curTrade(); const sl = {frac: f, px, why, at: S.cur, t: S.trades.length - 1}; S.sells.push(sl); tr.sells.push(sl); tr.ev.push({px, f, at: S.cur}); feed(`${why} ${fmt(px)} · ${pct((px / p.entry - 1) * 100)}`); if (f >= 1){ tr.closed = true; S.pos = null; const hd = holdDays(S.trades).slice(-1)[0]; feed(`매매 끝 · ${hd}거래일 보유`); } }
+function sellAt(f, px, why){ const p = S.pos, tr = curTrade(); const sl = {frac: f, px, why, at: S.cur, t: S.trades.length - 1}; S.sells.push(sl); tr.sells.push(sl); const was = account(S.trades, px).done; tr.ev.push({px, f, at: S.cur}); const ac = account(S.trades, px); feed(`${why} ${fmt(px)} · ${pct((px / p.entry - 1) * 100)} · ${fmtWon(Math.round((ac.done - was) * amtWon()))} → 내 돈 ${fmtMan(ac.total * amtWon())}`); if (f >= 1){ tr.closed = true; S.pos = null; const hd = holdDays(S.trades).slice(-1)[0]; feed(`매매 끝 · ${hd}거래일 보유`); } }
 function doSell(frac){ if (!S || !S.pos || S.over) return; sellAt(frac, last()[3], frac < 1 ? '절반 매도' : '전량 매도'); render(); }
 function nextDay(){
   if (!S || S.over || S.cur >= S.maxCur) return;
@@ -284,7 +307,7 @@ async function finish(){
   const R = roundR(S.trades, null), P = roundPct(S.trades), rv = S.reveal;
   $('resTitle').textContent = rv ? (S.mode === 'b' ? `${rv.name} ${rv.ticker} · RSI 30 아래 첫날 ${rv.break_date} (주황 세로 점선)` : rv.kind === 'fail' ? `${rv.name} ${rv.ticker} · 못 넘은 문제 — ${rv.break_date}에 저항 ${fmt(rv.resistance)} 밑 5% 안까지 왔다가 15일 동안 종가로 못 넘음 (주황 점선)` : `${rv.name} ${rv.ticker} · 돌파일 ${rv.break_date} · 저항 ${fmt(rv.resistance)} (주황 점선)`) : '답을 못 받았어(서버가 다시 시작됐을 수 있음)';
   $('resBody').innerHTML = R == null ? (rv && rv.kind === 'fail' ? '<div class="big up">매수 안 함 — 맞는 판단</div><div class="lb">저항을 종가로 못 넘은 문제였어. 안 넘으면 안 산다.</div>' : '<div class="big">매수 안 함</div><div class="lb">안 들어간 것도 판단이야 — 뒤 흐름을 보고 메모로 남겨 둬</div>') :
-    `<div class="big ${R >= 0 ? 'up' : 'dn'}">${(R >= 0 ? '+' : '') + R.toFixed(2)}R</div><div class="big ${P >= 0 ? 'up' : 'dn'}" style="font-size:20px">${fmtWon(wonOf(P, amtWon()))}</div><div class="lb">수익률 합 ${pct(P)} · 이 종목에 ${fmt(amtWon() / 10000)}만 원 기준${S.trades.length > 1 ? ` · 매매 ${S.trades.length}번을 더한 값` : ''}</div>` + S.trades.map((t, k) => { const r = tradeCalc(t.ev).r, L = t.ev.filter(e => e.buy); return `<div class="lb">${S.trades.length > 1 ? (k + 1) + '번째 · ' : ''}${L.map((e, i) => `${L.length > 1 ? (i + 1) + '차 ' : ''}매수 ${fmt(e.px)} × ${fmtMan(e.w * amtWon())}, 손절 ${fmt(e.stop)} (${pct((e.stop / e.px - 1) * 100)})`).join(' · ')}${L.length > 1 ? ` · 평균 ${fmt(t.entry)}` : ''} → ${(r >= 0 ? '+' : '') + r.toFixed(2)}R · <b>${holdDays([t])[0]}거래일 보유</b>${r < -1.1 ? ` <span class="bad">손절은 −1R인데 그날 종가가 더 아래로 끝나 ${r.toFixed(1)}R</span>` : ''}</div>`; }).join('');
+    `<div class="big ${R >= 0 ? 'up' : 'dn'}">${(R >= 0 ? '+' : '') + R.toFixed(2)}R</div><div class="big ${P >= 0 ? 'up' : 'dn'}" style="font-size:20px">${fmtMan(amtWon())} → ${fmtMan((1 + P / 100) * amtWon())} (${fmtWon(wonOf(P, amtWon()))})</div><div class="lb">수익률 ${pct(P)}${S.trades.length > 1 ? ` · 매매 ${S.trades.length}번을 합친 값 · R은 판 전체 손익 ÷ 매매 한 번에 건 돈의 평균` : ''}</div>` + S.trades.map((t, k) => { const tk = tradeCalc(t.ev), r = tk.r, after = account(S.trades.slice(0, k + 1), 0).total, L = t.ev.filter(e => e.buy); return `<div class="lb">${S.trades.length > 1 ? (k + 1) + '번째 · ' : ''}${L.map((e, i) => `${L.length > 1 ? (i + 1) + '차 ' : ''}매수 ${fmt(e.px)} × ${fmtMan(e.w * amtWon())}, 손절 ${fmt(e.stop)} (${pct((e.stop / e.px - 1) * 100)})`).join(' · ')}${L.length > 1 ? ` · 평균 ${fmt(t.entry)}` : ''} → ${(r >= 0 ? '+' : '') + r.toFixed(2)}R · <b>${fmtWon(Math.round(tk.pnl * amtWon()))} → 내 돈 ${fmtMan(after * amtWon())}</b> · ${holdDays([t])[0]}거래일 보유${r < -1.1 ? ` <span class="bad">손절은 −1R인데 그날 종가가 더 아래로 끝나 ${r.toFixed(1)}R</span>` : ''}</div>`; }).join('');
   const p0 = S.buyAt != null ? {vr: volRatio(S.bars, S.buyAt, 20)} : null;
   const qs = S.mode === 'x' ? ['사기 전에 돌파 자리인지 눌림 자리인지 먼저 정했다', '손절가를 선 기준으로 정하고 샀다', '손절에 닿았을 때 그대로 받아들였다(손절을 내리지 않았다)'] : S.mode === 'b' ? ['오르는 추세(추세선·채널)가 살아 있는 걸 확인했다', 'RSI가 30 아래로 간 뒤에 샀다', '추세선 근처 양봉 종가를 보고 샀다', '손절을 추세선 밑에 뒀다', '채널 상단이나 RSI 70 근처에서 나눠 팔았다'] : ['저항을 종가로 넘은 뒤에 샀다', '다음 날 거래량이 받쳐 주는 걸 보고 샀다', '손절을 돌파한 선 바로 밑에 뒀다', '사기 전에 손익비 2 이상을 확인했다', '손절에 닿았을 때 그대로 받아들였다(손절을 내리지 않았다)'];
   $('resChecks').innerHTML = `<div class="lb">자가 체크${p0 && p0.vr != null ? ` · 산 날 거래량 ${p0.vr.toFixed(1)}배` : ''}</div>` + qs.map((q, k) => `<label style="display:block;font-size:13px"><input type="checkbox" data-q="${k}"> ${esc(q)}</label>`).join('');

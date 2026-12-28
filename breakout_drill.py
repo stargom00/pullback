@@ -177,3 +177,20 @@ def make_dip_problem(bars: list, t: int, rng: random.Random) -> dict:
     return {"bars": [[round(b[1], 2), round(b[2], 2), round(b[3], 2), round(b[4], 2), int(b[5])] for b in seg],
             "start": start - lo, "break_at": t - lo, "resistance": None,
             "first_date": bars[lo][0], "break_date": bars[t][0], "last_date": seg[-1][0]}
+
+
+def round_r(rec: dict):
+    """저장된 판의 R을 지금 정의로(drill.html roundR과 같은 식): 판 전체 손익 ÷ 매매 한 번에 건 돈(1R)의 평균.
+    v5.532 — 전엔 매매별 R을 더해 저장해서 돈은 벌었는데 R은 마이너스인 판이 있었다. 두 번 이상 산 판만 다시 계산하고, 재료가 없으면 저장값 그대로."""
+    old, pct, risk = rec.get("result_r"), rec.get("result_pct"), {}
+    try:
+        for i, b in enumerate(rec.get("buys") or []):
+            w, t = b.get("w"), b.get("t")                     # v5.515 앞 기록은 w·t가 없다 — 살 때마다 전액, 매수 하나가 매매 하나
+            k = i if t is None else t
+            risk[k] = risk.get(k, 0.0) + (1.0 if w is None else w) * (1 - b["stop"] / b["entry"])
+    except (KeyError, TypeError, ZeroDivisionError):
+        return old
+    tot = sum(risk.values())
+    if old is None or pct is None or len(risk) < 2 or tot <= 0:
+        return old
+    return round(pct / 100 / (tot / len(risk)), 2)
