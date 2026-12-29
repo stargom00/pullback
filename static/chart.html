@@ -48,7 +48,7 @@ button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .big{font-size:22px;font-weight:700}.ck{margin:4px 0 0;font-size:13px}
 .pri{width:100%;border:0;border-radius:11px;background:var(--n-accent);color:var(--on);font-weight:700;min-height:44px}.pri[disabled]{opacity:.5}.two{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}.two>*{text-align:center;padding:9px 6px}
 .msg{font-size:13px;min-height:19px;margin:7px 0 0}.bad{color:var(--stop)}
-.rc{border-top:1px solid var(--n-line);padding:10px 0}.rc:first-of-type{border-top:0}.rc p{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.rc .r1{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.rc{border-top:1px solid var(--n-line);padding:10px 0}.rc:first-of-type{border-top:0}.rc p{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.nw{display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden}.rc .r1{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .pn a{color:var(--n-accent)}.pn a.gh,.pn .gh{color:var(--n-text);background:none}
 table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{padding:5px 2px;text-align:right;border-top:1px solid var(--n-line);font-variant-numeric:tabular-nums}th{font-weight:500;color:var(--n-muted);border-top:0}td:first-child,th:first-child{text-align:left}
 iframe{border:0;width:100%;flex:1;min-height:640px}
@@ -68,7 +68,7 @@ iframe{border:0;width:100%;flex:1;min-height:640px}
 <main class="main" id="main" hidden>
   <section class="cb" aria-label="차트"><div class="tools" id="tools"></div><div id="wrap"><div id="lw"></div><svg id="ov" aria-hidden="true"></svg><div id="tags"></div><div id="leg"></div><div id="hint" hidden></div></div>
    <div class="cr">차트 부품: <a href="https://www.tradingview.com/" target="_blank" rel="noopener" class="ui-nochip">TradingView Lightweight Charts™</a></div></section>
-  <aside class="side"><div class="tabs" role="tablist" id="tabs"></div><div id="p-plan" class="pn"></div><div id="p-mine" class="pn" hidden></div><div id="p-co" hidden style="flex:1;display:flex"></div></aside>
+  <aside class="side"><div class="tabs" role="tablist" id="tabs"></div><div id="p-plan" class="pn"></div><div id="p-mine" class="pn" hidden></div><div id="p-news" class="pn" hidden></div><div id="p-co" hidden style="flex:1;display:flex"></div></aside>
 </main>
 <script src="/static/vendor/lightweight-charts-5.4.0.js"></script>
 <script>
@@ -121,9 +121,15 @@ function mineHtml(j){const m=j.mine,k=j.mkt,out=[];
   return out.join('')||'<p class="mut">이 종목에 남긴 기록이 아직 없어요. 계획을 세우거나 선을 그으면 여기에 모여요.</p>'}
 function homeHtml(items){if(!items.length)return '<p class="mut">아직 없어요. 위에서 종목을 찾아 첫 계획을 세워 보세요.</p>';const K=['보유','계획','원픽','관찰','내 선'];
   return `<h1 style="font-size:20px;margin:6px 0 10px">내 종목</h1><div class="bx">${items.map(x=>`<a class="it" href="/chart?q=${encodeURIComponent(x.code)}"><span>${esc(x.name)} <span class="mut sm">${esc(x.code)}</span></span><span>${x.badges.map(b=>`<span class="bd k${K.indexOf(b)}">${esc(b)}</span>`).join('')}</span></a>`).join('')}</div>`}
+// 텔레그램 소식(tele_search.py) — 남의 글이라 전부 esc, 링크는 t.me만
+function newsHtml(j,kind){const L=j.items.filter(x=>!kind||x.kind===kind),K=['','증권사','공시','속보','개인'];
+  return `<p class="mut sm" style="margin:8px 0">‘${esc(j.q)}’ 글 ${j.n}개, 최근 7일 ${j.n7}개. 채널 ${j.n_channels}곳 중 ${j.n_read}곳을 읽었어요.</p>`+
+   `<div class="tools" style="padding:0 0 6px;border:0;gap:2px">${K.map(k=>`<button type="button" data-k="${k}" aria-pressed="${k===(kind||'')}">${k||'전체'}</button>`).join('')}</div>`+
+   (L.length?L.map(x=>`<div class="rc"><div class="r1"><b>${esc(x.channel)}</b><span class="mut sm num">${md(x.at)} ${esc(x.at.slice(11,16))}</span></div>${x.unsure?'<span class="warn sm">확인 안 된 말</span>':''}<p class="nw">${esc(x.text)}</p>`+
+    `<span class="mut sm">${esc(x.kind)}${x.also.length?`, 같은 글을 다른 ${x.also.length}곳도 올림`:''}</span>${/^https:\/\/t\.me\//.test(x.url)?` <a class="sm" href="${esc(x.url)}" target="_blank" rel="noopener">원문</a>`:''}</div>`).join(''):'<p class="mut">찾은 글이 없어요. 줄인 이름이나 티커로도 찾아 보세요.</p>')}
 // ── 순수 함수 끝 ──
 const $=id=>document.getElementById(id),LC=LightweightCharts,css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-let J=null,P=null,TF='D',TAB='plan',TOOL='',PT=[],SHOW={ma:1,bb:0,rsi:1,macd:0,sr:1,log:0},ch=null,cs=null,S={},DIRTY=true,DRAG=null,LOCK=false,CO='';
+let J=null,P=null,TF='D',TAB='plan',TOOL='',PT=[],SHOW={ma:1,bb:0,rsi:1,macd:0,sr:1,log:0},ch=null,cs=null,S={},DIRTY=true,DRAG=null,LOCK=false,CO='',NQ=null,NJ=null;
 try{SHOW={...SHOW,...JSON.parse(localStorage.getItem('chartShow')||'{}')}}catch(e){}
 async function api(u,o){const r=await fetch(u,{cache:'no-store',...o});let j;try{j=await r.json()}catch(e){throw new Error('서버 응답을 못 읽었어요 ('+r.status+')')}if(!j.ok){const e=new Error(j.error||'실패 ('+r.status+')');e.code=j.code;throw e}return j}
 const send=(u,m,b)=>api(u,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
@@ -199,9 +205,9 @@ function tools(){const b=(k,t,on,act)=>`<button type="button" data-k="${k}" aria
   $('tools').innerHTML=`<div>${[['D','일'],['W','주'],['M','월']].map(([k,t])=>b('tf:'+k,t,TF===k)).join('')}</div><div>${[['h','수평선'],['t','추세선'],['fib','피보나치']].map(([k,t])=>b('tool:'+k,t,TOOL===k,1)).join('')}</div><div>${[['ma','이평'],['bb','볼린저'],['sr','지지저항'],['rsi','RSI'],['macd','MACD'],['log','로그']].map(([k,t])=>b('show:'+k,t,SHOW[k])).join('')}</div>`;
   $('tools').querySelectorAll('button').forEach(e=>e.onclick=()=>{const [a,k]=e.dataset.k.split(':');if(a==='tool')setTool(k);else if(a==='tf'){TF=k;PT=[];TOOL='';hint();load(J.code,1)}else{SHOW[k]=SHOW[k]?0:1;try{localStorage.setItem('chartShow',JSON.stringify(SHOW))}catch(x){}const r=ch.timeScale().getVisibleLogicalRange();build();ch.timeScale().setVisibleLogicalRange(r);tools()}})}
 /* ── 옆 칸 ── */
-function tabs(){$('tabs').innerHTML=[['plan','계획'],['mine','내 기록'],['co','회사']].map(([k,t])=>`<button role="tab" aria-selected="${TAB===k}" data-t="${k}">${t}</button>`).join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
-  $('p-plan').hidden=TAB!=='plan';$('p-mine').hidden=TAB!=='mine';$('p-co').hidden=TAB!=='co'}
-function tab(t){TAB=t;history.replaceState(null,'',location.pathname+location.search+(t==='plan'?'':'#'+t));tabs();DIRTY=true;
+function tabs(){$('tabs').innerHTML=[['plan','계획'],['mine','내 기록'],['news','소식'],['co','회사']].map(([k,t])=>`<button role="tab" aria-selected="${TAB===k}" data-t="${k}">${t}</button>`).join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+  $('p-plan').hidden=TAB!=='plan';$('p-mine').hidden=TAB!=='mine';$('p-news').hidden=TAB!=='news';$('p-co').hidden=TAB!=='co'}
+function tab(t){TAB=t;history.replaceState(null,'',location.pathname+location.search+(t==='plan'?'':'#'+t));tabs();DIRTY=true;if(t==='news'&&NQ===null)news(J.mkt==='KR'?J.name:J.code);
   if(t==='co'&&CO!==J.code){CO=J.code;$('p-co').innerHTML=J.mkt==='KR'?`<iframe src="/company?q=${encodeURIComponent(J.code)}&embed=1" title="${esc(J.name)} 회사 정보"></iframe>`:'<p class="pn mut">미장 종목은 회사 정보를 아직 못 받아요.</p>'}}
 function plan(){const e=$('p-plan');if(LOCK){e.innerHTML=`<h2>${md(P.created_at)} 계획으로 샀어요</h2>${P.why?`<p>${esc(P.why)}</p>`:''}${vsHtml(P,J.mkt)}<p class="mut sm">산 뒤에는 계획을 고칠 수 없어요. 그래야 계획과 실제를 견줄 수 있어요.</p><div class="two"><a class="gh" href="/diary?plan=${P.id}">일지 고치기</a><a class="gh" href="/diary#list">팔았어요</a></div>`;return}
   const row=(k,i,x,t,one)=>`<div class="lg ${k}"><span>${t}</span><input class="in" data-in="${k}${i}" inputmode="decimal" value="${x.px?price(x.px,J.mkt):''}" aria-label="${t} 가격"><span class="pc"><input class="in" data-w="${k}${i}" inputmode="numeric" value="${x.w}" aria-label="${t} 비중"></span>${one?'<span></span>':`<button class="x" data-rm="${k}${i}" aria-label="${t} 빼기">×</button>`}</div>`,B=P.buys,T=P.targets;
@@ -225,6 +231,12 @@ function pm(t,b){const e=$('pm');if(e){e.textContent=t;e.className='msg '+(b?'ba
 async function save(){const b=$('sv');b.disabled=true;pm('저장하는 중…');const {start,state,trade,rev,updated_at,...r}=P;
   try{const j=await send('/api/plans/'+P.id,'PUT',{record:{...r,code:J.code},base_rev:rev==null?null:rev});try{localStorage.removeItem(dk())}catch(e){}await refresh(1);pm('저장했어요. 살 자리나 손절에 가까워지면 텔레그램으로 알려 드려요.')}
   catch(e){pm(e.code==='conflict'?'다른 곳에서 먼저 고쳤어요. 새로고침해 주세요.':e.message,1);b.disabled=false}}
+// 소식 탭: 누를 때만 찾는다. 다른 말(테마 이름, 한글 이름)로도 찾을 수 있다
+async function news(q,kind){const el=$('p-news'),head=`<form id="nf" style="display:flex;gap:6px"><input class="in" id="nq" value="${esc(q)}" aria-label="텔레그램에서 찾을 말" enterkeyhint="search"><button class="gh" style="white-space:nowrap">찾기</button></form>`;
+  const wire=()=>{$('nf').onsubmit=e=>{e.preventDefault();const v=$('nq').value.trim();if(v)news(v)};el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>news(NQ,b.dataset.k))};
+  if(kind==null){NQ=q;NJ=null;el.innerHTML=head+'<p class="mut" role="status">텔레그램 채널에서 찾는 중…</p>';wire();let j,er;try{j=await api('/api/tele-search?q='+encodeURIComponent(q))}catch(e){er=e.message}if(NQ!==q)return;NJ=j;
+    if(er){el.innerHTML=head+`<p class="bad" role="status">${esc(er)}</p>`;wire();return}}
+  if(!NJ)return;el.innerHTML=head+newsHtml(NJ,kind||'');wire()}
 function mine(){$('p-mine').innerHTML=mineHtml(J);$('p-mine').querySelectorAll('[data-dl]').forEach(b=>b.onclick=()=>{if(!b.dataset.a){b.dataset.a=1;b.textContent='지울까요?';return}delLine(b.dataset.dl)})}
 function head(){const b=J.bars,l=b[b.length-1],c=J.prev?(l[4]/J.prev-1)*100:0,      // 주·월봉이어도 등락은 늘 하루치
   tg=J.tag&&((J.tag.themes||[]).join(', ')||J.tag.industry),w=J.mine.watch;
@@ -234,7 +246,7 @@ function head(){const b=J.bars,l=b[b.length-1],c=J.prev?(l[4]/J.prev-1)*100:0,  
 async function fetchJ(q){return api(`/api/stock-chart?q=${encodeURIComponent(q)}&tf=${TF}`)}
 async function refresh(re){J=await fetchJ(J.code);if(re)pickPlan();const r=ch.timeScale().getVisibleLogicalRange();head();build();if(r)ch.timeScale().setVisibleLogicalRange(r);if(re)plan();mine();tools()}
 async function load(q,same){say(same?'':'불러오는 중…');try{J=await fetchJ(q)}catch(e){say(e.message,1);return}
-  say(J.errors.length?`일부를 못 읽었어요: ${J.errors.join(', ')}`:'',J.errors.length);document.title=J.name;$('home').hidden=true;$('main').hidden=false;if(!same){$('q').value='';pickPlan()}head();tools();build();if(!same){plan();tabs();const h=location.hash.slice(1);if(['mine','co'].includes(h))tab(h)}mine()}
+  say(J.errors.length?`일부를 못 읽었어요: ${J.errors.join(', ')}`:'',J.errors.length);document.title=J.name;$('home').hidden=true;$('main').hidden=false;if(!same){$('q').value='';pickPlan()}head();tools();build();if(!same){plan();tabs();const h=location.hash.slice(1);if(['mine','news','co'].includes(h))tab(h)}mine()}
 addEventListener('pageshow',e=>{if(e.persisted&&J)refresh(1)});
 (async()=>{loop();const q=new URLSearchParams(location.search).get('q');if(q)return load(q);$('home').hidden=false;$('home').innerHTML='<p class="mut">내 종목을 불러오는 중…</p>';
   try{const j=await api('/api/my-stocks');$('home').innerHTML=homeHtml(j.items)+(j.errors.length?`<p class="warn sm">일부를 못 읽었어요: ${esc(j.errors.join(', '))}</p>`:'')}catch(e){$('home').innerHTML=`<p class="bad">못 불러왔어요: ${esc(e.message)}</p>`}})();

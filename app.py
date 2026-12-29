@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.536 [텔레그램 소식 검색 — 사용자 2026-12-29 kyu.line "나만의 종목정보 검색창" 캡처를 보내며 "이거할거야. 그동안 만든거랑 너랑 연결시켜서 활용이 많을것임."]
+  - tele_search.py · GET /api/tele-search?q=(봇 읽기) — 공개 채널 29곳의 웹 미리보기 검색(t.me/s/채널?q=). 부를 때만, 10분 캐시, 저장 없음. 같은 글은 하나로 묶고 루머 표시.
+  - /chart "소식" 탭(종목 이름으로 바로, 다른 말로도) · 홈 검색 옆 "소식" 버튼. 얼마냐봇 v3.50 `소식 노타`. 표시 전용.
+
 v5.535 [소프트웨어 바구니에 노타(486990.KQ)·마키나락스(477850.KQ) — 사용자 2026-12-29 "소프트웨어 종목에 노타가없어. 추가해" · "마키나락스는 어느섹터야? … 맞는 섹터에 추가해줘"]
   - theme_baskets.INCLUDE — 이미 있는 바구니에 한 번만 넣는다(사용자가 빼면 다시 안 넣음). 지난 기록은 그대로, 다음 판부터 센다.
 
@@ -9699,6 +9703,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/sector-flow",
     # v5.454: 한 종목 수급(GET·읽기 전용 — stock_flow_api 본문에 쓰기 없음, naver 조회만).
     "/api/stock-flow",
+    "/api/tele-search",      # v5.536 텔레그램 소식 검색(GET·저장 없음)
     # v5.456: 수급 터진 종목 추적(GET·읽기 전용 — flow_surge_track_api 본문에 쓰기 없음).
     "/api/flow-surge/track",
     "/api/quiet-burst",
@@ -9896,7 +9901,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.535"
+VERSION = "v5.536"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -25150,6 +25155,18 @@ async def stock_chart_api(q: str = "", tf: str = "D"):
     if tf not in ("D", "W", "M") or not q.strip():
         return JSONResponse({"ok": False, "error": "종목 이름이나 코드를 넣어 주세요"}, status_code=400)
     return JSONResponse(_clean_nan(await asyncio.get_event_loop().run_in_executor(_executor, _stock_chart_blocking, q.strip(), tf)))
+
+
+@app.get("/api/tele-search")
+async def tele_search_api(q: str = ""):
+    """v5.536 종목 이름·티커·테마 이름으로 공개 텔레그램 투자 채널 글 찾기(봇 읽기 개방 — GET·저장 없음). 여섯 자리 코드는 이름으로 바꿔 찾는다."""
+    import re as _re
+    import tele_search
+    loop, q = asyncio.get_event_loop(), tele_search.clean_q(q)
+    if _re.fullmatch(r"[0-9][0-9A-Z]{5}", q.upper()):
+        r = await loop.run_in_executor(_executor, _compare_resolve, q)
+        q = r.get("name") or q
+    return JSONResponse(await loop.run_in_executor(_executor, tele_search.search, q))
 
 
 @app.get("/api/my-stocks")

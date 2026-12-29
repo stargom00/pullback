@@ -109,7 +109,7 @@ code{font-size:12.5px;background:var(--n-row);border-radius:5px;padding:1px 5px;
   </section>
   <section class="todo" id="todo" aria-label="오늘 할 일"><p class="wait">할 일 불러오는 중…</p></section>
   <div class="side">
-    <div class="find"><form class="s" onsubmit="return go(event)"><input id="q" placeholder="종목 이름이나 코드" aria-label="종목 이름이나 코드" autocomplete="off" enterkeyhint="search"><button type="submit" class="sb pri" title="트레이딩뷰 차트로 (엔터)">트뷰</button><button type="button" class="sb" onclick="goInfo()" title="차트에 계획 짜기, 내 기록, 회사 정보">종목</button></form>
+    <div class="find"><form class="s" onsubmit="return go(event)"><input id="q" placeholder="종목 이름이나 코드" aria-label="종목 이름이나 코드" autocomplete="off" enterkeyhint="search"><button type="submit" class="sb pri" title="트레이딩뷰 차트로 (엔터)">트뷰</button><button type="button" class="sb" onclick="goInfo()" title="차트에 계획 짜기, 내 기록, 회사 정보">종목</button><button type="button" class="sb" onclick="goInfo('#news')" title="텔레그램 투자 채널에서 이 종목 글 찾기">소식</button></form>
     <div id="qmsg" role="status"></div></div>
     <div class="now" id="now">
       <a class="t" href="/market#leaders" id="tMkt"><div class="k">시장</div><div class="v">…</div><div class="s">&nbsp;</div></a>
@@ -139,7 +139,7 @@ code{font-size:12.5px;background:var(--n-row);border-radius:5px;padding:1px 5px;
 <script>
 function tvUrl(sym){return 'https://www.tradingview.com/chart/?symbol='+encodeURIComponent(sym)}
 function chartTarget(q){q=(q||'').trim();if(/^[0-9][0-9A-Za-z]{5}$/.test(q))return{url:tvUrl('KRX:'+q.toUpperCase())};if(/^[A-Za-z][A-Za-z.\-]{0,5}$/.test(q))return{url:tvUrl(q.toUpperCase())};return q?{lookup:q}:null}
-function goInfo(){const q=document.getElementById('q').value.trim();if(q)location.href='/chart?q='+encodeURIComponent(q)}
+function goInfo(h){const q=document.getElementById('q').value.trim();if(q)location.href='/chart?q='+encodeURIComponent(q)+(h||'')}
 function go(e){e.preventDefault();const t=chartTarget(document.getElementById('q').value),m=document.getElementById('qmsg');if(!t)return false;
   if(t.url){location.href=t.url;return false}
   m.textContent='찾는 중…';fetch('/api/resolve?q='+encodeURIComponent(t.lookup)).then(r=>r.json()).then(j=>{if(!j.ok){m.textContent=j.error||'못 찾았어';return}m.textContent=j.name+' 차트로';location.href=tvUrl('KRX:'+j.code)}).catch(()=>{m.textContent='못 불러왔어 — 정보 버튼으로 열어 봐'});return false}
