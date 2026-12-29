@@ -29,6 +29,8 @@ body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex S
 .main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:12px}
 @media (max-width:900px){.main{grid-template-columns:1fr}}
 canvas{width:100%;height:min(72vh,680px);display:block;touch-action:none;cursor:crosshair}
+#ov{height:84px;cursor:pointer;margin-top:4px}
+.ovh{display:flex;justify-content:space-between;gap:8px;margin-top:10px;font-size:13px;color:var(--n-sub)}
 .tools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}.kv b{text-align:right;white-space:nowrap}
 .side{display:flex;flex-direction:column;gap:10px}
@@ -49,6 +51,7 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
 <li><b>다음 날 ▶</b>(또는 → 키)로 하루씩, <b>5일 ▶▶</b>(↑ 키)로 닷새씩 넘긴다 — 한 판은 최대 250여 일(약 1년), 그 전에 <b>끝내기</b>로 마쳐도 된다</li>
 <li>종가로 넘었고 다음 날 거래량이 받쳐 주면 <b>종가 매수</b> — 손절은 <b>선 바로 밑</b></li>
 <li>나눠 사려면 <b>이번에 살 돈</b>을 30%처럼 적게 넣고 산다. 들고 있는 동안 버튼이 <b>추가 매수</b>로 바뀐다. 손절하면 <b>내 돈</b>이 줄고, 다음엔 남은 현금까지만 살 수 있다</li>
+<li>위 차트는 최근 구간만 크게, 아래 <b>전체 흐름</b>은 처음부터 지금까지다. 전체 흐름을 누르거나 끌면 위 차트가 그 구간으로 간다. 1년 넘게 볼 땐 5일을 한 봉으로 묶는다(이동평균선은 그대로 하루 기준)</li>
 <li><b>종가가 손절가 아래로 끝나면</b> 그날 종가에 자동으로 팔린다(장중에 찍고 올라오면 안 팔림 — 옆에서 "장중에 닿으면"으로 바꿀 수 있음). 끝나면 결과(R)와 자가 체크</li></ol>
 <b>B 추세 눌림</b>: 오르는 추세 안에서 RSI가 30 아래로 가는 구간. 추세선(T, 두 번 클릭)을 긋고, RSI 30 아래 → 추세선 근처 양봉 종가에 매수, 손절은 추세선 밑, 매도는 채널 상단·RSI 70 근처.<br>성공한 돌파만 고르지 않는다 — 실패하는 돌파도 그대로 섞여 있다. 훈련 전용.</div>
 <div class="main">
@@ -58,10 +61,12 @@ textarea{width:100%;font:inherit;border:1px solid var(--n-line2);border-radius:8
    <button class="btn" id="tT" onclick="setTool('t')">추세선 (T)</button>
    <button class="btn" id="tX" onclick="setTool('x')">지우기 (X)</button>
    <button class="btn" onclick="S&&(S.lines=[],PEND=null,draw())">선 모두 지우기</button>
-   <select id="view" class="btn" aria-label="지난 차트를 얼마나 볼지"><option value="120">지난 6개월</option><option value="240">지난 1년</option><option value="360">지난 1년 반</option></select>
+   <select id="view" class="btn" aria-label="차트를 얼마나 크게 볼지"><option value="60">최근 3개월</option><option value="120">최근 6개월</option><option value="240">1년 (5일씩 한 봉)</option><option value="360">1년 반 (5일씩 한 봉)</option></select>
    <span class="lb" id="dayLb"></span>
   </div>
   <canvas id="cv"></canvas>
+  <div class="ovh"><b>전체 흐름</b><span id="ovLb"></span></div>
+  <canvas id="ov" role="img" aria-label="처음부터 지금까지의 종가 흐름. 누르면 위 차트가 그 구간으로 옮겨진다"></canvas>
  </div>
  <div class="side">
   <!-- v5.468 넘기기 버튼은 맨 위 — 아래 칸들(시세 표·손절폭 안내)은 날마다 줄 수가 달라져서, 그 밑에 두면 버튼이 오르내린다(사용자 2026-12-17 "버튼 위치가 바뀌어서 안눌려") -->
@@ -197,6 +202,15 @@ function rsiSeries(bars, n){ n = n || 14; const out = new Array(bars.length).fil
   return out; }
 // 지난 기록의 매매마다 처음 손절폭(%). 옛 기록(buys 없음)은 진입가·손절가 하나.
 function stopPcts(rec){ const L = rec.buys || (rec.entry && !oldMulti(rec) ? [{entry: rec.entry, stop: rec.stop}] : []); return L.filter(b => b.entry > 0 && b.stop > 0).map(b => (b.stop / b.entry - 1) * 100); }
+// v5.544 봉이 쌓여도 굵기가 그대로이게 — 보는 창의 처음과 끝. end = 전체 흐름에서 고른 끝 날(null이면 지금)
+function viewRange(cur, showN, end){ const to = end == null ? cur : Math.max(Math.min(showN - 1, cur), Math.min(cur, end)); return [Math.max(0, to - showN + 1), to]; }
+// n일을 한 봉으로. 묶음 경계는 base(연습 첫날)에 고정 — 날이 지나도 지난 봉 모양이 안 바뀐다. 마지막 묶음은 아직 덜 찬 봉일 수 있다.
+function groupBars(bars, from, to, base, n){ const out = [];
+  for (let i = from; i <= to; i++){ const g = Math.floor((i - base) / n), b = bars[i], q = out[out.length - 1];
+    if (q && q.g === g){ q.b = [q.b[0], Math.max(q.b[1], b[1]), Math.min(q.b[2], b[2]), b[3], q.b[4] + b[4]]; q.i1 = i; } else out.push({g, i0: i, i1: i, b: b.slice(0, 5)}); }
+  return out; }
+// 겹치는 글자는 뺀다: 앞에 놓인 네모와 안 겹칠 때만 자리를 준다
+function placeLabel(used, x, y, w, h){ if (used.some(u => x < u[0] + u[2] && u[0] < x + w && y < u[1] + u[3] && u[1] < y + h)) return false; used.push([x, y, w, h]); return true; }
 // ── 순수 함수 끝 ──
 const AMT_DEFAULT = 100;   // 한 번 매수 금액(만 원) 기본값 — AI 어림값, 화면에서 바꿈
 function amtWon(){ const v = parseFloat($('amt').value); return (v > 0 ? v : AMT_DEFAULT) * 10000; }
@@ -286,7 +300,7 @@ function sellAt(f, px, why){ const p = S.pos, tr = curTrade(); const sl = {frac:
 function doSell(frac){ if (!S || !S.pos || S.over) return; sellAt(frac, last()[3], frac < 1 ? '절반 매도' : '전량 매도'); render(); }
 function nextDay(){
   if (!S || S.over || S.cur >= S.maxCur) return;
-  S.cur++; const b = last();
+  S.cur++; S.end = null; const b = last();
   if (S.pos){ const byClose = $('stopMode').value !== 'touch', px = byClose ? stopFillClose(b, S.pos.stop) : stopFill(b, S.pos.stop); if (px != null) sellAt(1, px, byClose ? '손절(종가)' : px < S.pos.stop ? '손절(갭 하락)' : '손절'); }
   if (S.cur >= S.maxCur){ feed('마지막 날이야'); finish(); return; }
   render();
@@ -299,7 +313,7 @@ async function finish(){
   S.over = true; render();
   try{ const j = await getJ('/api/drill/reveal/' + S.id); S.reveal = j.ok ? j : null; }catch(e){ S.reveal = null; }
   if (S.reveal && S.reveal.mode) S.mode = S.reveal.mode;      // 섞어서(x)로 푼 판은 여기서 진짜 모드가 정해진다
-  S.endCur = S.cur; S.cur = S.maxCur;
+  S.endCur = S.cur; S.cur = S.maxCur; S.end = null;
   if (S.reveal && Array.isArray(S.reveal.more) && S.reveal.more.length){      // 그 뒤 흐름: 끝낸 뒤에만 이어 붙인다(매매·결과와 무관)
     S.after = S.bars.length; S.bars = S.bars.concat(S.reveal.more); S.rsi = rsiSeries(S.bars, 14); S.cur = S.bars.length - 1;
     feed(`그 뒤 ${S.reveal.more.length}거래일 흐름을 이어 붙였어(세로 점선 "연습 끝" 뒤)`); }
@@ -338,10 +352,11 @@ function draw(){
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
   if (!S){ ctx.fillStyle = css('--n-muted'); ctx.font = '14px sans-serif'; ctx.fillText('새 문제를 눌러 시작', 20, 30); return; }
-  const showN = +$('view').value + 30 + (S.after ? S.bars.length - S.after : 0), from = Math.max(0, S.cur - showN + 1), to = S.cur, padR = 104, pH = H * 0.6, vTop = H * 0.63, vBot = H * 0.76, rTop = H * 0.79, rBot = H - 4;
+  const showN = +$('view').value + (S.after ? S.bars.length - S.after : 0), [from, to] = viewRange(S.cur, showN, S.end), gN = +$('view').value >= 240 ? 5 : 1, padR = 104, pH = H * 0.6, vTop = H * 0.63, vBot = H * 0.76, rTop = H * 0.79, rBot = H - 4;
   const span = to - from + 1 + 8, bw = (W - padR) / span;
   let hi = -Infinity, lo = Infinity, vmax = 0;
-  for (let i = from; i <= to; i++){ hi = Math.max(hi, S.bars[i][1]); lo = Math.min(lo, S.bars[i][2]); vmax = Math.max(vmax, S.bars[i][4]); }
+  const G = groupBars(S.bars, from, to, S.start, gN);
+  for (const {b} of G){ hi = Math.max(hi, b[1]); lo = Math.min(lo, b[2]); vmax = Math.max(vmax, b[4]); }
   const extra = vals(); if (S.pos) extra.push(S.pos.stop); if (S.over && S.reveal && S.reveal.resistance != null) extra.push(S.reveal.resistance);
   for (const v of extra) if (v > lo * 0.7 && v < hi * 1.3){ hi = Math.max(hi, v); lo = Math.min(lo, v); }
   const m = (hi - lo) * 0.05; hi += m; lo -= m;
@@ -349,22 +364,24 @@ function draw(){
   GEO = {y, inv: yy => hi - (yy - 8) / (pH - 16) * (hi - lo), pH, X, idx: xx => Math.round(xx / bw - 0.5) + from};
   ctx.strokeStyle = css('--n-line'); ctx.lineWidth = 1; ctx.font = '11px IBM Plex Mono, monospace'; ctx.fillStyle = css('--n-muted');
   for (let k = 0; k <= 5; k++){ const p = lo + (hi - lo) * k / 5, yy = y(p); ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W - padR, yy); ctx.stroke(); ctx.fillText(fmt(p), W - padR + 4, yy + 4); }
-  if (S.start > from){ const xs = X(S.start) - bw / 2; ctx.setLineDash([2, 4]); ctx.strokeStyle = css('--n-muted'); ctx.beginPath(); ctx.moveTo(xs, 0); ctx.lineTo(xs, H); ctx.stroke(); ctx.setLineDash([]); if (W - padR - xs < 60){ ctx.textAlign = 'right'; ctx.fillText('연습 시작', xs - 3, 12); ctx.textAlign = 'left'; } else ctx.fillText('연습 시작', xs + 3, 12); }
-  if (S.after && S.after > from){ const xe = X(S.after) - bw / 2; ctx.setLineDash([2, 4]); ctx.strokeStyle = css('--n-muted'); ctx.beginPath(); ctx.moveTo(xe, 0); ctx.lineTo(xe, H); ctx.stroke(); ctx.setLineDash([]); ctx.fillText('연습 끝 · 그 뒤 흐름', xe + 3, 12); }
+  if (S.start > from && S.start <= to + 1){ const xs = X(S.start) - bw / 2; ctx.setLineDash([2, 4]); ctx.strokeStyle = css('--n-muted'); ctx.beginPath(); ctx.moveTo(xs, 0); ctx.lineTo(xs, H); ctx.stroke(); ctx.setLineDash([]); if (W - padR - xs < 60){ ctx.textAlign = 'right'; ctx.fillText('연습 시작', xs - 3, 12); ctx.textAlign = 'left'; } else ctx.fillText('연습 시작', xs + 3, 12); }
+  if (S.after && S.after > from && S.after <= to){ const xe = X(S.after) - bw / 2; ctx.setLineDash([2, 4]); ctx.strokeStyle = css('--n-muted'); ctx.beginPath(); ctx.moveTo(xe, 0); ctx.lineTo(xe, H); ctx.stroke(); ctx.setLineDash([]); ctx.fillText('연습 끝 · 그 뒤 흐름', xe + 3, 12); }
   if (S.over && S.reveal && S.mode === 'b'){ const bx = X(S.reveal.break_at); ctx.setLineDash([6, 4]); ctx.strokeStyle = css('--res'); ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx, H); ctx.stroke(); ctx.setLineDash([]); }
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W - padR, pH); ctx.clip();
   for (const [n, c] of [[20, '--ma20'], [60, '--ma60'], [120, '--ma120']]){
     ctx.strokeStyle = css(c); ctx.lineWidth = 1.2; ctx.beginPath(); let st = false;
     for (let i = from; i <= to; i++){ const v = maAt(S.bars, i, n); if (v == null) continue; st ? ctx.lineTo(X(i), y(v)) : ctx.moveTo(X(i), y(v)); st = true; } ctx.stroke();
   }
-  for (let i = from; i <= to; i++){
-    const [o, h, l, c, v] = S.bars[i], up = c >= o, col = css(up ? '--c-up' : '--c-dn'), x = X(i);
+  ctx.restore();
+  for (const {i0, i1, b} of G){
+    const [o, h, l, c, v] = b, up = c >= o, col = css(up ? '--c-up' : '--c-dn'), x = (X(i0) + X(i1)) / 2;
     ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(x, y(h)); ctx.lineTo(x, y(l)); ctx.stroke();
-    const w = Math.max(1, bw * 0.7), t = y(Math.max(o, c)), hh = Math.max(1, Math.abs(y(o) - y(c)));
-    up ? ctx.strokeRect(x - w / 2, t, w, hh) : ctx.fillRect(x - w / 2, t, w, hh);
+    const w = Math.max(1, bw * (i1 - i0 + 1) * 0.7), t = y(Math.max(o, c)), hh = Math.max(1, Math.abs(y(o) - y(c)));
+    ctx.fillRect(x - w / 2, t, w, hh);
     const vh = vmax ? v / vmax * (vBot - vTop) : 0; ctx.globalAlpha = 0.55; ctx.fillRect(x - w / 2, vBot - vh, w, vh); ctx.globalAlpha = 1;
   }
-  const hline = (p, color, label, dash) => { const yy = y(p); ctx.strokeStyle = color; ctx.lineWidth = 1.4; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W - padR, yy); ctx.stroke(); ctx.setLineDash([]);
+  const hline = (p, color, label, dash) => { if (p < lo || p > hi) return; const yy = y(p); ctx.strokeStyle = color; ctx.lineWidth = 1.4; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W - padR, yy); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = color; ctx.fillRect(W - padR, yy - 8, padR, 16); ctx.fillStyle = '#fff'; ctx.fillText(label, W - padR + 3, yy + 4); };
   const ry = v => rBot - v / 100 * (rBot - rTop);
   ctx.strokeStyle = css('--n-line2'); ctx.lineWidth = 1; ctx.setLineDash([3, 3]); for (const lv of [30, 70]){ ctx.beginPath(); ctx.moveTo(0, ry(lv)); ctx.lineTo(W - padR, ry(lv)); ctx.stroke(); ctx.fillStyle = css('--n-muted'); ctx.fillText('RSI ' + lv, W - padR + 4, ry(lv) + 4); } ctx.setLineDash([]);
@@ -374,12 +391,31 @@ function draw(){
   const cNow = S.bars[S.cur][3]; for (const l of S.lines) if (typeof l === 'number') hline(l, css('--line'), fmt(l) + ' ' + pct(pctFrom(l, cNow)));
   if (S.over && S.reveal && S.reveal.resistance != null) hline(S.reveal.resistance, css('--res'), fmt(S.reveal.resistance), [6, 4]);
   if (S.pos) hline(S.pos.stop, css('--n-bad'), '손 ' + fmt(S.pos.stop) + ' ' + pct(pctFrom(S.pos.stop, cNow)), [4, 3]);
-  const mark = (i, px, up, txt) => { if (i < from) return; const x = X(i), yy = y(px); ctx.fillStyle = css(up ? '--c-up' : '--c-dn'); ctx.beginPath();
-    if (up){ ctx.moveTo(x, yy + 4); ctx.lineTo(x - 6, yy + 14); ctx.lineTo(x + 6, yy + 14); } else { ctx.moveTo(x, yy - 4); ctx.lineTo(x - 6, yy - 14); ctx.lineTo(x + 6, yy - 14); }
-    ctx.fill(); ctx.fillText(txt, x + 7, up ? yy + 16 : yy - 8); };
-  for (const t of S.trades) t.ev.filter(e => e.buy).forEach((e, i) => mark(e.at, e.px, true, i ? '추가' : '매수'));
-  for (const s of S.sells) mark(s.at, s.px, false, s.why.replace(' 매도', ''));
+  // 매매 표시 — 지금 매매는 진하게 글자까지, 끝난 매매는 작고 흐리게 화살표만(끝낸 뒤엔 전부 글자까지). 봉을 안 가리게 산 것은 저가 밑, 판 것은 고가 위. 최근 것부터 놓고 겹치는 글자는 뺀다.
+  const used = [], mark = (i, up, txt, on) => { if (i < from || i > to) return; const g = G.find(q => i <= q.i1), x = (X(g.i0) + X(g.i1)) / 2, yy = y(g.b[up ? 2 : 1]), z = on ? 6 : 4; ctx.globalAlpha = on ? 1 : 0.5; ctx.fillStyle = css(up ? '--c-up' : '--c-dn'); ctx.beginPath();
+    if (up){ ctx.moveTo(x, yy + 4); ctx.lineTo(x - z, yy + 4 + z * 1.7); ctx.lineTo(x + z, yy + 4 + z * 1.7); } else { ctx.moveTo(x, yy - 4); ctx.lineTo(x - z, yy - 4 - z * 1.7); ctx.lineTo(x + z, yy - 4 - z * 1.7); }
+    ctx.fill(); ctx.globalAlpha = 1; if (!on) return;
+    const tw = ctx.measureText(txt).width, ty = up ? yy + 27 : yy - 18; if (placeLabel(used, x - tw / 2 - 2, ty - 11, tw + 4, 14)) { ctx.textAlign = 'center'; ctx.strokeStyle = css('--n-panel'); ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeText(txt, x, ty); ctx.fillText(txt, x, ty); ctx.textAlign = 'left'; } };
+  const M = []; S.trades.forEach((t, k) => { const on = S.over || k === S.trades.length - 1; t.ev.filter(e => e.buy).forEach((e, i) => M.push([e.at, true, i ? '추가' : '매수', on])); });
+  for (const s of S.sells) M.push([s.at, false, s.why.replace(' 매도', ''), S.over || s.t === S.trades.length - 1]);
+  M.sort((a, b) => b[0] - a[0]).forEach(m => mark(...m));
+  drawOv(from, to);
 }
+// 전체 흐름 — 처음부터 지금까지 종가 한 줄. 네모 = 위 차트가 보고 있는 구간. 줄 높이가 늘 같아 버튼이 안 움직인다.
+const ov = $('ov'), ox = ov.getContext('2d');
+function drawOv(from, to){
+  const dpr = window.devicePixelRatio || 1, W = ov.clientWidth, H = ov.clientHeight, n = S.cur + 1, X = i => (i + 0.5) / n * W;
+  ov.width = W * dpr; ov.height = H * dpr; ox.setTransform(dpr, 0, 0, dpr, 0, 0); ox.clearRect(0, 0, W, H);
+  let hi = -Infinity, lo = Infinity; for (let i = 0; i < n; i++){ hi = Math.max(hi, S.bars[i][3]); lo = Math.min(lo, S.bars[i][3]); }
+  const y = p => 6 + (hi - p) / ((hi - lo) || 1) * (H - 12), x0 = X(from), x1 = X(to);
+  ox.fillStyle = css('--n-accent'); ox.globalAlpha = 0.12; ox.fillRect(x0, 0, x1 - x0, H); ox.globalAlpha = 1; ox.strokeStyle = css('--n-accent'); ox.lineWidth = 1.5; ox.strokeRect(x0 + 1, 1, Math.max(2, x1 - x0 - 2), H - 2);
+  ox.strokeStyle = css('--n-muted'); ox.lineWidth = 1; ox.setLineDash([2, 4]); ox.beginPath(); ox.moveTo(X(S.start), 0); ox.lineTo(X(S.start), H); ox.stroke(); ox.setLineDash([]);
+  ox.strokeStyle = css('--n-text'); ox.lineWidth = 1.6; ox.lineJoin = 'round'; ox.beginPath(); for (let i = 0; i < n; i++) i ? ox.lineTo(X(i), y(S.bars[i][3])) : ox.moveTo(X(i), y(S.bars[i][3])); ox.stroke();
+  $('ovLb').textContent = to < S.cur ? '지난 구간을 보는 중 · 오른쪽 끝을 누르면 지금' : '누르면 위 차트가 그 구간으로';
+}
+function ovMove(ev){ if (!S) return; const r = ov.getBoundingClientRect(), i = Math.round((ev.clientX - r.left) / r.width * (S.cur + 1)), [a, b] = viewRange(S.cur, +$('view').value + (S.after ? S.bars.length - S.after : 0), null), e = i + Math.round((b - a) / 2); S.end = e >= S.cur ? null : e; draw(); }
+ov.addEventListener('pointerdown', ev => { ov.setPointerCapture(ev.pointerId); ovMove(ev); });
+ov.addEventListener('pointermove', ev => { if (ev.buttons) ovMove(ev); });
 cv.addEventListener('click', ev => {
   if (!S || !GEO || !TOOL) return; const r = cv.getBoundingClientRect(), yy = ev.clientY - r.top; if (yy > GEO.pH) return;
   const xi = GEO.idx(ev.clientX - r.left);
@@ -398,9 +434,9 @@ document.addEventListener('keydown', ev => {
   else if (ev.key === 'x' || ev.key === 'X') setTool('x');
   else if (ev.key === 'Escape') setTool(null);
 });
-// v5.524 지난 차트 길이 — 좁은 화면은 봉이 너무 가늘어져 6개월이 기본
-$('view').value = innerWidth < 700 ? '120' : '240'; try{ const v = localStorage.getItem('drill_view'); if (['120', '240', '360'].includes(v)) $('view').value = v; }catch(e){}
-$('view').addEventListener('change', () => { try{ localStorage.setItem('drill_view', $('view').value); }catch(e){} $('view').blur(); draw(); });
+// v5.544 차트 크기 — 전체는 아래 "전체 흐름"에 늘 보이니 위는 크게(폰 3개월 · 맥 6개월). 옛 drill_view(1년 반까지 하루 한 봉)는 이어받지 않는다.
+$('view').value = innerWidth < 700 ? '60' : '120'; try{ const v = localStorage.getItem('drill_view2'); if (['60', '120', '240', '360'].includes(v)) $('view').value = v; }catch(e){}
+$('view').addEventListener('change', () => { try{ localStorage.setItem('drill_view2', $('view').value); }catch(e){} $('view').blur(); if (S) S.end = null; draw(); });
 $('stop').addEventListener('input', render);
 $('part').addEventListener('input', () => { if (S) render(); });
 window.addEventListener('resize', draw);

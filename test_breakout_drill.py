@@ -366,3 +366,20 @@ def test_buy_capped_by_cash_but_button_alive():
     body = src[src.index("function doBuy(){"):src.index("function moveStop(){")]
     assert "w = rem;" in body and "현금이 없어" in body and body.index("w = rem;") < body.index("ev.push({buy: 1")
     assert src.index('id="navBox"') < src.index('id="moneyBox"')
+
+
+def test_view_window_and_five_day_bars_v5544():
+    """사용자 2026-12-30 "차트가 많아지니까 흐름을 보기힘들어" — 보는 날 수가 연습이 길어져도 늘지 않는다."""
+    assert _node("[viewRange(150,120,null), viewRange(500,120,null), viewRange(50,120,null)]") == [[31, 150], [381, 500], [0, 50]]
+    assert _node("[viewRange(500,120,300), viewRange(500,120,5), viewRange(500,120,900), viewRange(50,120,10)]") == [[181, 300], [0, 119], [381, 500], [0, 50]]
+    bars = [[float(v) for v in b[-5:]] for b in BARS[-63:]]
+    js = json.dumps(bars)
+    g = _node(f"groupBars({js}, 0, 62, 31, 5)")
+    assert [i for q in g for i in range(q["i0"], q["i1"] + 1)] == list(range(63))      # 빠지거나 겹치는 날 없음
+    assert any(q["i0"] == 31 for q in g) and all(q["i1"] - q["i0"] == 4 for q in g[1:-1])
+    for q in g:
+        part = bars[q["i0"]:q["i1"] + 1]
+        assert q["b"] == pytest.approx([part[0][0], max(b[1] for b in part), min(b[2] for b in part), part[-1][3], sum(b[4] for b in part)])
+    assert _node(f"groupBars({js}, 0, 38, 31, 5)")[:-1] == [q for q in g if q["i1"] <= 38]      # 날이 지나도 지난 봉은 그대로
+    assert _node(f"groupBars({js}, 0, 62, 31, 1).map(q => q.b)") == bars
+    assert _node("(() => { const u = []; return [placeLabel(u,0,0,20,10), placeLabel(u,10,5,20,10), placeLabel(u,30,0,20,10)]; })()") == [True, False, True]
