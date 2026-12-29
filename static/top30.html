@@ -30,6 +30,7 @@ summary{cursor:pointer;font-weight:600;padding:4px 0}
 <div class="wrap">
 <div class="hd"><h1>🔎 오늘 몰린 곳</h1><select id="day" aria-label="날짜" onchange="load()"></select></div>
 <div class="mut" id="sub" style="margin-top:4px">불러오는 중…</div>
+<div id="str"></div><style>#str a{color:inherit}</style>
 <div id="body"></div>
 <div class="help mut" style="margin-top:12px">거래대금 상위 30(ETF·우선주 제외) 중 오른 종목을 섹터로 묶었다. <b>평소</b> = 앞 20거래일 평균 거래대금. 섹터 순서는 평소보다 더 들어온 돈이 큰 순(평소를 넘은 종목이 2개 이상일 때만).
 <b>먼저</b> = 그날 최고 상승폭의 절반에 처음 닿은 시각이 가장 이른 종목. 같은 분이면 가리지 않는다. <b>고점 뒤 30분</b> = 먼저 움직인 종목이 고점을 찍은 뒤 30분 동안의 등락.
@@ -61,7 +62,11 @@ function pastHtml(p){const rows=[];p.forEach(d=>d.sec.forEach(s=>s.top.forEach((
   rows.push(`<tr><td>${i?'':`<b>${esc(s.name)}</b> <span class="mut">${esc(d.day.slice(5))}</span><br>`}${link(c,d.names[c]||c)}</td>`+[0,1,2].map(k=>f[k]?`<td>${pct(f[k].chg)}<br><span class="mut">돈 ${Math.round(f[k].keep)}%</span></td>`:'<td class="mut">-</td>').join('')+'</tr>')})));
   return rows.length?'<table><tr><th>종목</th><th>1일 뒤</th><th>2일 뒤</th><th>3일 뒤</th></tr>'+rows.join('')+'</table>':'<div class="mut">확정된 기록이 쌓이면 여기에 나와요.</div>'}
 function cmpText(c){return c.n<20?`두 순서 비교: ${c.n}/20일 쌓임. 20일 전에는 결론 없음.`:`3일 뒤 가운데 값: 평소보다 순 ${pct(c.extra)}, 종목 수·금액 순 ${pct(c.size)} (${c.n}일 중 ${c.extra_better}일은 평소보다 순이 나음)`}
+// v5.541 거래대금 1,000억 이상 · +15% 이상(보낸 스레드 글의 숫자)을 섹터끼리
+function strongHtml(j){const li=r=>`<div>${link(r.code,r.name)} ${pct(r.chg)} <span class="mut">${eok(r.value)}${r.tag&&r.tag.themes&&r.tag.themes.length?', '+esc(r.tag.themes[0]):''}</span></div>`;
+  return `<div class="box"><h2>1,000억 이상, 15% 이상 오른 종목 ${j.n}개</h2>${j.n?j.groups.map(g=>`<div style="margin-top:8px"><b>${esc(g.name)} ${g.rows.length}개</b>${g.rows.map(li).join('')}</div>`).join('')+(j.solo.length?`<div style="margin-top:8px"><b>혼자 오른 종목</b>${j.solo.map(li).join('')}</div>`:''):'<div class="mut">오늘은 없어요. 돈이 한곳에 안 모인 날이에요.</div>'}<div class="mut" style="margin-top:8px">두 개 넘게 모인 섹터만 왜 올랐는지 찾아봐요. ${esc(j.day)} 기준</div></div>`}
 // ── 순수 함수 끝 ──
+fetch('/api/strong-today').then(r=>r.json()).then(j=>{document.getElementById('str').innerHTML=j.ok?strongHtml(j):`<div class="mut">1,000억 목록을 못 받았어요: ${esc(j.error)}</div>`}).catch(e=>console.log('strong',e));
 async function load(){try{const q=$('day').value;const r=await fetch('/api/top30'+(q?'?day='+q:''));if(r.status===401){location.href='/';return}const j=await r.json();if(!j.ok)throw new Error(j.error);
   if(j.days.length!==$('day').options.length)$('day').innerHTML=j.days.map(d=>`<option value="${esc(d)}">${esc(d.slice(5))}</option>`).join('');
   if(!j.rec){$('sub').innerHTML=j.error?`<span class="warn">못 만들었어요: ${esc(j.error)}</span>`:j.running?'만드는 중이에요(1분쯤).':'아직 기록이 없어요. 거래일 15:40 뒤에 처음 만들어져요.';return}

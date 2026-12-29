@@ -36,12 +36,15 @@ textarea{width:100%;min-height:130px;font:inherit;font-size:16px;padding:11px 13
 .ls .done i{background:var(--n-accent);border-color:var(--n-accent);color:var(--on)}.ls .today i{border-color:var(--n-accent)}.ls em{margin-left:auto;flex:none;font-style:normal;font-weight:400;font-size:12.5px;color:var(--n-muted)}.ls .late em{color:var(--late);font-weight:700}
 :is(textarea,button,a,summary):focus-visible{outline:2px solid var(--n-accent);outline-offset:2px}
 @media (hover:hover){.ls button:hover{background:var(--n-row)}}
-@media (min-width:860px){.wrap{grid-template-columns:minmax(0,1fr) 340px;align-items:start}.hd{grid-column:1/-1}}
+@media (min-width:860px){.wrap{grid-template-columns:minmax(0,1fr) 340px;align-items:start}.hd,.co{grid-column:1/-1}}
+.co h2{font-size:18px}.co h3{margin:18px 0 6px}.hb{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;padding:9px 0;border-top:1px solid var(--n-line);font-size:14.5px}.hb i{font-style:normal;font-weight:700;font-size:12.5px;min-width:52px}.hb.miss i{color:#c8402f}.hb.good i{color:var(--n-accent)}.hb span{color:var(--n-muted);font-size:13px;text-align:right}.hb p{grid-column:2/-1;margin:0;font-size:13.5px;color:var(--n-muted)}.hb a{color:inherit}
+.st{list-style:none;padding:0}.st a{color:var(--n-accent)}.st li{padding:9px 0;border-top:1px solid var(--n-line);margin:0;color:var(--n-muted)}.st li b{color:var(--n-text)}.st .now b{color:var(--n-accent)}.st p{margin:2px 0 0;font-size:14px}[data-theme="dark"] .hb.miss i{color:#ff9a7d}
 </style></head>
 <body><main class="wrap">
 <header class="hd"><h1>한 달 공부</h1><p class="sub" id="top">불러오는 중…</p><div class="pb"><i id="pb" style="width:0"></i></div></header>
 <article class="box" id="les" hidden></article>
 <nav class="box" id="list" aria-label="수업 목록" hidden></nav>
+<section class="box co" id="coach" aria-label="내 습관" hidden></section>
 </main>
 <script>
 // ── 순수 함수(test_study.py가 node로 실행) ──
@@ -55,6 +58,10 @@ function lessonHtml(x,draft){const a=x.answer;
   return `<div class="k">${x.n}번, ${md(x.day)}${x.state==='late'?', 밀림':''}</div><h2>${esc(x.t)}</h2>${x.say.map(s=>`<p class="say">${esc(s)}</p>`).join('')}<h3>${x.test?'시험':'해 보기'}</h3><ol>${x.do.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><a class="go" href="${x.href}" target="_blank" rel="noopener">화면 열기</a>`+
    `<p class="q">${esc(x.q)}</p><textarea id="a" maxlength="3000" aria-label="내 답" placeholder="틀려도 돼요. 내 말로 써요">${esc(draft!=null?draft:a?a.text:'')}</textarea><button type="button" class="save" id="sv">${a?'다시 저장':'저장하고 견줘 보기'}</button><p class="msg" id="m" role="status"></p>`+
    (a?`<div class="chk"><b>견줘 보기. 내 답에 이게 있나요?</b><ul>${x.chk.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></div>`+(a.first!==a.text?`<details class="first"><summary>처음 쓴 답</summary><p>${esc(a.first)}</p></details>`:''):'')}
+// v5.541 습관표와 두 주에 하나씩 배우는 순서(coach.py)
+function coachBox(c){const W={miss:'또 빠짐',good:'잘함',grow:'익히는 중'},O={miss:0,grow:1,good:2},r=[...c.habits,...c.notes].sort((a,b)=>O[a.kind]-O[b.kind]);
+  return '<h2>내 습관</h2><p class="sub">매매일지, 원픽, 수업에서 저절로 세요. 벌었는지가 아니라 지켰는지만 봐요.</p>'+(r.length?r.map(h=>`<div class="hb ${h.kind}"><i>${W[h.kind]}</i><a href="${esc(h.href)}">${esc(h.name)}</a><span>${esc(h.say)}</span>${h.kind==='good'?'':`<p>${esc(h.tip)}</p>`}</div>`).join(''):'<p>기록이 두 번 쌓이면 여기에 나와요.</p>')+
+   '<h3>하나씩 배우기, 두 주에 하나</h3><ol class="st">'+c.steps.map(s=>`<li class="${s.state}"><b>${esc(s.t)}</b> ${s.state==='now'?'지금':s.state==='done'?'지나감':md(s.from)+'부터'}${s.state==='now'?`<p>${esc(s.do)} <a href="${esc(s.href)}">열기</a></p>`:''}</li>`).join('')+'</ol>'}
 // ── 순수 함수 끝 ──
 const $=id=>document.getElementById(id);let J=null,N=0;
 const dk=n=>'studyDraft'+n;function draft(n){try{return localStorage.getItem(dk(n))}catch(e){return null}}
@@ -66,6 +73,7 @@ async function save(){const n=N,b=$('sv'),m=$('m');b.disabled=true;m.className='
   try{const r=await fetch('/api/study/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({n,text:$('a').value})});const j=await r.json();if(!j.ok)throw new Error(j.error||r.status);J=j;keep(n,null);paint();show(n);$('m').textContent='저장했어요. 아래에서 견줘 보세요.';dispatchEvent(new Event('ui-done'))}
   catch(e){m.className='msg bad';m.textContent='저장 못 했어요: '+(e.message||e);b.disabled=false}}
 (async()=>{try{const r=await fetch('/api/study',{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.error||r.status);J=j}catch(e){$('top').textContent='못 불러왔어요: '+(e.message||e);return}
+  fetch('/api/coach').then(r=>r.json()).then(c=>{const e=$('coach');e.hidden=false;e.innerHTML=c.ok?coachBox(c):`<p class="bad">습관표를 못 불러왔어요: ${esc(c.error)}</p>`;if(location.hash==='#coach')e.scrollIntoView()}).catch(e=>console.log('coach',e));
   const q=+new URLSearchParams(location.search).get('n');paint();show(q>=1&&q<=J.total?q:pickN(J))})();
 </script>
 <script src="/static/ui.js?v=5.530" defer></script>

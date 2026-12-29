@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.541 [코치 한 줄 — 사용자 2026-12-29 스레드 글 10장을 보내며 "공부하고 적용 … 내가 놓치는건 반복해서 지적해주고 잘하고잇는건 힌번 더 알려줘사 … 서서히 익힐 수 있게 우리시스템에 녹이면"]
+  - coach.py · coach_notes.json(밤 근거 체크가 커밋) · GET /api/coach(봇 읽기). 홈 "오늘 할 일"에 되풀이해서 빠지는 것 하나 + 잘하는 것 하나(날마다 돌아가며), /study에 습관표와 두 주에 하나씩 배우는 순서. 얼마냐봇 v3.51.
+  - /top30 맨 위: 거래대금 1,000억 이상 · +15% 이상 종목을 섹터끼리(GET /api/strong-today, 숫자는 보낸 글 그대로). 표시 전용.
+
 v5.540 [2027년 1억 플랜 판 — 사용자 2026-12-29 "나는 내년에 1억을 벌겠어. 플랜만들어" · "주식에 쓸돈 600만원" · "응"]
   - year_plan.py · GET /api/year-plan(봇 읽기). /plan 맨 위: 100번 중 몇 번째, 평균 R, 계획대로 한 비율, 이번 달 손실 한도, 들고 있는 종목에 걸린 돈(한도 넘으면 표시), 같은 기간 KODEX 200.
   - /chart 계획 계산에 "한 번에 잃어도 되는 돈" 한도와 그 손절이면 몇 주까지인지. 막지는 않는다. 문턱은 Claude 제안(측정 아님).
@@ -9683,6 +9687,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/pull-notes",          # v5.526 눌림 판단(GET만)
     "/api/diary/week",          # v5.512 주간 리포트 요약(GET만, 글·사진 없음)
     "/api/theme-calendar",      # v5.504 섹터 달력(GET만)
+    "/api/coach", "/api/strong-today",      # v5.541 코치 한 줄 · 1,000억 +15%(GET만)
     "/api/year-plan",           # v5.540 2027년 플랜 판(GET·숫자만)
     "/api/one-pick",            # v5.490 오늘의 원픽(GET만 — 쓰기 PUT은 로그인 필요, _is_bot_read_path가 GET만 통과시킨다)
     "/api/watch/positions", "/api/watch/pending", "/api/opening-surge",
@@ -9915,7 +9920,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.540"
+VERSION = "v5.541"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -26098,7 +26103,68 @@ async def routine_get():
     m, tr = now.hour * 60 + now.minute, _kr_trading(day)
     return JSONResponse({"ok": True, "day": day, "min": m, "trading": tr, "blocks": bl, "score": rt.score(bl), "order": rt.order(bl, m, tr),
                          "missed": rt.missed(bl, m, tr), "course": None if src["study"] is None else rt.study.summary(day, src["study"]),
-                         "week": rt.week(day, _kr_trading, src, log), "errors": bad})
+                         "week": rt.week(day, _kr_trading, src, log), "errors": bad, "coach": _coach_safe(day, src)})
+
+
+COACH_NOTES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "coach_notes.json")      # 레포 파일 — 밤 근거 체크가 커밋
+
+
+def _coach_view(day: str, src: dict) -> dict:
+    import coach
+    with open(COACH_NOTES_PATH, encoding="utf-8") as f:
+        notes = _json.load(f)["items"]
+    with _PLANS_LOCK:
+        plans = _rec_list_load(PLANS_PATH)
+    return coach.view({"diary": src.get("diary"), "plans": plans, "picks": src.get("picks"), "study": src.get("study")}, notes, day, _year_board()["limit"], _kr_trading)
+
+
+def _coach_safe(day: str, src: dict) -> "dict | None":
+    """할 일 목록은 코치 때문에 멈추지 않는다 — 실패하면 None과 로그."""
+    try:
+        v = _coach_view(day, src)
+        return {"focus": v["focus"], "praise": v["praise"], "step": next((s for s in v["steps"] if s["state"] == "now"), None)}
+    except Exception as e:
+        print(f"[coach] ⚠️ 실패: {type(e).__name__}: {e}", flush=True)
+        return None
+
+
+@app.get("/api/coach")
+async def coach_api():
+    """v5.541 습관표와 배우는 순서(GET·읽기 전용, 저장 없음)."""
+    src, bad = _routine_src()
+    try:
+        return JSONResponse(_clean_nan({"ok": True, **_coach_view(datetime.now(KST).strftime("%Y-%m-%d"), src), "errors": bad}))
+    except (OSError, ValueError, KeyError) as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
+
+
+_strong_cache = {"at": 0.0, "val": None}
+
+
+def _strong_blocking() -> dict:
+    """전 종목 시세 목록에서 거래대금·등락률로 거른다. 3분 캐시(실패는 캐시 안 함)."""
+    import coach
+    if _strong_cache["val"] and time.time() - _strong_cache["at"] < 180:
+        return _strong_cache["val"]
+    got = naver_kr.fetch_market_rows()
+    rows = got[0] if isinstance(got, tuple) else got
+    if not rows:
+        raise RuntimeError("시세 목록이 비었음")
+    day = max(r["date"] for r in rows if r.get("date"))
+    hit = [{"code": r["code"], "ticker": r["ticker"], "name": r["name"], "chg": r["chg_pct"], "value": r["value_mil"] / 100} for r in rows
+           if r.get("is_stock") and r.get("date") == day and (r["chg_pct"] or 0) >= coach.STRONG_PCT and (r["value_mil"] or 0) >= coach.STRONG_EOK * 100]
+    val = {"day": day, **coach.strong(_with_tags(hit))}
+    _strong_cache.update(at=time.time(), val=val)
+    return val
+
+
+@app.get("/api/strong-today")
+async def strong_today_api():
+    try:
+        return JSONResponse(_clean_nan({"ok": True, **await asyncio.get_event_loop().run_in_executor(_executor, _strong_blocking)}))
+    except Exception as e:
+        print(f"[strong-today] ⚠️ 실패: {type(e).__name__}: {e}", flush=True)
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
 
 
 @app.post("/api/routine/check")
