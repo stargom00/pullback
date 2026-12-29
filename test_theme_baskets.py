@@ -207,7 +207,7 @@ def test_seed_planted_once_per_id(store, tmp_path):
     # 지운 씨앗 바구니는 다시 살아나지 않는다
     asyncio.run(app.theme_basket_delete("tb_robot", _Req()))
     assert [b["name"] for b in _list(0)["baskets"]] == ["전력", "엔터"]
-    assert sorted(x for x in json.load(open(app.THEME_BASKETS_SEEDED_PATH)) if not x.startswith("drop:")) == ["tb_enter", "tb_hanhanryeong", "tb_robot"]
+    assert sorted(x for x in json.load(open(app.THEME_BASKETS_SEEDED_PATH)) if not x.startswith(("drop:", "add:"))) == ["tb_enter", "tb_hanhanryeong", "tb_robot"]
 
 
 def test_seed_replace_keeps_edited_basket(store, tmp_path):
@@ -308,3 +308,17 @@ def test_rareearth_seed_v5500():
     assert [m["name"] for m in b["members"][:2]] == ["유니온머티리얼", "유니온"]
     ths = json.load(open("themes_kr.json", encoding="utf-8"))["themes"]
     assert ths["희토류"]["note"] != ths["AI 바이오"]["note"]
+
+
+def test_include_added_once_and_user_removal_kept(store, tmp_path):
+    """v5.535 노타 — 이미 심어진 바구니에 한 번만 들어가고, 사용자가 뺀 뒤엔 다시 안 들어간다."""
+    json.dump([{"id": "tb2_software", "name": "소프트웨어", "members": _m(3), "rev": 4}], open(app.THEME_BASKETS_PATH, "w"), ensure_ascii=False)
+    json.dump(["tb2_software"], open(app.THEME_BASKETS_SEEDED_PATH, "w"))
+    b = next(x for x in app._theme_baskets_load() if x["id"] == "tb2_software")
+    assert [m["ticker"] for m in b["members"]][3:] == ["486990.KQ", "477850.KQ"]
+    rev = b["rev"]
+    assert rev > 4
+    assert next(x for x in app._theme_baskets_load() if x["id"] == "tb2_software")["rev"] == rev
+    b["members"] = b["members"][:3]
+    app._rec_list_write(app.THEME_BASKETS_PATH, [b])
+    assert len(app._theme_baskets_load()[0]["members"]) == 3

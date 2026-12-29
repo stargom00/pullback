@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.535 [소프트웨어 바구니에 노타(486990.KQ)·마키나락스(477850.KQ) — 사용자 2026-12-29 "소프트웨어 종목에 노타가없어. 추가해" · "마키나락스는 어느섹터야? … 맞는 섹터에 추가해줘"]
+  - theme_baskets.INCLUDE — 이미 있는 바구니에 한 번만 넣는다(사용자가 빼면 다시 안 넣음). 지난 기록은 그대로, 다음 판부터 센다.
+
 v5.534 [장 시작 10분 돈 유입 종목에 섹터 — 사용자 2026-12-28 "거기에 나오는 종목 섹터도 알려줘. 아직 종목이 어떤섹터인지 내가 잘몰라"]
   - /api/opening-surge 줄마다 tag(조건검색과 같은 이름표, sector_tag.py). 얼마냐봇 v3.49가 종목 아래 줄에 보인다.
 
@@ -9893,7 +9896,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.534"
+VERSION = "v5.535"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -27962,7 +27965,9 @@ def _theme_baskets_load() -> list:
     # v5.518 tb.EXCLUDE 종목을 이미 있는 바구니에서 한 번만 뺀다(표식을 seeded에 남겨, 사용자가 다시 넣으면 그대로 둔다)
     drops = {f"drop:{bid}:{t}": (bid, t) for bid, ts in tb.EXCLUDE.items() for t in ts}
     due = {k: v for k, v in drops.items() if k not in seeded}
-    if not todo and not due:
+    # v5.535 tb.INCLUDE 종목을 한 번만 넣는다(같은 방식의 표식)
+    adds = {f"add:{bid}:{t}": (bid, t, nm) for bid, ms in tb.INCLUDE.items() for t, nm in ms if f"add:{bid}:{t}" not in seeded}
+    if not todo and not due and not adds:
         return baskets
     for bid, t in due.values():
         for b in baskets:
@@ -27986,10 +27991,16 @@ def _theme_baskets_load() -> list:
             rec["rev"], rec["updated_at"] = 1, _now_iso()
             baskets.append(rec)
             added.append(rec["id"])
+    for bid, t, nm in adds.values():
+        for b in baskets:
+            if b["id"] == bid and all(m["ticker"] != t for m in b["members"]) and len(b["members"]) < tb.MAX_MEMBERS:
+                b["members"].append({"ticker": t, "name": nm})
+                _journal_bump(b)
+                print(f"[theme-baskets] {b['name']}에 {nm} 넣음 — {len(b['members'])}종목", flush=True)
     _rec_list_write(THEME_BASKETS_PATH, baskets)
     tmp = THEME_BASKETS_SEEDED_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        _json.dump(sorted(seeded | {x["id"] for x in seed} | set(due)), f, ensure_ascii=False)
+        _json.dump(sorted(seeded | {x["id"] for x in seed} | set(due) | set(adds)), f, ensure_ascii=False)
     os.replace(tmp, THEME_BASKETS_SEEDED_PATH)
     print(f"[theme-baskets] 씨앗 심기 — 추가 {len(added)}개 {added} · 치움 {removed}", flush=True)
     return baskets
