@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.538 [바구니 "ESS" 41종목 — 사용자 2026-12-29 "ess가 없다니. 이럴수가. 만들어야지"]
+  - theme_baskets_seed.json tb2_ess(한 번 심음, 뿌리 테마 329 전력저장장치) + themes_kr.json "ESS"(업종/테마 탭). LG전자만 뺌(가전이 대부분 — Claude 판단). 주도 섹터·테마 돈·수급에 그날 밤 판부터 들어간다.
+
 v5.537 [밤 근거 체크에 텔레그램 소식 — 사용자 2026-12-29 "그동안 만든거랑 너랑 연결시켜서 활용이 많을것임."]
   - 21:00 check-feed에 새로 쓴 원픽·거래 종목의 소식 줄(kind news, 종목 6개·글 4개까지)을 같이 남긴다. 하루 한 번 소식 검색 점검 로그(tele-search 점검).
 
@@ -9904,7 +9907,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.537"
+VERSION = "v5.538"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
