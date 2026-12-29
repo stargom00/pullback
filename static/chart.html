@@ -90,6 +90,9 @@ function calcPlan(p,atr,mkt){const B=(p.buys||[]).map(x=>({px:num(x.px),w:num(x.
   const avg=cost/Q,risk=stop&&stop<avg?avg-stop:null,tw=T.reduce((a,x)=>a+x.w,0),out=T.length?T.reduce((a,x)=>a+x.px*x.w,0)/tw:null;
   return {avg,qty:bud?Q:null,qs:bud?q:null,cost:bud?cost:null,risk,riskPct:risk?risk/avg*100:null,loss:bud&&risk?risk*Q:null,atrX:risk&&atr?risk/atr:null,rr1:risk&&T.length?(T[0].px-avg)/risk:null,rrAll:risk&&out?(out-avg)/risk:null}}
 // 저장 전에 스스로 볼 것 — 막지는 않는다. 손익비 2는 /plan 매매 계획표 기준
+// v5.540 한 번에 잃어도 되는 돈(2027년 판, 국내만) → 넘으면 이 손절로 살 수 있는 수량
+function limitNote(c,mkt,lim){if(!c||mkt!=='KR'||!lim||!c.risk||!c.loss||c.loss<=lim)return '';const n=Math.floor(lim/c.risk);
+  return `한 번에 잃어도 되는 돈 ${lim.toLocaleString('en-US')}원을 넘어요. 이 손절이면 ${n?`${n.toLocaleString('en-US')}주까지예요.`:'한 주도 많아요. 손절이 너무 멀어요.'}`}
 function planNotes(p,c){const n=[];if(!c)return n;if(c.tooSmall)return ['쓸 돈이 한 주 값보다 적어요.'];
   if(c.rr1==null&&c.risk)n.push('팔 자리가 없어요. 위에 물린 물량이 어디 있는지 보고 정해요.');else if(c.rr1!=null&&+c.rr1.toFixed(1)<2)n.push(`첫 팔 자리까지 손익비가 ${c.rr1.toFixed(1)}예요. 내 계획표 기준은 2 이상이에요.`);
   if(c.atrX!=null&&c.atrX<1)n.push(`손절이 하루 움직임의 ${c.atrX.toFixed(1)}배라 평소 흔들림에도 닿아요.`);
@@ -98,11 +101,11 @@ function lwPrices(p){return [...(p.buys||[]).map(x=>num(x.px)),num(p.stop),...(p
 // 손잡이 이름표가 겹치지 않게: 원하는 높이들(위에서 아래로 정렬된 y) → 간격 gap을 지킨 높이. 0~H 안에 둔다
 function spread(ys,gap,H){const o=ys.map((y,i)=>({y,i})).sort((a,b)=>a.y-b.y||a.i-b.i);let last=-1e9;for(const x of o){x.v=Math.max(x.y,last+gap,gap/2);last=x.v}
   let lim=H-gap/2;for(let k=o.length-1;k>=0;k--){if(o[k].v>lim)o[k].v=lim;lim=o[k].v-gap}const r=[];o.forEach(x=>r[x.i]=x.v);return r}
-function resHtml(p,c,mkt){if(!c)return '<p class="mut sm" style="margin:0">살 자리를 정하면 계산해 드려요.</p>';if(c.tooSmall)return '';
+function resHtml(p,c,mkt,lim){if(!c)return '<p class="mut sm" style="margin:0">살 자리를 정하면 계산해 드려요.</p>';if(c.tooSmall)return '';
   const kv=(k,v,cl)=>`<div class="kv"><span>${k}</span><b class="num ${cl||''}">${v}</b></div>`;
   return `<div class="kv"><span>손익비 <span class="sm">첫 팔 자리까지</span></span><b class="big num">${c.rr1==null?'–':'1 : '+c.rr1.toFixed(1)}</b></div>`+kv('평균 매수가',money(c.avg,mkt)+(c.qty?`, ${mkt==='KR'?c.qty.toLocaleString('en-US'):c.qty.toFixed(2)}주`:''))+
    kv('손절하면',c.riskPct==null?'–':`−${c.riskPct.toFixed(1)}%${c.loss?`, −${money(c.loss,mkt)}`:''}`)+(c.atrX==null?'':kv('손절 폭',`하루 움직임의 ${c.atrX.toFixed(1)}배`))+(c.rrAll!=null&&(p.targets||[]).length>1?kv('나눠 팔면','1 : '+c.rrAll.toFixed(1)):'')+
-   planNotes(p,c).map(x=>`<p class="ck warn">${esc(x)}</p>`).join('')}
+   [limitNote(c,mkt,lim),...planNotes(p,c)].filter(Boolean).map(x=>`<p class="ck warn">${esc(x)}</p>`).join('')}
 // 계획과 실제
 function vsHtml(p,mkt){const t=p.trade,c=calcPlan({...p,budget:null,buys:p.buys.slice(0,Math.max(1,t?t.n_buys:1))},null,mkt);      // 지금까지 산 횟수만큼의 계획과 견준다
   if(!t||!c)return '';const last=(t.sells||[])[t.sells.length-1],bad=t.stop0&&t.stop&&t.stop<t.stop0;
@@ -226,7 +229,7 @@ function plan(){const e=$('p-plan');if(LOCK){e.innerHTML=`<h2>${md(P.created_at)
   e.querySelectorAll('[data-ad]').forEach(n=>n.onclick=()=>{const b=n.dataset.ad==='b',L=b?P.buys:P.targets,l=L[L.length-1],s=num(P.stop)||0;const v=b?((num(l.px)||0)+s)/2:(l?num(l.px):num(P.buys[0].px))*1.08;L.push({px:snap(v,J.mkt),w:0});L.forEach((x,i)=>x.w=Math.floor(100/L.length)+(i===0?100%L.length:0));ch1();plan()});
   $('bud').oninput=x=>{P.budget=num(x.target.value);ch1()};$('bud').onblur=x=>{if(P.budget)x.target.value=price(P.budget,J.mkt)};$('why').oninput=x=>{P.why=x.target.value;ch1()};if($('fx'))$('fx').onclick=()=>{P.fib=null;ch1();plan()};$('sv').onclick=save;
   if($('dp'))$('dp').onclick=async x=>{const b=x.target;if(!b.dataset.a){b.dataset.a=1;b.textContent='정말 버릴까요? 한 번 더 누르면 버려요';return}try{await send('/api/plans/'+P.id,'PUT',{record:{...P,code:J.code,dropped:true},base_rev:P.rev});try{localStorage.removeItem(dk())}catch(z){}await refresh(1);say('계획을 버렸어요.')}catch(z){pm(z.message,1)}};res()}
-function res(){const e=$('rs');if(e)e.innerHTML=resHtml(P,calcPlan(P,J.atr&&J.atr.atr,J.mkt),J.mkt)}
+function res(){const e=$('rs');if(e)e.innerHTML=resHtml(P,calcPlan(P,J.atr&&J.atr.atr,J.mkt),J.mkt,J.risk_limit)}
 function pm(t,b){const e=$('pm');if(e){e.textContent=t;e.className='msg '+(b?'bad':'mut')}}
 async function save(){const b=$('sv');b.disabled=true;pm('저장하는 중…');const {start,state,trade,rev,updated_at,...r}=P;
   try{const j=await send('/api/plans/'+P.id,'PUT',{record:{...r,code:J.code},base_rev:rev==null?null:rev});try{localStorage.removeItem(dk())}catch(e){}await refresh(1);pm('저장했어요. 살 자리나 손절에 가까워지면 텔레그램으로 알려 드려요.')}

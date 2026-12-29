@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.540 [2027년 1억 플랜 판 — 사용자 2026-12-29 "나는 내년에 1억을 벌겠어. 플랜만들어" · "주식에 쓸돈 600만원" · "응"]
+  - year_plan.py · GET /api/year-plan(봇 읽기). /plan 맨 위: 100번 중 몇 번째, 평균 R, 계획대로 한 비율, 이번 달 손실 한도, 들고 있는 종목에 걸린 돈(한도 넘으면 표시), 같은 기간 KODEX 200.
+  - /chart 계획 계산에 "한 번에 잃어도 되는 돈" 한도와 그 손절이면 몇 주까지인지. 막지는 않는다. 문턱은 Claude 제안(측정 아님).
+
 v5.539 [바구니 "태양광" 31종목 — 사용자 2026-12-29 "태양광 바구니도 만들자"]
   - theme_baskets_seed.json tb2_solar(한 번 심음, 뿌리 테마 191 태양광에너지) + themes_kr.json "태양광". 본업이 다른 12종목은 뺌(목록은 바구니 메모 — Claude 판단).
 
@@ -9679,6 +9683,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/pull-notes",          # v5.526 눌림 판단(GET만)
     "/api/diary/week",          # v5.512 주간 리포트 요약(GET만, 글·사진 없음)
     "/api/theme-calendar",      # v5.504 섹터 달력(GET만)
+    "/api/year-plan",           # v5.540 2027년 플랜 판(GET·숫자만)
     "/api/one-pick",            # v5.490 오늘의 원픽(GET만 — 쓰기 PUT은 로그인 필요, _is_bot_read_path가 GET만 통과시킨다)
     "/api/watch/positions", "/api/watch/pending", "/api/opening-surge",
     "/api/jongga/candidates", "/api/positions", "/api/market/gate", "/api/journal",
@@ -9910,7 +9915,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.539"
+VERSION = "v5.540"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -24258,6 +24263,42 @@ async def mock_goal_api():
     return JSONResponse(_clean_nan({"ok": True, "goal": mg.GOAL_KRW, "evidence": mg.EVIDENCE, "methods": mg.METHODS, "bench": b}))
 
 
+_year_bench_cache = {"key": None, "val": None}
+
+
+def _year_bench():
+    """2026년 마지막 종가 → 지금까지 KODEX 200 등락(%). 못 받으면 None(캐시 안 함). 10분 캐시."""
+    import year_plan as yp
+    key = int(time.time() // 600)
+    if _year_bench_cache["key"] == key:
+        return _year_bench_cache["val"]
+    try:
+        c = _downcast(naver_kr.fetch_history("069500.KS", days=500))["Close"]
+        old = c[c.index < f"{yp.YEAR}-01-01"]
+        val = {"ret": float(c.iloc[-1] / old.iloc[-1] - 1) * 100, "from": str(old.index[-1])[:10], "last": str(c.index[-1])[:10]}
+    except Exception as e:
+        print(f"[year-plan] ⚠️ KODEX 200 실패: {type(e).__name__}: {e}", flush=True)
+        return None
+    _year_bench_cache.update(key=key, val=val)
+    return val
+
+
+def _year_board() -> dict:
+    import year_plan as yp
+    return yp.board(_rec_list_load(DIARY_PATH), datetime.now(KST).strftime("%Y-%m-%d"))
+
+
+@app.get("/api/year-plan")
+async def year_plan_api():
+    """v5.540 2027년 플랜 판(GET·읽기 전용) — 매매일지에서 그때그때 센다. 저장 없음."""
+    try:
+        b = _year_board()
+    except (OSError, ValueError) as e:
+        return JSONResponse({"ok": False, "error": f"일지 읽기 실패: {e}"}, status_code=500)
+    bench = await asyncio.get_event_loop().run_in_executor(_executor, _year_bench) if b["started"] else None
+    return JSONResponse(_clean_nan({"ok": True, **b, "bench": bench}))
+
+
 @app.get("/mock")
 async def mock_page():
     return FileResponse("static/mock.html", headers=_NO_CACHE_HEADERS)
@@ -25178,7 +25219,13 @@ def _stock_chart_blocking(q: str, tf: str) -> dict:
     sr = sr_now.analyze(done) if len(done) else {"error": "확정 봉 없음"}
     zone = lambda L: [{"lo": z["lo"], "hi": z["hi"]} for z in L or []][:2]      # noqa: E731
     days, errors = [b[0] for b in body["bars"]] + body["future"], []
-    out = {"ok": True, **{k: r.get(k) for k in ("code", "name", "mkt", "ticker", "candidates")}, **body, "atr": atr, "through": through, "prev": float(df["Close"].iloc[-2]) if len(df) > 1 else None,
+    try:
+        risk_limit = _year_board()["limit"] if r["mkt"] == "KR" else None      # v5.540 한 번에 잃어도 되는 돈
+    except (OSError, ValueError, KeyError) as e:
+        risk_limit = None
+        errors.append("손실 한도")
+        print(f"[stock-chart] ⚠️ 손실 한도 계산 실패: {type(e).__name__}: {e}", flush=True)
+    out = {"ok": True, **{k: r.get(k) for k in ("code", "name", "mkt", "ticker", "candidates")}, **body, "risk_limit": risk_limit, "atr": atr, "through": through, "prev": float(df["Close"].iloc[-2]) if len(df) > 1 else None,
            "sr": {"up": zone(sr.get("resistance")), "dn": zone(sr.get("support"))}, "mine": _stock_mine(r["code"], days, errors), "errors": errors}
     out["mine"]["marks"] = [m for m in out["mine"]["marks"] if m["t"] <= body["bars"][-1][0]] if body["bars"] else []
     out["tag"] = (_with_tags([{"code": r["code"], "ticker": r["ticker"]}]) or [{}])[0].get("tag") if r["mkt"] == "KR" else None

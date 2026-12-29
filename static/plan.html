@@ -31,10 +31,12 @@ a.go{display:inline-block;border:1px solid var(--n-line2);border-radius:8px;padd
 .big{font-size:18px;font-weight:700}
 .chip{display:inline-block;font-size:12px;padding:1px 8px;margin:2px 4px 0 0;border-radius:999px;border:1px solid var(--n-line2)}
 .help{font-size:12px;color:var(--n-muted);margin-top:6px}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--n-line);font-size:14px}.kv b{text-align:right;font-variant-numeric:tabular-nums}.up{color:var(--a)}.dn{color:var(--b)}
 </style>
 </head><body>
 <div class="wrap">
 <h1>🧭 내 매매 계획</h1>
+<div class="box" id="year" style="margin-bottom:12px"><h2>2027년, 600만 원으로 방법 증명하기</h2><div id="yb" class="mut" role="status">일지를 세는 중…</div></div>
 <p class="sub">강한 섹터의 종목만 · 매매는 두 가지만 · 계획 3줄을 쓴 뒤에만 진입 <span class="mut">(2026-12-14 정함)</span></p>
 
 <div class="box"><h2>지금 주도 섹터</h2><div id="lead" class="mut">불러오는 중…</div></div>
@@ -82,12 +84,12 @@ a.go{display:inline-block;border:1px solid var(--n-line2);border-radius:8px;padd
 <div id="prog" class="mut">연습 기록 불러오는 중…</div>
 <table style="margin-top:8px"><tr><th>단계</th><th>이 단계로 오는 조건</th><th>실전</th></tr>
 <tr><td>1</td><td>없음 — 여기서 시작해 연습 30판을 채운다 (A·B 합쳐서)</td><td>없음 (관찰만)</td></tr>
-<tr><td>2</td><td>최근 30판 합계 R이 플러스 + 자가 체크 70% 이상 지킴</td><td>1회 손실이 시드의 0.5% 이내</td></tr>
-<tr><td>3</td><td>실전 20번을 계획대로 실행 (수익과 무관)</td><td>1회 손실 1%</td></tr></table></div>
+<tr><td>2</td><td>최근 30판 합계 R이 플러스 + 자가 체크 70% 이상 지킴</td><td>1회 손실이 시드의 0.5%(3만 원) 이내</td></tr>
+<tr><td>3</td><td>실전 30번: 평균 R 플러스, 계획대로 80% (맨 위 2027년 판이 센다)</td><td>1회 손실 1%(6만 원) 이내</td></tr></table></div>
 
 <div class="box"><h2>쉬는 것</h2>
 <span class="chip">저점매매</span><span class="chip">스캐너 탭(돌파·눌림목·종가베팅…)</span><span class="chip">새 기법 공부</span><span class="chip">빗각 훈련장</span>
-<div class="help">홈 아래 "쉬는 메뉴"에 접어 뒀다. 실전 20번을 채운 뒤 다시 꺼낼지 정한다.</div></div>
+<div class="help">홈 아래 "쉬는 메뉴"에 접어 뒀다. 실전 30번을 채운 뒤 다시 꺼낼지 정한다.</div></div>
 </div>
 <script>
 const rt=v=>(v>=0?'+':'')+v.toFixed(2)+'R';
@@ -104,7 +106,24 @@ function drillStage(all_){all_=all_.filter(r=>!oldMulti(r));const items=all_.sli
   return {all:all_.length,n,buys:buys.length,sumR,noTop:buys.length?sumR-Math.max(0,...buys.map(r=>r.result_r)):null,kept,stage:n<TEST_N?1:(sumR>0&&kept!=null&&kept>=0.7?2:1),need:Math.max(0,TEST_N-n)}}
 function topSectors(snap,k){return (snap&&snap.baskets||[]).filter(b=>b.rank).sort((a,b)=>a.rank-b.rank).slice(0,k)
   .map(b=>({name:b.name,ret5:b.ret5,leaders:(b.leaders||[]).slice(0,3).map(l=>({name:l.name,code:String(l.ticker||'').split('.')[0]}))}))}
+// v5.540 2027년 판(year_plan.py가 센 값) → HTML. 돈은 원, 번 돈 빨강·잃은 돈 파랑
+const won=v=>`${v<0?'−':''}${Math.abs(Math.round(v)).toLocaleString('en-US')}원`;
+function yearHtml(j){const e=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),cl=v=>v>0?'up':v<0?'dn':'',sg=v=>(v>0?'+':'')+won(v),R=v=>v==null?'–':(v>=0?'+':'−')+Math.abs(v).toFixed(2)+'R',
+    kv=(k,v,c)=>`<div class="kv"><span>${k}</span><b class="${c||''}">${v}</b></div>`,a=j.all,w=j.now;
+  const used=Math.max(0,-j.month),left=j.month_limit-used;
+  return `<div class="big">${j.n_done} / ${j.total}번${j.n_open?` <span class="mut">들고 있는 것 ${j.n_open}</span>`:''}</div><div class="bar"><i style="width:${Math.min(100,j.n_done/j.total*100)}%"></i></div>`+
+   (j.started?'':`<p class="mut" style="margin:4px 0">${+j.first_day.slice(5,7)}월 ${+j.first_day.slice(8)}일 첫 거래일부터 세요. 아래 한도는 지금 들고 있는 종목에도 보여 드려요.</p>`)+
+   kv('한 번에 잃어도 되는 돈',won(j.limit)+(j.cut?' <span class="warn">이번 달 한도를 넘어 절반</span>':''))+
+   kv('이번 달 손실 한도',left>0?`${won(left)} 남음`:'<span class="warn">다 씀, 금액을 절반으로</span>')+kv('이번 달 판 결과',sg(j.month),cl(j.month))+
+   (j.n_done?kv('평균 손익',R(a.avg_r),cl(a.avg_r))+kv('가장 크게 번 것 빼면',R(a.no_top),cl(a.no_top))+kv('계획대로 한 매매',`${Math.round(a.kept*100)}% <span class="mut">기준 80%</span>`,a.kept<.8?'warn':''):'')+
+   (j.started?kv('올해 번 돈',`${sg(j.pnl)} <span class="mut">시드의 ${(j.pnl/j.seed*100).toFixed(1)}%</span>`,cl(j.pnl))+kv('같은 기간 KODEX 200',j.bench?`${j.bench.ret>=0?'+':'−'}${Math.abs(j.bench.ret).toFixed(1)}%`:'못 받음'):'')+
+   j.hold.map(h=>kv(`${e(h.name)}에 걸린 돈`,h.risk==null?'<span class="warn">손절을 안 적음</span>':`<span class="${h.over?'warn':''}">${won(h.risk)}${h.over?', 한도 넘음':''}</span>`)).join('')+
+   (a.n>a.n_r?`<p class="warn" style="margin:6px 0 0">손절을 안 적어 R을 못 잰 매매 ${a.n-a.n_r}건</p>`:'')+(j.bad?`<p class="warn" style="margin:6px 0 0">수량이 안 맞아 못 센 기록 ${j.bad}건</p>`:'')+
+   `<p style="margin:8px 0 0"><b>${j.stage}단계.</b> ${j.stage===1?(w.full?`이번 30번은 못 넘었어요(${w.miss.join(', ')}). 다음 30번으로 다시 해요.`:`${j.block_n}번을 채우고 평균이 플러스면 한 번에 6만 원까지 늘려요. 지금 ${w.n}번.`):'한 번에 6만 원까지. 100번을 채워 KODEX 200과 견줘요.'}</p>`+
+   '<div class="help">매매일지에서 자동으로 세요. 한 번 = 2027년에 처음 산 종목을 다 팔 때까지. 1R = 처음 적은 손절까지 걸린 돈. 계획대로 = 차트 계획에서 샀거나 손절과 이유를 적은 매매. 원 한도는 국내 종목만, 수수료와 세금은 안 뺀 값. 문턱 숫자는 제안이고 잰 값이 아니다.</div>'}
 // ── 순수 함수 끝 ──
+async function loadYear(){try{const j=await (await fetch('/api/year-plan')).json();if(!j.ok)throw new Error(j.error);$('yb').className='';$('yb').innerHTML=yearHtml(j)}catch(e){$('yb').textContent='2027년 판을 못 불러왔어요. '+e.message}}
+loadYear();
 async function load(){
   try{const j=await (await fetch('/api/leaders')).json();const t=topSectors(j.snapshot,3);
     $('lead').className='';$('lead').innerHTML=t.length?`<table>${t.map((s,i)=>`<tr><td>${i+1}</td><td><b>${esc(s.name)}</b>${s.ret5!=null?` <span class="mut">5일 ${(s.ret5*100>=0?'+':'')+(s.ret5*100).toFixed(1)}%</span>`:''}</td><td>${s.leaders.map(l=>`<a class="go" href="/company?q=${esc(l.code)}">${esc(l.name)}</a>`).join(' ')}</td></tr>`).join('')}</table><div class="mut" style="margin-top:4px">${esc(j.snapshot.day||'')} 기준 · 관심 신호(측정 전)</div>`:'<span class="mut">아직 판이 없어</span>'
