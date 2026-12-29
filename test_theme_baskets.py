@@ -149,7 +149,7 @@ SEED23 = [{"ticker": t, "name": t} for t in ["352820.KS", "041510.KQ", "035900.K
 
 def test_real_seed_file_is_valid():
     seed = json.load(open(os.path.join(ROOT, "theme_baskets_seed.json"), encoding="utf-8"))
-    assert len(seed) == 24 and len({x["id"] for x in seed}) == 24 and len({x["name"] for x in seed}) == 24   # v5.463 +자율주행(플스포 표 45종목)
+    assert len(seed) == 25 and len({x["id"] for x in seed}) == 25 and len({x["name"] for x in seed}) == 25   # v5.463 +자율주행(플스포 표 45종목)
     auto = next(x for x in seed if x["id"] == "tb2_autodrive")
     assert len(auto["members"]) == 44 and {"475040.KQ", "204320.KS"} <= {m["ticker"] for m in auto["members"]} and "005930.KS" not in {m["ticker"] for m in auto["members"]}   # 스트라드비젼·HL만도, 삼성전자는 v5.518에 뺌   # v5.432 +소프트웨어(사용자 지정 10종목)
     for x in seed:
@@ -331,3 +331,12 @@ def test_ess_seed_v5538():
     codes = [m["ticker"] for m in b["members"]]
     assert tb.invalid(b) is None and len(codes) == 41 and tb.SOURCES["tb2_ess"] == (329,) and codes == [x["t"] for x in th]
     assert {"178320.KQ", "006400.KS", "373220.KS"} <= set(codes) and "066570.KS" not in codes
+
+
+def test_solar_seed_v5539():
+    """사용자 2026-12-29 태양광 추가 — 네이버 테마 191에서 본업이 다른 12종목을 뺀 바구니가 업종/테마 탭과 같은 코드로."""
+    b = next(x for x in json.load(open(os.path.join(ROOT, "theme_baskets_seed.json"), encoding="utf-8")) if x["id"] == "tb2_solar")
+    th = json.load(open(os.path.join(ROOT, "themes_kr.json"), encoding="utf-8"))["themes"]["태양광"]["tickers"]
+    codes = [m["ticker"] for m in b["members"]]
+    assert tb.invalid(b) is None and len(codes) == 31 and tb.SOURCES["tb2_solar"] == (191,) and codes == [x["t"] for x in th]
+    assert {"009830.KS", "322000.KS", "010060.KS"} <= set(codes) and not {"028260.KS", "015760.KS"} & set(codes)
