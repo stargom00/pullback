@@ -5,6 +5,9 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.537 [밤 근거 체크에 텔레그램 소식 — 사용자 2026-12-29 "그동안 만든거랑 너랑 연결시켜서 활용이 많을것임."]
+  - 21:00 check-feed에 새로 쓴 원픽·거래 종목의 소식 줄(kind news, 종목 6개·글 4개까지)을 같이 남긴다. 하루 한 번 소식 검색 점검 로그(tele-search 점검).
+
 v5.536 [텔레그램 소식 검색 — 사용자 2026-12-29 kyu.line "나만의 종목정보 검색창" 캡처를 보내며 "이거할거야. 그동안 만든거랑 너랑 연결시켜서 활용이 많을것임."]
   - tele_search.py · GET /api/tele-search?q=(봇 읽기) — 공개 채널 29곳의 웹 미리보기 검색(t.me/s/채널?q=). 부를 때만, 10분 캐시, 저장 없음. 같은 글은 하나로 묶고 루머 표시.
   - /chart "소식" 탭(종목 이름으로 바로, 다른 말로도) · 홈 검색 옆 "소식" 버튼. 얼마냐봇 v3.50 `소식 노타`. 표시 전용.
@@ -9901,7 +9904,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.536"
+VERSION = "v5.537"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -14246,6 +14249,7 @@ async def _scheduler_loop():
             await _maybe_build_leaders()   # v5.406: 주도 섹터 판 하루 1회(거래대금 순위 뒤)
             await _maybe_january()   # v5.519: 1월 추적(그날 주도 섹터 판 뒤 한 번 · 미국 금리 6시간마다)
             await _maybe_build_screen_daily()   # v5.474: 조건검색 스윙·장투 하루 1회(KR 종가 확정 뒤)
+            await _maybe_tele_probe()   # v5.537: 텔레그램 소식 검색 하루 한 번 점검(로그)
             await _maybe_check_feed()        # v5.525: 21:00 근거 체크 재료(로그)
             await _maybe_update_one_pick()   # v5.490: 원픽 기준값·다음 5거래일(15:40 뒤)
             await _maybe_run_scalp_track()   # v5.486: 스캘핑 걸린 뒤 10분·30분 기록(15:40 뒤)
@@ -24926,12 +24930,38 @@ async def _maybe_check_feed():
         rows += [{**cf.trade_row(r, diary.calc(r), diary.MOODS), **({"plan": trade_plan.feed(plans[r["plan_id"]])} if r.get("plan_id") in plans else {})}
                  for r in _rec_list_load(DIARY_PATH) if r.get("kind") != "note"]
         rows += [cf.study_row(int(k), a) for k, a in _study_load().items()]      # v5.529
-        for x in cf.lines(rows, since, today):
+        out = cf.lines(rows, since, today)
+        import tele_search
+        for q in cf.news_targets(rows, since):      # v5.537 그 종목 텔레그램 소식 몇 줄 — 실패해도 근거 줄은 그대로 나간다
+            try:
+                d = await asyncio.get_event_loop().run_in_executor(_executor, tele_search.search, q)
+            except Exception as e:
+                d = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+            out.insert(-1, cf.news_line(q, d))
+        for x in out:
             print(x, flush=True)
         # 처음 한 번(상태 없음)은 시각과 상관없이 돌고, 그날 21:00에도 다시 돌게 day를 비워 둔다
         _save_json_atomic(CHECK_FEED_PATH, {"day": today if st else "", "at": now.isoformat(timespec="seconds")})
     except Exception as e:
         print(f"{cf.TAG} ⚠️ 실패: {type(e).__name__}: {e}", flush=True)
+
+
+_tele_probe_day = ""
+
+
+async def _maybe_tele_probe():
+    """v5.537 하루 한 번(재시작 뒤 첫 바퀴 포함) 소식 검색이 실제로 읽히는지 로그에 남긴다 — 텔레그램 쪽 모양이 바뀌면 조용히 0건이 되므로."""
+    global _tele_probe_day
+    today = datetime.now(KST).strftime("%Y-%m-%d")
+    if _tele_probe_day == today:
+        return
+    _tele_probe_day = today
+    try:
+        import tele_search as ts
+        d = await asyncio.get_event_loop().run_in_executor(_executor, ts.search, ts.PROBE_Q)
+        print(ts.probe_line(d), flush=True)
+    except Exception as e:
+        print(f"[tele-search] ⚠️ 점검 실패: {type(e).__name__}: {e}", flush=True)
 
 
 async def _maybe_update_one_pick():

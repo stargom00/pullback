@@ -44,3 +44,24 @@ def lines(rows: list, since: str, today: str) -> list:
     """since(ISO 시각) 뒤에 바뀐 것만, 오래된 순. 마지막 줄은 늘 요약이다."""
     new = sorted((x for x in rows if str(x.get("updated_at") or "") > since), key=lambda x: x["updated_at"])
     return [f"{TAG} {json.dumps(x, ensure_ascii=False)}" for x in new] + [f"{TAG} {today} 끝: 새로 쓰거나 고친 것 {len(new)}건(전체 {len(rows)}건, {since} 뒤)"]
+
+
+NEWS_MAX, NEWS_ITEMS, NEWS_CHARS = 6, 4, 220      # 하루에 소식을 찾을 종목 수 · 종목마다 글 수 · 글 길이(어림값)
+
+
+def news_targets(rows: list, since: str) -> list:
+    """v5.537 이번에 새로 쓰거나 고친 원픽·거래의 종목(겹치면 하나). 국내는 이름, 해외는 티커로 찾는다."""
+    out = []
+    for x in sorted((x for x in rows if x["kind"] in ("pick", "trade") and str(x.get("updated_at") or "") > since), key=lambda x: x["updated_at"], reverse=True):
+        q = x.get("name") if str(x.get("code") or "")[:1].isdigit() else x.get("code")
+        if q and q not in out:
+            out.append(q)
+    return out[:NEWS_MAX]
+
+
+def news_line(q: str, d: dict) -> str:
+    """텔레그램 공개 채널 글(tele_search) — 남의 주장이다. 못 읽은 것과 글이 없는 것을 구분해 남긴다."""
+    if not d.get("ok"):
+        return f"{TAG} {json.dumps({'kind': 'news', 'q': q, 'error': d.get('error')}, ensure_ascii=False)}"
+    items = [{"at": r["at"][5:16], "ch": r["channel"], "also": len(r["also"]), **({"unsure": True} if r["unsure"] else {}), "text": " ".join(r["text"].split())[:NEWS_CHARS]} for r in d["items"][:NEWS_ITEMS]]
+    return f"{TAG} {json.dumps({'kind': 'news', 'q': q, 'n7': d['n7'], 'n_read': d['n_read'], 'items': items}, ensure_ascii=False)}"

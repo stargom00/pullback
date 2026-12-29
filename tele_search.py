@@ -146,3 +146,15 @@ def search(q: str, get=requests.get, now=None) -> dict:
             _cache.clear()
         _cache[k] = (time.time(), out)
     return out
+
+
+PROBE_Q = "삼성전자"      # 거의 모든 채널이 다루는 말 — 0건이면 못 읽는 것이다
+
+
+def probe_line(d: dict) -> str:
+    if not d.get("ok"):
+        return f"[tele-search] ⚠️ 점검: {d.get('error')}"
+    n = d["items"][0] if d["items"] else None
+    warn = "" if n and d["n_read"] >= len(CHANNELS) // 2 else "⚠️ "
+    return (f"[tele-search] {warn}점검: 읽음 {d['n_read']}/{d['n_channels']} · 실패 {d['n_failed']} · 미리보기 없음 {', '.join(d['closed']) or '0'} · 글 {d['n']}건(7일 {d['n7']})"
+            + (f" · 최신 {n['at']} {n['channel']}: {' '.join(n['text'].split())[:60]}" if n else ""))
