@@ -17,10 +17,11 @@ import study
 LAST, RECENT, MISS_MIN, GOOD_MIN, TOP = 10, 5, 2, 3, 3
 RULE_FROM = "2026-12-30"               # 한 번에 잃을 돈 규칙을 정한 다음 거래일 — 그 전에 산 것은 안 센다
 PICK_FROM = "2026-12-22"
-_SELL = re.compile(r"매도|팔|목표|익절|1차|저항")
+_SELL = re.compile(r"(?:절반|매도|팔|목표|익절|나머지)[^\n]{0,15}?\d[\d,]{2,}|\d[\d,]{2,}\s*원?[^\n]{0,8}(?:매도|팔|목표|익절)")      # 가격이 같이 있어야 파는 자리
+SOLD_BY_PLAN = {"목표 도달", "계획대로"}
 
 HABITS = {      # id: (이름, 빠졌을 때 할 일, 가는 곳)
-    "target": ("파는 자리 적기", "사는 날 '절반은 얼마, 나머지는 얼마 아래면'까지 적어요.", "/chart"),
+    "target": ("파는 자리 적기", "일지에서 손절 아래 '파는 가격' 칸을 채워요.", "/diary"),
     "stop": ("손절 자리 적기", "틀렸다고 볼 종가를 사기 전에 적어요.", "/chart"),
     "risk": ("잃을 돈 한도 지키기", "손절까지 거리를 먼저 보고 살 수량을 정해요.", "/plan"),
     "raise": ("절반 팔고 손절 올리기", "절반을 팔았으면 그날 손절을 새 저점 아래로 올려요.", "/diary"),
@@ -45,14 +46,32 @@ def _trades(recs: list) -> list:
     return sorted(ts, key=lambda r: (min(b["d"] for b in r["buys"]), r["id"]))
 
 
+def has_sell(r: dict, has_target: set) -> bool:
+    """파는 자리를 정했나 — 일지의 파는 가격, 이어진 계획의 팔 자리, 글에 적은 가격, 또는 판 이유가 "목표 도달·계획대로"."""
+    return bool(r.get("target") or r.get("plan_id") in has_target or _SELL.search(r.get("buy_why") or "") or SOLD_BY_PLAN & set(r.get("sell_reasons") or []))
+
+
+def open_todo(src: dict) -> dict:
+    """v5.542 아직 들고 있는 종목 중 지금 고칠 수 있는 것 {습관: [이름]}. 다 판 종목은 고칠 것이 없으니 여기 안 나온다."""
+    has_target = {p["id"] for p in src.get("plans") or [] if p.get("targets")}
+    out: dict = {"target": [], "stop": [], "raise": [], "why": []}
+    for r in _trades(src.get("diary") or []):
+        if not diary.calc(r)["open_qty"]:
+            continue
+        s0, sold = r.get("stop0") or r.get("stop"), bool(r["sells"])
+        for k, bad in (("target", not has_sell(r, has_target)), ("stop", not s0), ("raise", sold and s0 and (r.get("stop") or 0) <= s0), ("why", not str(r.get("buy_why") or "").strip())):
+            if bad:
+                out[k].append(r["name"])
+    return out
+
+
 def marks(src: dict, today: str, limit: int, trading) -> dict:
     """습관마다 지켰나 목록(오래된 순). src = {diary, plans, picks, study} — None이면 그 습관은 뺀다. trading(날짜) → 거래일인가."""
     out = {k: [] for k in HABITS}
     has_target = {p["id"] for p in src.get("plans") or [] if p.get("targets")}
     for r in _trades(src.get("diary") or []):
         s0 = r.get("stop0") or r.get("stop")
-        text = f"{r.get('buy_why') or ''} {r.get('sell_why') or ''}"
-        out["target"].append(r.get("plan_id") in has_target or bool(_SELL.search(text)))
+        out["target"].append(has_sell(r, has_target))
         out["stop"].append(bool(s0))
         out["why"].append(bool(str(r.get("buy_why") or "").strip()))
         if r.get("buy_mood"):
@@ -86,12 +105,18 @@ def habits(mk: dict) -> list:
 
 
 def view(src: dict, notes: list, today: str, limit: int, trading) -> dict:
-    hs = habits(marks(src, today, limit, trading))
+    hs, todo = habits(marks(src, today, limit, trading)), open_todo(src)
+    for h in hs:
+        if h["id"] in todo:                                   # 거래 습관: 지금 고칠 종목이 있으면 그 이름, 없으면 다음 매수 때 할 일
+            h["now"] = todo[h["id"]]
+            if h["kind"] == "miss":
+                h["say"] = f"{', '.join(h['now'])}에 아직 없음" if h["now"] else "다음에 살 때부터"
     nt = [{"id": "note", "name": x["name"], "tip": x["tip"], "href": "/company", "kind": x["kind"], "miss": x["n"], "streak": x["n"], "say": f"근거 체크 {x['n']}번"}
           for x in notes if x.get("kind") in ("miss", "good") and x.get("n", 0) >= MISS_MIN]
     order = list(HABITS)
     rank = lambda h: (order.index(h["id"]) if h["id"] in order else len(order))      # noqa: E731
-    miss = sorted((h for h in hs + nt if h["kind"] == "miss"), key=lambda h: (-h["miss"], rank(h)))[:TOP]
+    miss = sorted((h for h in hs + nt if h["kind"] == "miss"), key=lambda h: (not h.get("now"), -h["miss"], rank(h)))[:TOP]
+    miss = [h for h in miss if h.get("now")] or miss      # 지금 들고 있는 종목에서 고칠 것이 있으면 그것부터
     good = sorted((h for h in hs + nt if h["kind"] == "good"), key=lambda h: (-h["streak"], rank(h)))[:TOP]
     n = date.fromisoformat(today).toordinal()
     now = max((i for i, s in enumerate(STEPS) if s["from"] <= today), default=0)

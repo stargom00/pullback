@@ -61,3 +61,13 @@ def test_tele_probe_line():
     it = {"at": "2026-12-29T10:00+09:00", "channel": "방", "text": "글"}
     d = {"ok": True, "n_read": 25, "n_channels": 29, "n_failed": 1, "closed": ["x"], "n": 1, "n7": 1, "items": [it]}
     assert "⚠️" not in ts.probe_line(d) and "⚠️" in ts.probe_line({**d, "items": [], "n": 0}) and "⚠️" in ts.probe_line({"ok": False, "error": "e"})
+
+
+def test_trade_row_says_open_or_closed():
+    import check_feed as cf
+    import diary
+    r = {"id": 1, "code": "053300", "name": "한국정보인증", "mkt": "KR", "stop": 8700, "target": 10100, "buys": [{"d": "2026-12-16", "px": 9000, "qty": 10}], "sells": []}
+    a = cf.trade_row(r, diary.calc(r), diary.MOODS)
+    r["sells"] = [{"d": "2026-12-28", "px": 10070, "qty": 10}]
+    b = cf.trade_row(r, diary.calc(r), diary.MOODS)
+    assert (a["closed"], a["target"], b["closed"]) == (False, 10100, True) and "다 판" in b["guide"] and "들고" in a["guide"]

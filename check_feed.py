@@ -30,11 +30,17 @@ def study_row(n: int, a: dict) -> dict:
     return {"kind": "study", "n": n, "title": x["t"], "q": x["q"], "chk": x["chk"], "text": a["text"], "updated_at": a.get("updated_at")}
 
 
+# v5.542 밤 근거 체크가 줄만 보고도 끝난 거래와 들고 있는 거래를 헷갈리지 않게 줄에 같이 적는다(사용자 2026-12-29 "이건 어제 정리했다고 매매일지에 썼는데")
+CLOSED_GUIDE = "다 판 거래. 돌아보기만 하고 손절이나 파는 자리를 이제 적으라고 하지 않는다"
+OPEN_GUIDE = "아직 들고 있는 거래. target = 일지의 파는 가격(없으면 null), stop = 손절"
+
+
 def trade_row(r: dict, calc: dict, moods: list) -> dict:
     mood = lambda v: moods[v - 1] if isinstance(v, int) and 1 <= v <= len(moods) else None      # noqa: E731
     legs = lambda L: [[x["d"], _num(x["px"]), _num(x["qty"])] for x in L or []]                  # noqa: E731
     return {"kind": "trade", "id": r["id"], "code": r["code"], "name": r["name"], "buys": legs(r.get("buys")), "sells": legs(r.get("sells")),
-            "stop": _num(r.get("stop")), "buy_mood": mood(r.get("buy_mood")), "buy_reasons": r.get("buy_reasons"), "buy_why": r.get("buy_why"),
+            "stop": _num(r.get("stop")), "target": _num(r.get("target")), "closed": not calc.get("open_qty"),
+            "guide": CLOSED_GUIDE if not calc.get("open_qty") else OPEN_GUIDE, "buy_mood": mood(r.get("buy_mood")), "buy_reasons": r.get("buy_reasons"), "buy_why": r.get("buy_why"),
             "sell_mood": mood(r.get("sell_mood")), "sell_reasons": r.get("sell_reasons"), "sell_why": r.get("sell_why"),
             "left": _num(calc.get("open_qty")), "avg": round(calc["avg"]) if calc.get("avg") and r.get("mkt") == "KR" else calc.get("avg"),
             "pnl": round(calc.get("pnl") or 0, 2), "pnl_pct": round(calc["pct"], 1) if calc.get("pct") is not None else None, "updated_at": r.get("updated_at")}

@@ -92,7 +92,12 @@ def clean(b: dict, today: str) -> "tuple[dict | None, str | None]":
     stop = _num(b.get("stop")) if str(b.get("stop") or "").strip() else None
     if str(b.get("stop") or "").strip() and stop is None:
         return None, "손절 가격은 숫자로 넣어 주세요"
-    rec = {"code": code, "name": name, "mkt": "KR" if kr else "US", "buys": buys, "sells": sells, "stop": stop,
+    target = _num(b.get("target")) if str(b.get("target") or "").strip() else None      # v5.542 올랐을 때 처음 팔 자리
+    if str(b.get("target") or "").strip() and target is None:
+        return None, "파는 가격은 숫자로 넣어 주세요"
+    if target and stop and target <= stop:
+        return None, "파는 가격이 손절 가격보다 높아야 해요"
+    rec = {"code": code, "name": name, "mkt": "KR" if kr else "US", "buys": buys, "sells": sells, "stop": stop, "target": target,
            "buy_mood": mood(b.get("buy_mood")), "buy_reasons": [r for r in BUY_REASONS if r in (b.get("buy_reasons") or [])], "buy_why": text("buy_why"),
            "sell_mood": mood(b.get("sell_mood")) if sells else None,
            "sell_reasons": [r for r in SELL_REASONS if r in (b.get("sell_reasons") or [])] if sells else [],
@@ -166,8 +171,22 @@ def positions(recs: list) -> list:
             continue
         us = r["mkt"] == "US"
         out.append({"id": r["id"], "ticker": r["code"].replace(".", "-") if us else r["code"], "name": r["name"], "mkt": r["mkt"], "entry": c["avg"],
-                    "stop": r.get("stop"), "stop0": r.get("stop0") or r.get("stop"), "shares": c["open_qty"]})
+                    "stop": r.get("stop"), "stop0": r.get("stop0") or r.get("stop"), "shares": c["open_qty"],
+                    "target": None if r.get("plan_id") or r["sells"] else r.get("target")})      # 계획에서 온 것은 계획 알림이 이미 알리고, 한 번 판 뒤에는 첫 팔 자리가 끝났다
     return out
+
+
+def closed_codes(recs: list) -> dict:
+    """v5.542 일지에서 다 판 종목 {코드: 마지막 매도일} — 같은 종목을 아직 들고 있는 기록이 있으면 빠진다. 다른 보유 목록보다 일지가 우선이다."""
+    held, out = set(), {}
+    for r in recs:
+        if r.get("kind") == "note" or (c := calc(r)).get("error"):
+            continue
+        if c["open_qty"]:
+            held.add(r["code"])
+        elif r["sells"]:
+            out[r["code"]] = max(out.get(r["code"], ""), max(x["d"] for x in r["sells"]))
+    return {k: d for k, d in out.items() if k not in held}
 
 
 def week(recs: list, start: str, end: str) -> dict:

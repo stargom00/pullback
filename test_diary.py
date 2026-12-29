@@ -234,7 +234,7 @@ def test_put_keeps_first_stop_and_bot_reads(store):
     st, j = _c(app.diary_put(77, Req({"record": base(stop="10500"), "base_rev": j["record"]["rev"]})))
     assert st == 200 and (j["record"]["stop"], j["record"]["stop0"]) == (10500, 9000)
     st, j = _c(app.watch_positions())
-    assert j["count"] == 1 and j["positions"][0] == {"id": 77, "ticker": "005930", "name": "삼성전자", "mkt": "KR", "entry": 10000, "stop": 10500, "stop0": 9000, "shares": 10}
+    assert j["count"] == 1 and j["positions"][0] == {"id": 77, "ticker": "005930", "name": "삼성전자", "mkt": "KR", "entry": 10000, "stop": 10500, "stop0": 9000, "shares": 10, "target": None}
     assert _c(app.diary_week("2026-12-01", "x"))[0] == 400 and _c(app.diary_week("2026-12-01", "2026-12-31"))[1]["hold"] == ["삼성전자"]
     assert "/api/diary/week" in app._BOT_READ_EXACT_PATHS and "/api/diary" not in app._BOT_READ_EXACT_PATHS      # 글·사진은 봇에 안 준다
 
@@ -353,3 +353,15 @@ def test_draft_and_paste_browser():
         assert len(puts) == 1 and len(puts[0]["buys"]) == 4 and len(puts[0]["photos"]) == 1
         assert g.locator("#drs .dr").count() == 0 and g.evaluate("localStorage.getItem('diaryTrades')") == "{}" and not errs
         b.close()
+
+
+def test_sell_price_field():
+    """v5.542 파는 가격 — 숫자, 손절보다 위. 봇에는 아직 안 판 기록만, 계획에서 온 것은 계획 알림이 대신."""
+    import diary
+    b = {"code": "047810", "name": "한국항공우주", "buys": [{"d": "2026-12-23", "px": 108078, "qty": 9}], "stop": "101,900", "target": "120,000"}
+    r, e = diary.clean(b, "2026-12-29")
+    assert e is None and r["target"] == 120000 and diary.clean({**b, "target": ""}, "2026-12-29")[0]["target"] is None
+    assert "높아야" in diary.clean({**b, "target": "100000"}, "2026-12-29")[1] and "숫자" in diary.clean({**b, "target": "위"}, "2026-12-29")[1]
+    r["id"] = 1
+    assert diary.positions([r])[0]["target"] == 120000 and diary.positions([{**r, "plan_id": 3}])[0]["target"] is None
+    assert diary.positions([{**r, "sells": [{"d": "2026-12-29", "px": 120000, "qty": 4}]}])[0]["target"] is None

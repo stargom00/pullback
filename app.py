@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.542 [다 판 종목을 일지 기준으로 맞춤 — 사용자 2026-12-29 "이건 어제 정리했다고 매매일지에 썼는데. 이게 호환이 안되네. 시스템을 다시 보고 정리해봐"]
+  원인: ① 코치가 다 판 거래와 들고 있는 거래를 나누지 않았고 판 이유("목표 도달·계획대로")를 안 읽음 ② 파는 자리를 적으라고 하면서 일지에 그 칸이 없었음
+  ③ 보유 목록(_held_items)이 토스·저점·직접 넣은 것에 남은 종목을 일지에서 다 팔아도 보유로 셈. → 일지가 우선(diary.closed_codes), 일지에 "파는 가격" 칸, 코치는 지금 고칠 종목 이름만.
+
 v5.541 [코치 한 줄 — 사용자 2026-12-29 스레드 글 10장을 보내며 "공부하고 적용 … 내가 놓치는건 반복해서 지적해주고 잘하고잇는건 힌번 더 알려줘사 … 서서히 익힐 수 있게 우리시스템에 녹이면"]
   - coach.py · coach_notes.json(밤 근거 체크가 커밋) · GET /api/coach(봇 읽기). 홈 "오늘 할 일"에 되풀이해서 빠지는 것 하나 + 잘하는 것 하나(날마다 돌아가며), /study에 습관표와 두 주에 하나씩 배우는 순서. 얼마냐봇 v3.51.
   - /top30 맨 위: 거래대금 1,000억 이상 · +15% 이상 종목을 섹터끼리(GET /api/strong-today, 숫자는 보낸 글 그대로). 표시 전용.
@@ -9920,7 +9924,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.541"
+VERSION = "v5.542"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -22340,6 +22344,15 @@ def _held_items() -> list:
             out[b] = {"code": r["code"], "name": r["name"], "mkt": r["mkt"], "avg_price": c["avg"], "sources": ["일지"]}
     except Exception as e:
         print(f"[held-floors] 매매일지 읽기 실패: {type(e).__name__}: {e}", flush=True)
+    try:                                              # v5.542 일지에서 다 판 종목은 다른 목록(토스·저점·직접)에 남아 있어도 보유가 아니다
+        import diary
+        manual = {_base_code(x.get("ticker")): x.get("added") or "" for x in _held_manual_load()}
+        for code, sold in diary.closed_codes(_rec_list_load(DIARY_PATH)).items():
+            b = _base_code(code)
+            if b in out and not ("직접" in out[b]["sources"] and manual.get(b, "") > sold):      # 판 뒤에 다시 넣은 것은 새 보유
+                del out[b]
+    except Exception as e:
+        print(f"[held-floors] 판 종목 빼기 실패: {type(e).__name__}: {e}", flush=True)
     return list(out.values())
 
 

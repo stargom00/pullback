@@ -88,3 +88,20 @@ def test_add_held_marks_existing_target(monkeypatch):
 
 def test_bot_can_read_path():
     assert "/api/lowpoint/held-floors" in app._BOT_READ_EXACT_PATHS
+
+
+def test_diary_sale_beats_every_other_list(monkeypatch):
+    """v5.542 일지에서 다 판 종목은 토스·저점·직접 넣은 목록에 남아 있어도 보유가 아니다. 판 뒤에 다시 넣은 것은 보유."""
+    leg = lambda d, q: [{"d": d, "px": 100, "qty": q}]      # noqa: E731
+    sold = {"id": 1, "code": "053300", "name": "한국정보인증", "mkt": "KR", "buys": leg("2026-12-16", 94), "sells": leg("2026-12-28", 94)}
+    man = [{"ticker": "053300.KQ", "name": "한국정보인증", "avg_price": 9000, "added": "2026-12-17"}]
+    files = {}
+    monkeypatch.setattr(app, "_load_positions_raw", lambda: {"positions": [{"ticker": "053300", "name": "한국정보인증", "market": "KR"}, {"ticker": "407400", "name": "꿈비", "market": "KR"}]})
+    monkeypatch.setattr(app, "_rec_list_load", lambda p: files.get(p, []))
+    files.update({app.DIARY_PATH: [sold], app.HELD_MANUAL_PATH: man})
+    assert [h["name"] for h in app._held_items()] == ["꿈비"]
+    man[0]["added"] = "2026-12-29"
+    assert len(app._held_items()) == 2
+    man[0]["added"] = "2026-12-17"
+    files[app.DIARY_PATH] = [sold, {**sold, "id": 2, "sells": []}]                        # 다시 산 기록이 있으면 보유
+    assert len(app._held_items()) == 2
