@@ -16,7 +16,7 @@ from investor_flow import FOREIGN_KEY, ORGAN_KEY, _num
 WINDOWS = (5, 20)
 EOK = 1e8
 TOP_N = 3
-SNAP_V = 5          # 판 모양이 바뀌면 올린다 — 마지막 판을 한 번 다시 만든다(v5: 꾸준히 사는 종목 steady · v2: 섹터별 buy·sell 대표 종목 · v3: 수급 터진 종목 surge · v4: 만기일 표시·추적 요약)
+SNAP_V = 6          # 판 모양이 바뀌면 올린다 — 마지막 판을 한 번 다시 만든다(v6: 겹친 종목은 본업 섹터에 한 번만, sector_main.py · v5: 꾸준히 사는 종목 steady · v2: 섹터별 buy·sell 대표 종목 · v3: 수급 터진 종목 surge · v4: 만기일 표시·추적 요약)
 
 
 def _day(r) -> str:

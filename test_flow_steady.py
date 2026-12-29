@@ -50,4 +50,4 @@ def test_real_data_and_wiring():
     assert src.count('"streak": {"foreign": fsg.streak(rows, "foreign"), "organ": fsg.streak(rows, "organ")}') == 1
     assert src.count("steady, steady_cnt = fsg.steady(parsed, names, day)") == 1 and src.count('"steady": steady, "steady_meta"') == 1
     import sector_flow as sf
-    assert sf.SNAP_V == 5 and app.VERSION >= "v5.459"
+    assert sf.SNAP_V == 6 and app.VERSION >= "v5.459"

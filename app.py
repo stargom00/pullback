@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.545 [섹터 수급: 겹치는 종목을 한 번만 — 사용자 2026-12-30 "돈들어온게 겹친다 … 로봇이랑 방산 / 더 비중이 큰쪽으로. 상위 거래대금이 겹치면 다음 종목이름을 보여줄까?"]
+  원인: 바구니 여러 개에 낀 종목(691 중 150)의 순매수를 낀 섹터마다 더했다(LIG디펜스 = 로봇·우주항공·방산에 세 번). 이름만이 아니라 합계도 겹쳤다.
+  - sector_main.py: 종목마다 본업 섹터 하나(Claude 판단). 섹터 수급의 합계·종목 수·대표 종목을 본업으로만 센다. 바구니 구성과 테마 돈·달력·흐름 점수는 그대로. SNAP_V 6 → 마지막 판 다시 만듦. 봇 v3.54.
+
 v5.544 [연습 차트: 봉이 쌓여도 흐름이 보이게 — 사용자 2026-12-30 /drill 화면을 보내며 "차트가 많아지니까 흐름을 보기힘들어"]
   원인: 1년 반을 하루 한 봉으로 그리면 봉 하나가 2~3픽셀이고, 끝난 매매의 화살표·글자가 서로 덮었다.
   - /drill 위 차트 = 최근 구간만 크게(맥 6개월 · 폰 3개월), 아래 "전체 흐름" = 처음부터 지금까지 한 줄(누르면 그 구간으로). 1년 이상은 5일을 한 봉으로.
@@ -9936,7 +9940,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.544"
+VERSION = "v5.545"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -26913,7 +26917,10 @@ def _sector_flow_build_blocking(day: str) -> str:
     n_ok = sum(1 for v in flows.values() if v)
     if not sf.ready(flows):
         return f"{day} 아직 — 그날 행 있는 종목 {n_ok}/{len(tks)} · 조회 실패 {len(failed)} (저장 안 함, {SECTOR_FLOW_RETRY_SEC // 60}분 뒤 다시)"
-    ranked = sf.rank([sf.basket_flow(b, flows) for b in baskets])
+    import sector_main as smn      # v5.545 바구니 여러 개에 낀 종목은 본업 섹터에서 한 번만 센다
+    once, no_main = smn.once(baskets)
+    ranked = sf.rank([sf.basket_flow(b, flows) for b in once])
+    print(f"[sector-flow] 겹친 종목 중 본업이 안 적힌 것 {len(no_main)}개{': ' + ', '.join(no_main[:20]) if no_main else ''}", flush=True)
     _lp_watch_mod()
     import flow_surge as fsg
     import stock_compare as sc
