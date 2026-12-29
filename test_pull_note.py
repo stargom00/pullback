@@ -114,7 +114,7 @@ def test_paths_and_scheduler():
     assert src.count("await _maybe_update_pull_notes()") == 1 and src.count('_daily_backup(PULL_NOTES_PATH, "pull_notes"') == 1
     assert {"/pulls", "/api/pull-notes", "/api/pull-notes/add"} <= {getattr(r, "path", None) for r in app.app.routes}
     hub = open(os.path.join(ROOT, "static/hub.html"), encoding="utf-8").read()
-    assert hub.count('href="/pulls"') == 1
+    assert '/pullback /pulls"' in hub
 
 
 def test_page_functions_in_node():

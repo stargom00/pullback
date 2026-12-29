@@ -49,7 +49,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 2px;b
   <label class="f" for="q">종목</label>
   <input id="q" placeholder="종목 이름이나 코드" autocomplete="off" enterkeyhint="next" onchange="look()">
   <div class="msg" id="qm" role="status"></div>
-  <p class="from">어디서 고를지 모르겠으면 <a href="/#tab=업종/테마">쉬는 종목</a>, <a href="/market#money">테마 돈</a>, <a href="/screen#tmr">내일 후보</a>(밤 8시 20분쯤 나옴)</p>
+  <p class="from">어디서 고를지 모르겠으면 <a href="/#tab=업종/테마">쉬는 종목</a>, <a href="/money">테마 돈</a>, <a href="/screen#tmr">내일 후보</a>(밤 8시 20분쯤 나옴)</p>
   <label class="f">왜 이 종목? <small>맞는 것 전부</small></label>
   <div class="chips" id="rs"></div>
   <label class="f" for="why">한 줄 근거 <small>차트에서 본 것</small></label>
@@ -115,5 +115,5 @@ async function load(){try{const r=await fetch('/api/one-pick',{cache:'no-store'}
   try{const j=await (await fetch('/api/plans')).json(),x=j.ok&&j.plans.find(x=>x.id===id);if(!x)throw new Error('그 계획이 없어요');dirty=true;$('q').value=x.code;$('why').value=x.why||'';$('wp').value=Math.round(x.stop);look()}
   catch(e){$('sm').className='msg bad';$('sm').textContent='계획을 못 가져왔어요: '+e.message}})();
 </script>
-<script src="/static/ui.js?v=5.530" defer></script>
+<script src="/static/ui.js?v=5.543" defer></script>
 </body></html>

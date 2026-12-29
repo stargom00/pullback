@@ -94,7 +94,7 @@ def test_page_and_links():
     src = open(os.path.join(HERE, "static", "near.html"), encoding="utf-8").read()
     assert src.count('<script src="/static/ui.js?v=') == 1 and "SNAP.near" in src
     for f in ("hub", "plan"):
-        assert 'href="/near"' in open(os.path.join(HERE, "static", f + ".html"), encoding="utf-8").read(), f
+        assert '/near' in open(os.path.join(HERE, "static", f + ".html"), encoding="utf-8").read(), f
     a = open(os.path.join(HERE, "app.py"), encoding="utf-8").read()
     assert a.count('"near": __import__("breakout_drill").near_board(') == 1
 

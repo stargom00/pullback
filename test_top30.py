@@ -126,7 +126,7 @@ def test_schedule(monkeypatch, tmp_path, now, want):
 
 def test_page_functions():
     mk = open(os.path.join(HERE, "static", "market.html"), encoding="utf-8").read()
-    assert mk.count('data-src="/top30?embed=1"') == 1 and "/api/top30" in app._BOT_READ_EXACT_PATHS
+    assert "'top30'" in mk and "/api/top30" in app._BOT_READ_EXACT_PATHS
     if not shutil.which("node"):
         pytest.skip("node 없음")
     blk = SRC[SRC.index("const esc="):SRC.index("// ── 순수 함수 끝")]

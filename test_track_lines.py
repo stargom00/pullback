@@ -146,7 +146,7 @@ def test_page_and_header_link():
     idx = open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8").read()
     # v5.407: 헤더 띠·섹터 머리줄의 추적장부 버튼은 "☰ 전체 메뉴"(/hub) 하나로 바뀌었고, 추적 장부는 /hub의 기록 칸에 있다.
     hub = open(os.path.join(ROOT, "static", "hub.html"), encoding="utf-8").read()
-    assert idx.count('href="/hub"') == 2 and hub.count('href="/track"') == 1
+    assert idx.count('href="/hub"') == 2 and '/watch /track' in hub
     strip = idx[idx.index('id="hdrStrip"'):idx.index('id="themeToggle"')]
     assert 'class="hdr-track" href="/hub"' in strip and "전체 메뉴" in strip
     assert ".hdr-track{" in idx and "background:var(--n-accent)" in idx.split(".hdr-track{")[1].split("}")[0]

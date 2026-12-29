@@ -5,6 +5,12 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.543 [섹터 통합 · 홈 28개 → 12개 — 사용자 2026-12-29 "주도섹터 페이지랑, 달력에서 보이는 그날의 주요 섹터가 달라 … 홈에 있는 기능들을 정리, 통합할 필요가 있다고생각해" → 정리안에 "일단 그렇게 해봐"]
+  원인: 섹터 화면 다섯이 서로 다른 것을 세면서 같은 "주도 섹터"라고 불렀다(달력 = 오늘 크게 오른 종목 수, 테마 돈 = 오늘 돈 배수, 주도 섹터 = 5·20일 흐름).
+  - /sectors 한 표(sector_board.py · GET /api/sectors): 한 줄에 오늘과 흐름을 같이, 순서만 "오늘 터진 순/계속 강한 순"으로 바꾼다. 새 정의 없음.
+  - ui.js GROUPS: 합친 화면은 위쪽 탭으로 이어진다(섹터 · 눌림 · 종목 찾기 · 내 종목 · 연습). /market은 새 주소로 넘기기만, 눌림 추적은 /pullback.
+  - 홈 아이콘 12개(넷 × 셋), 아이콘 밑에 안에 든 것을 적음. 지운 화면·기록 없음. 봇 v3.53.
+
 v5.542 [다 판 종목을 일지 기준으로 맞춤 — 사용자 2026-12-29 "이건 어제 정리했다고 매매일지에 썼는데. 이게 호환이 안되네. 시스템을 다시 보고 정리해봐"]
   원인: ① 코치가 다 판 거래와 들고 있는 거래를 나누지 않았고 판 이유("목표 도달·계획대로")를 안 읽음 ② 파는 자리를 적으라고 하면서 일지에 그 칸이 없었음
   ③ 보유 목록(_held_items)이 토스·저점·직접 넣은 것에 남은 종목을 일지에서 다 팔아도 보유로 셈. → 일지가 우선(diary.closed_codes), 일지에 "파는 가격" 칸, 코치는 지금 고칠 종목 이름만.
@@ -9691,6 +9697,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/pull-notes",          # v5.526 눌림 판단(GET만)
     "/api/diary/week",          # v5.512 주간 리포트 요약(GET만, 글·사진 없음)
     "/api/theme-calendar",      # v5.504 섹터 달력(GET만)
+    "/api/sectors",             # v5.543 섹터 한 표(GET만)
     "/api/coach", "/api/strong-today",      # v5.541 코치 한 줄 · 1,000억 +15%(GET만)
     "/api/year-plan",           # v5.540 2027년 플랜 판(GET·숫자만)
     "/api/one-pick",            # v5.490 오늘의 원픽(GET만 — 쓰기 PUT은 로그인 필요, _is_bot_read_path가 GET만 통과시킨다)
@@ -9924,7 +9931,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.542"
+VERSION = "v5.543"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -26669,10 +26676,63 @@ async def theme_money_api(day: str = "", live: int = 1):
                                              "ign_quiet": tm.IGN_QUIET, "ign_min_eok": tm.IGN_MIN_EOK}}))
 
 
+@app.get("/pullback")
+async def pullback_page():
+    """v5.460 눌림 추적(v5.543 /market에서 따로 떼어 냄)."""
+    return FileResponse("static/pullback.html", headers=_NO_CACHE_HEADERS)
+
+
 @app.get("/market")
 async def market_page():
-    """v5.460 시장 한 화면 — 테마 돈 · 눌림 추적 · 주도 섹터(수급) · 동시호가 탭."""
+    """v5.543 옛 주소 — /market#calendar 같은 북마크·봇 링크를 새 화면으로 보낸다."""
     return FileResponse("static/market.html", headers=_NO_CACHE_HEADERS)
+
+
+@app.get("/sectors")
+async def sectors_page():
+    return FileResponse("static/sectors.html", headers=_NO_CACHE_HEADERS)
+
+
+_sectors_cache = {"at": 0.0, "val": None}
+
+
+def _sectors_blocking() -> dict:
+    """v5.543 섹터 한 표. 오늘 = 전 종목 시세 목록(마지막 거래일), 흐름 = 마지막 주도 섹터 판. 3분 캐시(실패는 캐시 안 함)."""
+    import sector_board as sb
+    if _sectors_cache["val"] and time.time() - _sectors_cache["at"] < THEME_MONEY_LIVE_TTL:
+        return _sectors_cache["val"]
+    rows, st = naver_kr.fetch_market_rows()
+    if st.get("failed_pages") or len(rows) < 1000:
+        raise RuntimeError(f"시세 목록 {len(rows)}종목 · 실패 페이지 {st.get('failed_pages')}")
+    day = max(r["date"] for r in rows if r.get("date"))
+    q = {r["ticker"]: (r["value_mil"] / 100, r["chg_pct"]) for r in rows if r["is_stock"] and r["date"] == day and r["chg_pct"] is not None}
+    import theme_calendar as tc
+    cal = _theme_cal_load().get(day) or _theme_cal_now_blocking(day)
+    with _LEADERS_LOCK:
+        lds = _leaders_load()
+    with _SECTOR_FLOW_LOCK:
+        fls = _sector_flow_load()
+    with _THEME_MONEY_LOCK:
+        tms = _theme_money_load()
+    with _THEME_BASKETS_LOCK:
+        baskets = [b for b in _theme_baskets_load() if b.get("status") != "종료"]
+    money = _theme_money_live_blocking(tms[max(tms)] if tms else [])
+    snap = lds[max(lds)] if lds else None
+    val = {"day": day, "live": day not in lds, "flow_day": snap and snap["day"], "market": (snap or {}).get("market") or [], "verdict": (snap or {}).get("verdict"),
+           "no_cal": cal is None, "money_error": money["error"] if money["rows"] is None else None,
+           **sb.board(baskets, q, tc.ko(cal) if cal else None, money["rows"], snap, fls[max(fls)] if fls else None, {r["ticker"]: r["name"] for r in rows})}
+    _sectors_cache.update(at=time.time(), val=val)
+    return val
+
+
+@app.get("/api/sectors")
+async def sectors_api():
+    """섹터 한 표(봇 읽기 개방 — GET·읽기 전용, 저장 없음)."""
+    try:
+        return JSONResponse(_clean_nan({"ok": True, **await asyncio.get_event_loop().run_in_executor(_executor, _sectors_blocking)}))
+    except Exception as e:
+        print(f"[sectors] ⚠️ 실패: {type(e).__name__}: {e}", flush=True)
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
 
 
 @app.get("/money")

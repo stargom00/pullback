@@ -64,17 +64,17 @@ def test_home_tiles_v5460():
     import shutil
     import subprocess
     import pytest
-    for lab in ("<h2>시장</h2>", "<h2>종목 찾기</h2>", "<h2>내 기록</h2>", "<h2>공부</h2>"):
+    for lab in ("<h2>시장</h2>", "<h2>종목</h2>", "<h2>결정</h2>", "<h2>공부</h2>"):
         assert HUB.count(lab) == 1, lab
-    assert HUB.count('href="/market') >= 6 and "tab=돈의흐름" not in HUB and HUB.count('id="more"') == 1
-    for u in ("'/api/leaders'", "'/api/theme-money'", "'/api/fib-pullback'", "'/api/watch-list'"):
+    assert HUB.count('href="/market') == 0 and "tab=돈의흐름" not in HUB and HUB.count('id="more"') == 1
+    for u in ("'/api/sectors'", "'/api/theme-money'", "'/api/fib-pullback'", "'/api/watch-list'"):
         assert HUB.count(u) >= 1, u
     if not shutil.which("node"):
         pytest.skip("node 없음")
     blk = HUB[HUB.index("// ── 순수 함수("):HUB.index("// ── 순수 함수 끝")]
     calls = {
-        "m1": 'tileMarket({snapshot:{day:"2026-12-16",verdict:"공격 가능 — 지수가 50일선 위",baskets:[{name:"반도체"},{name:"로봇"},{name:"조선"}]}})',
-        "m2": 'tileMarket({snapshot:{day:"2026-12-16",verdict:"쉬기 — 지수가 50일선 아래",baskets:[]}})', "m3": "tileMarket({snapshot:null})",
+        "m1": 'tileMarket({verdict:"공격 가능 — 지수가 50일선 위",today:["ESS","로봇"],steady:["소프트웨어"],rows:[]})',
+        "m2": 'tileMarket({verdict:"쉬기 — 지수가 50일선 아래",today:[],steady:[],rows:[]})', "m3": "tileMarket(null)",
         "t1": 'tileTheme({ignite:{day:[{nth:1,name:"가"},{nth:3,name:"나"}]},now:{ignite:[]}})',
         "t2": 'tileTheme({ignite:{day:[{nth:1,name:"가"}]},now:{ignite:[{nth:2,name:"다"}]}})', "t3": "tileTheme({ignite:{day:[]},now:null})",
         "f1": 'tileFib({snapshot:{day:"2026-12-16",rows:[{name:"A",today:["start"]},{name:"B",today:[]},{name:"C",today:[0.5]}]}})', "f2": "tileFib({snapshot:null})",
@@ -84,7 +84,7 @@ def test_home_tiles_v5460():
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     o = json.loads(r.stdout)
-    assert o["m1"] == {"v": "공격 가능", "s": "12-16 · 반도체 · 로봇", "hot": True} and o["m2"]["v"] == "쉬기" and o["m2"]["hot"] is False and o["m3"]["v"] == "판 없음"
+    assert o["m1"] == {"v": "오늘 ESS", "s": "계속 소프트웨어, 공격 가능", "hot": True} and o["m2"]["v"] == "터진 곳 없음" and o["m2"]["hot"] is False and o["m3"]["v"] == "판 없음"
     assert o["t1"] == {"v": "첫 신호 1 · 이어짐 1", "s": "가 · 나", "hot": True} and o["t2"] == {"v": "첫 신호 0 · 이어짐 1", "s": "지금 · 다", "hot": False}
     assert o["t3"]["v"] == "신호 없음" and o["f1"] == {"v": "3종목 · 오늘 2", "s": "A · C", "hot": True} and o["f2"]["v"] == "기록 없음"
     assert o["w1"] == {"v": "3종목", "s": "x · y", "hot": False} and o["w2"]["v"] == "아직 없어"
@@ -95,9 +95,7 @@ def test_market_page_v5460():
     import shutil
     import subprocess
     import pytest
-    src = open(os.path.join(ROOT, "static", "market.html"), encoding="utf-8").read()
-    for k in ("calendar", "top30", "money", "leaders", "auction"):
-        assert src.count(f'data-src="/{k}?embed=1"') == 1, k
+    src = open(os.path.join(ROOT, "static", "pullback.html"), encoding="utf-8").read()
     assert src.count('<script src="/static/ui.js?v=') == 1 and src.count("'/api/fib-pullback'") == 1
     ui = open(os.path.join(ROOT, "static", "ui.js"), encoding="utf-8").read()
     assert ui.count("get('embed') === '1'") == 1 and ui.count("else tabbar();") == 1
@@ -107,8 +105,8 @@ def test_market_page_v5460():
     row = {"ticker": "443670.KQ", "name": "가<b>", "mine": True, "leg": 1, "today": ["start", 0.5], "stage": "눌림", "start": 10000, "start_date": "2026-11-23",
            "peak": 23710, "peak_date": "2026-12-08", "gain_pct": 137.1, "close": 17000, "days": 5, "vol_keep_pct": 85, "depth": 0.489, "deepest": 0.5,
            "levels": {"0.382": 18473, "0.5": 16855, "0.618": 15237}}
-    js = ("const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);const TABS=['calendar','top30','money','pullback','leaders','auction'];\n" + blk
-          + f"\nconsole.log(JSON.stringify([tabOf('#pullback'),tabOf('#없는것'),tabOf(''),evText('start'),evText(0.5,{{'0.5':52.8}}),evText('broke'),"
+    js = ("const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);\n" + blk
+          + f"\nconsole.log(JSON.stringify(['pullback','calendar','calendar',evText('start'),evText(0.5,{{'0.5':52.8}}),evText('broke'),"
           f"rowHtml({json.dumps(row, ensure_ascii=False)},{{'0.5':52.8}}),rowHtml({json.dumps({**row, 'stage': '무효', 'today': ['broke']}, ensure_ascii=False)},{{}}),listHtml([],{{}},'없어'),waveText({{wave_prev_pct:73,wave_top_eok:1088}}),waveText({{wave_prev_pct:140,wave_top_eok:null}}),waveText({{}}),"
           "[0.2,0.382,0.49,0.5,0.618,0.95].map(d=>[zone(d).k,zone(d).label]),"
           "sumHtml([{stage:'눌림',depth:0.1},{stage:'눌림',depth:0.55},{stage:'눌림',depth:0.9},{stage:'무효',depth:0.2}]),"

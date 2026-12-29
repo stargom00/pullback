@@ -197,7 +197,7 @@ def test_backfill_days_and_wiring():
     src = open(os.path.join(HERE, "app.py"), encoding="utf-8").read()
     assert src.count("await _maybe_collect_minute_bank()") == 1
     hub = open(os.path.join(HERE, "static", "hub.html"), encoding="utf-8").read()
-    assert 'href="/replay"' in hub
+    assert '/drill /replay"' in hub
     assert re.search(r'<script src="/static/ui\.js\?v=[\d.]+" defer></script>', open(os.path.join(HERE, "static", "replay.html"), encoding="utf-8").read())
 
 

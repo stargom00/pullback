@@ -36,16 +36,16 @@ def blocks(day: str, trading: bool) -> list:
     if trading:
         return [
             {"key": "pre", "title": "아침", "when": "8:00", "tasks": [
-                _t("idx", "지수 먼저 보기", "/market#leaders", 2, "open"), _t("cal", "강했던 섹터", "/market#calendar", 2, "open"),
+                _t("idx", "지수 먼저 보기", "/sectors", 2, "open"), _t("cal", "강했던 섹터", "/calendar", 2, "open"),
                 _t("think", "기사 하나", "/lynch", 6, "auto"), _t("cands", "볼 종목 3개", "/screen#tmr", 5, "open")]},
             {"key": "study", "title": "공부", "when": "11:00", "tasks": lesson + [DRILL, REPLAY] + ([EXTRA[wd]] if wd in EXTRA else [])},
             {"key": "post", "title": "장 끝나고", "when": "3:40", "tasks": [
-                _t("top30", "돈 몰린 곳", "/market#top30", 3, "open"), _t("pulls", "눌림 판단", "/pulls", 5, "auto"),
+                _t("top30", "돈 몰린 곳", "/top30", 3, "open"), _t("pulls", "눌림 판단", "/pulls", 5, "auto"),
                 _t("pick", "원픽 고르기", "/pick", 10, "auto"), DIARY]}]
     if wd == 5:
         ts = lesson + [DRILL, REPLAY, _t("report", "주간 실험 결과", "/mock", 5, "check"), {**DIARY, "short": "이번 주 돌아보기"}]
     elif wd == 6:
-        ts = [_t("late", "밀린 수업 따라잡기", "/study", 20, "auto"), _t("nextweek", "다음 주 섹터 하나", "/market#calendar", 5, "open"), TRACK]
+        ts = [_t("late", "밀린 수업 따라잡기", "/study", 20, "auto"), _t("nextweek", "다음 주 섹터 하나", "/calendar", 5, "open"), TRACK]
     else:
         ts = lesson + [DRILL, REPLAY, DIARY]
     return [{"key": "study", "title": "토요일" if wd == 5 else "일요일" if wd == 6 else "쉬는 날", "when": "11:00", "tasks": ts}]

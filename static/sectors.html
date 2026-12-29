@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>섹터</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#eef2f0;--n-panel:#fff;--n-line:#e0e6e3;--n-line2:#cdd6d2;--n-text:#17262b;--n-muted:#586a6d;--n-accent:#1d6b58;--n-row:#f3f6f4;--on:#fff;--up:#c8402f;--dn:#2f62c8;--warn:#a35f00}
+:root[data-theme="dark"]{--n-bg:#101617;--n-panel:#182021;--n-line:#253031;--n-line2:#33403f;--n-text:#e6edea;--n-muted:#9aaaa8;--n-accent:#5ec2a4;--n-row:#1e2829;--on:#0d1a15;--up:#ef6f5e;--dn:#7ba4f3;--warn:#f2bb4e;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:920px;margin:0 auto;padding:14px 12px 96px}
+.sum{display:grid;gap:4px;margin:0 4px 12px}.sum p{margin:0;font-size:16px}.sum b{font-weight:700}.sum span{display:inline-block;min-width:92px;color:var(--n-muted);font-size:14px}
+.idx{font-size:13px;color:var(--n-muted);margin:0 4px 10px}
+.seg{display:flex;gap:4px;background:var(--n-panel);border-radius:13px;padding:4px;margin-bottom:10px}
+.seg button{flex:1;font:inherit;font-weight:600;border:0;background:none;color:var(--n-muted);padding:9px 6px;border-radius:10px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--n-accent);color:var(--on)}
+.tb{background:var(--n-panel);border-radius:16px;overflow:hidden}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+th{font-size:12px;font-weight:500;color:var(--n-muted);text-align:right;padding:4px 6px 8px}th:first-child,td:first-child{text-align:left;padding-left:14px}
+tr.h1 th{padding:10px 6px 0;text-align:center;font-weight:600}tr.h1 th:first-child{text-align:left}
+td{padding:9px 6px;border-top:1px solid var(--n-line);text-align:right;font-size:14px;white-space:nowrap}
+col.n{width:auto}col.v{width:15.5%}col.r{width:12.5%}
+.fl{background:var(--n-row)}
+td button{all:unset;cursor:pointer;display:block;width:100%;white-space:normal;font-weight:600;font-size:15px;line-height:1.3;overflow-wrap:anywhere;box-sizing:border-box}
+td button i{font-style:normal;color:var(--n-muted);font-weight:500;margin-right:6px;font-size:13px}
+.tg{display:block;font-size:11.5px;font-weight:600;color:var(--n-accent)}.tg.q{color:var(--n-muted);font-weight:500}
+.up{color:var(--up)}.dn{color:var(--dn)}.big{font-weight:700}
+.dt td{padding:2px 14px 14px;border-top:0;text-align:left;white-space:normal;background:var(--n-row);font-size:14px}.dt p{margin:8px 0 0}.dt b{font-weight:600}.dt a{color:inherit}
+.mut{color:var(--n-muted);font-size:13px}.warn{color:var(--warn);font-size:13.5px;margin:0 4px 10px}
+.how{margin:14px 4px 0;font-size:13.5px;color:var(--n-muted)}.how p{margin:0 0 5px}
+:is(button,a):focus-visible{outline:2px solid var(--n-accent);outline-offset:-2px}
+@media (min-width:700px){td{font-size:15px;padding:10px 12px}th{padding-right:12px;font-size:13px}td button{font-size:16px}.tg{display:inline;margin-left:8px;font-size:12.5px}}
+</style></head><body>
+<main class="wrap">
+<div class="sum" id="sum"><p>불러오는 중…</p></div>
+<p class="idx" id="idx"></p>
+<div id="warn"></div>
+<div class="seg" id="seg" hidden><button type="button" data-k="today">오늘 터진 순</button><button type="button" data-k="flow">계속 강한 순</button></div>
+<div class="tb" id="tb" hidden></div>
+<div class="how" id="how" hidden><p><b>오늘</b>은 10% 이상 오른 종목이 그 섹터에 얼마나 몰렸는지로 줄을 세워요. 섹터 달력과 같은 순서예요.</p><p><b>흐름</b>은 5일과 20일 오른 폭, 50일선 위 종목 비율, 거래대금 상위 20에 든 종목 수를 합친 순서예요.</p><p>돈은 오늘 거래대금이 평소(20일 평균)의 몇 배인지예요. 관심 순서일 뿐, 위에 있다고 더 오른다는 증거는 없어요.</p></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+// ── 순수 함수(test_sector_board.py가 node로 실행) ──
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function pc(v){if(v==null)return '<span class="mut">·</span>';const x=Math.round(v*100);return `<span class="${x>0?'up':x<0?'dn':''}">${x>0?'+':x<0?'−':''}${Math.abs(x)}</span>`}
+function eok(v){const a=Math.abs(v),t=a>=1e4?(a/1e4).toFixed(1)+'조':Math.round(a).toLocaleString('ko-KR')+'억';return (v>0?'+':v<0?'−':'')+t}
+function sorted(rows,k){return k==='flow'?rows.filter(r=>r.rank_flow).sort((a,b)=>a.rank_flow-b.rank_flow):rows.slice().sort((a,b)=>a.rank_today-b.rank_today)}
+function sumHtml(j){const l=(k,v,e)=>`<p><span>${k}</span><b>${v.length?v.map(esc).join(', '):e}</b></p>`;return l(j.live?'지금 터진 곳':'오늘 터진 곳',j.today,'없음')+l('계속 강한 곳',j.steady,'기록 없음')+l('둘 다',j.both,'겹치는 곳 없음')}
+function idxText(j){return [String(j.verdict||'').replace(' — ',': '),...j.market.filter(Boolean).map(m=>`${m.name} 5일 ${(m.ret5*100).toFixed(1)}%`),`${j.day.slice(5)} ${j.live?'장중 시세':'종가'}`,j.flow_day&&j.flow_day!==j.day?`흐름은 ${j.flow_day.slice(5)} 종가`:''].filter(Boolean).join(', ')}
+function tags(r){const t=[];if(r.signal&&r.signal.n)t.push(r.signal.n===1?'신호 첫날':`신호 ${r.signal.n}일째`);if(r.lead_days)t.push(`강세 ${r.lead_days}일째`);return (t.length?`<span class="tg">${t.join(', ')}</span>`:'')+(r.own?'':'<span class="tg q">네이버 테마</span>')}
+function rowHtml(r,k,open){const n=k==='flow'?r.rank_flow:r.rank_today;
+  return `<tr><td><button type="button" data-id="${esc(r.id)}" aria-expanded="${open}"><i>${n}</i>${esc(r.name)}${tags(r)}</button></td><td>${r.mult==null?'<span class="mut">·</span>':`<span class="${r.mult>=2?'big':''}">${r.mult.toFixed(1)}배</span>`}</td><td>${r.n_hot?`<b>${r.n_hot}</b>`:'0'}<span class="mut">/${r.n}</span></td><td class="fl">${pc(r.ret5)}</td><td class="fl">${pc(r.ret20)}</td><td class="fl">${pc(r.ret60)}</td></tr>`+(open?`<tr class="dt"><td colspan="6">${detail(r)}</td></tr>`:'')}
+function detail(r){const nm=x=>`<a href="/company?q=${esc(x.code)}">${esc(x.name)}</a>`,p=[];
+  p.push(r.rank_flow?`<p>오늘은 <b>${r.rank_today}위</b>, 흐름은 <b>${r.rank_flow}위</b>${r.stage?`, 단계는 <b>${esc(r.stage)}</b>`:''}</p>`:`<p>내 바구니에 없는 네이버 테마라 오늘 값만 있어요.</p>`);
+  if(r.dup)p.push(`<p>크게 오른 종목이 <b>${esc(r.dup)}</b>와 겹쳐서 달력에는 ${esc(r.dup)}로 적혀요.</p>`);
+  if(r.hot.length)p.push(`<p><b>오늘 크게 오른 종목</b><br>${r.hot.map(x=>nm(x)+` <span class="up">+${x.chg.toFixed(1)}%</span>`).join(', ')}</p>`);
+  if(r.leaders.length)p.push(`<p><b>흐름을 끄는 종목</b><br>${r.leaders.map(x=>nm(x)+(x.ret20==null?'':` <span class="mut">20일</span> ${pc(x.ret20)}%`)).join(', ')}</p>`);
+  if(r.money5!=null)p.push(`<p><b>외국인과 기관</b> 5일 ${eok(r.money5)}, 20일 ${eok(r.money20)}</p>`);return p.join('')}
+function tableHtml(j,k,open){return '<table><colgroup><col class="n"><col class="v"><col class="v"><col class="r"><col class="r"><col class="r"></colgroup><thead><tr class="h1"><th></th><th colspan="2">오늘</th><th colspan="3" class="fl">흐름 %</th></tr><tr><th>섹터</th><th>돈</th><th>10%↑</th><th class="fl">5일</th><th class="fl">20일</th><th class="fl">60일</th></tr></thead><tbody>'+sorted(j.rows,k).map(r=>rowHtml(r,k,r.id===open)).join('')+'</tbody></table>'}
+// ── 순수 함수 끝 ──
+let J=null,K=location.hash==='#flow'?'flow':'today',O=null;
+function paint(){$('seg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===K));$('tb').innerHTML=tableHtml(J,K,O);
+  $('tb').querySelectorAll('button[data-id]').forEach(b=>b.onclick=()=>{const id=b.dataset.id;O=O===id?null:id;paint();const e=[...$('tb').querySelectorAll('button[data-id]')].find(x=>x.dataset.id===id);if(e)e.focus({preventScroll:true})})}
+$('seg').querySelectorAll('button').forEach(b=>b.onclick=()=>{K=b.dataset.k;O=null;history.replaceState(null,'',K==='flow'?'#flow':location.pathname);paint()});
+(async()=>{try{const r=await fetch('/api/sectors',{cache:'no-store'});if(r.status===401){location.href='/';return}J=await r.json();if(!J.ok)throw new Error(J.error||r.status)}
+  catch(e){$('sum').innerHTML=`<p class="warn">섹터 표를 못 불러왔어요: ${esc(e.message||e)}</p>`;return}
+  $('sum').innerHTML=sumHtml(J);$('idx').textContent=idxText(J);
+  const w=[J.no_cal?'달력 기록이 없어서 오늘 순서가 달력과 다를 수 있어요.':'',J.money_error?'돈 배수를 못 받았어요: '+J.money_error:''].filter(Boolean);$('warn').innerHTML=w.map(x=>`<p class="warn">${esc(x)}</p>`).join('');
+  ['seg','tb','how'].forEach(k=>$(k).hidden=false);paint()})();
+</script>
+<script src="/static/ui.js?v=5.543" defer></script>
+</body></html>

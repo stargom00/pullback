@@ -8,7 +8,37 @@
     ['/track', '내 선', 'M4 20L20 4M4 14l6 6M14 4l6 6'],
     ['/diary', '일지', 'M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M10 8h5M10 12h5'],
   ];
+  // v5.543 합친 화면은 위쪽 탭으로 — 홈 아이콘 하나에 든 것을 여기서 전부 보인다(숨기지 않는다). 새 화면을 만들면 알맞은 묶음에 한 줄 더한다.
+  const GROUPS = [
+    ['섹터', [['/sectors', '한 표'], ['/calendar', '달력'], ['/top30', '오늘 몰린 곳'], ['/money', '오늘 돈 배수'], ['/leaders', '흐름·수급'], ['/stage', '단계'], ['/january', '1월'], ['/#tab=업종/테마', '업종별 종목']]],
+    ['눌림', [['/pullback', '눌림 추적'], ['/pulls', '눌림 판단']]],
+    ['종목 찾기', [['/screen', '조건검색'], ['/screen#tmr', '내일 후보'], ['/near', '돌파 후보'], ['/keybar', '기준봉'], ['/auction', '동시호가']]],
+    ['내 종목', [['/watch', '관찰종목'], ['/track', '내 선'], ['/board', '알림 종목판']]],
+    ['연습', [['/drill', '돌파 연습'], ['/replay', '1분봉 훈련']]],
+  ];
+  function groupOf(path) { return GROUPS.find(g => g[1].some(t => t[0].split('#')[0] === path && path !== '/')) || null; }
+  function groupOn(g, path, hash) { const h = decodeURIComponent(hash || ''); return (g[1].find(t => t[0] === path + h) || g[1].find(t => t[0] === path) || [])[0]; }
+  function groupBar() {
+    const g = groupOf(location.pathname);
+    if (!g) return;
+    const nav = document.createElement('nav');
+    nav.className = 'ui-group'; nav.setAttribute('aria-label', g[0] + ' 화면들');
+    const paint = () => {
+      const on = groupOn(g, location.pathname, location.hash);
+      nav.innerHTML = `<div><b>${g[0]}</b>${g[1].map(([href, lab]) => `<a href="${href}"${href === on ? ' aria-current="page"' : ''}>${lab}</a>`).join('')}</div>`;
+      const a = nav.querySelector('[aria-current]'); if (a) if (a.offsetLeft + a.offsetWidth > nav.firstChild.clientWidth) nav.firstChild.scrollLeft = a.offsetLeft - 90;
+    };
+    document.body.prepend(nav); paint();
+    window.addEventListener('hashchange', paint);
+  }
   const css = `
+.ui-group{background:var(--n-panel,var(--panel,#fff));border-bottom:1px solid var(--n-line2,var(--line,#d6dbd5));font-family:'IBM Plex Sans KR',-apple-system,sans-serif}
+.ui-group div{position:relative;display:flex;gap:4px;align-items:center;overflow-x:auto;scrollbar-width:none;max-width:1180px;margin:0 auto;padding:7px max(12px,env(safe-area-inset-left))}.ui-group div::-webkit-scrollbar{display:none}
+.ui-group b{flex:none;font-size:15px;margin-right:8px;color:var(--n-text,inherit)}
+.ui-group a{flex:none;font-size:14px;line-height:1.4;padding:6px 11px;border-radius:9px;text-decoration:none;color:var(--n-muted,var(--muted,#5f6b65))}
+.ui-group a[aria-current]{background:var(--n-accent,var(--accent,#1d6b58));color:var(--on,#fff);font-weight:600}
+html[data-theme=dark] .ui-group a[aria-current]{color:#0d1a15}
+.ui-group a:focus-visible{outline:2px solid var(--n-accent,#1d6b58);outline-offset:1px}
 .ui-tabbar{position:fixed;left:0;right:0;bottom:0;z-index:90;display:flex;justify-content:space-around;
   background:var(--n-panel,var(--panel,#fff));border-top:1px solid var(--n-line2,var(--line,#d6dbd5));
   padding:6px 0 calc(6px + env(safe-area-inset-bottom,0px))}
@@ -246,7 +276,7 @@ body.ui-has-steps{padding-bottom:calc(128px + env(safe-area-inset-bottom,0px))!i
     const embed = new URLSearchParams(location.search).get('embed') === '1' && window.top !== window;
     if (embed) { const base = document.createElement('base'); base.target = '_top'; document.head.appendChild(base); }
     else tabbar();
-    if (!embed) steps();
+    if (!embed) { groupBar(); steps(); }
     helpToggle();
     tvAppClicks();
     byName();

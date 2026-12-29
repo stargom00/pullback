@@ -27,11 +27,18 @@ def test_hub_trimmed():
     """v5.527 — 쓰는 메뉴는 전부 첫 화면(사용자 2026-12-27 "숨어들어가면 내가 잘 안옇게돼"), 안 쓰는 스캐너 탭만 창 안."""
     main, more = HUB.split('<dialog id="more"')
     assert main.count('href="/plan"') == 1
-    assert main.count('<a class="t" ') == 4 and main.count('class="tl"') == 28 and main.count('<div class="grp ') == 4
+    assert main.count('<a class="t" ') == 4 and main.count('class="tl"') == 12 and main.count('<div class="grp ') == 4
     grp = main.split('<div class="grp ')[1:]
-    assert [g.count('class="tl"') for g in grp] == [7, 7, 7, 7]                      # 맥에서 한 묶음이 한 줄
-    for page in ("/pulls", "/pick", "/diary", "/track", "/watch", "/market#calendar", "/market#top30", "/screen", "/screen#tmr", "/near", "/drill", "/lynch", "/replay", "/mock", "/chart"):
-        assert main.count(f'class="tl" href="{page}"') == 1, page
+    assert [g.count('class="tl"') for g in grp] == [3, 3, 3, 3]                      # v5.543 열둘
+    ui = open(os.path.join(HERE, "static", "ui.js"), encoding="utf-8").read()
+    for page in ("/pulls", "/pick", "/diary", "/track", "/watch", "/calendar", "/top30", "/money", "/leaders", "/stage", "/january", "/auction", "/keybar", "/board", "/company", "/screen", "/near", "/drill", "/lynch", "/replay", "/mock", "/chart"):
+        assert len(re.findall(r'data-in="[^"]*(?<![a-z])%s(?![a-z0-9])[^"]*"' % page, main)) == 1, page      # 모든 화면은 홈 아이콘 하나에 속한다
+    for inn in re.findall(r'class="tl" href="([^"]+)" data-in="([^"]+)"', main):
+        ps = inn[1].split()
+        assert ps[0] == inn[0]
+        if len(ps) > 1 and inn[0] != "/chart":                                         # 합친 화면은 위쪽 탭(ui.js GROUPS)에 전부 있다 — /chart 안에는 회사 탭이 따로 있다
+            blk = next(l for l in ui.splitlines() if l.strip().startswith("['") and f"['{inn[0]}'," in l)
+            assert all(f"['{p}'" in blk for p in ps), inn
     for stopped in ("tab=종가베팅", "tab=돌파\"", "tab=US눌림목", "tab=저점일지"):
         assert stopped not in main and stopped in more, stopped
 
