@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.548 [원픽: 그날 알림 온 종목을 차트로 모아 보기 — 사용자 2026-12-30 "아직도 오늘의 원픽이 어려움. 이건 차트를 모아놓고 흐름을 보고 고르고 싶은데 내가 밤에 그날 알림 온 종목들로 보면될라는지"]
+  - /pick 위쪽에 차트 모음(120봉 + 거래량). 여러 알림에 걸린 순 / 바닥에서 가까운 순. "고르기"를 누르면 종목 칸이 채워진다. GET /api/pick-charts.
+  - footprint.py(순수): 흔적 = 거래량이 평소의 5배 이상인 날, 그 뒤 시작값을 지키나, 거래가 말랐나(사용자 "세력의 움직임을 중요하게 체크해. 무조건"). 표시 전용 · 측정 전.
+  - scripts/page_audit.py: 모든 화면을 실제 서버로 띄워 오류·빈 화면·폭 넘침을 찾는다(사용자 "전반적으로 우리만든 페이지 점검해").
+
 v5.547 [섹터 표가 안 열리던 것 + 한 달 수급 목록 /flow — 사용자 2026-12-30 "저렇게 한달동안 기관 외국인 합쳐서 +인 종목을 뽑을수있지? 어디서봐?"]
   원인: v5.543의 섹터 한 표가 스캐너 섹터 요약 탭과 같은 주소(/api/sectors)를 써서 먼저 등록된 옛 쪽이 답했다. /sectors는 오류 줄만, 홈 시장 칸과 봇의 "오늘 터진 섹터"는 빈칸이었다.
   - 새 주소 /api/sector-board. test_unique_routes.py가 같은 주소 두 번 등록을 막는다. 봇 v3.55.
@@ -9949,7 +9954,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.547"
+VERSION = "v5.548"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -25110,6 +25115,60 @@ async def one_pick_get():
     return JSONResponse(_clean_nan({"ok": True, "trading": _kr_trading(now.strftime("%Y-%m-%d")), "window": win,
                                     "current": next((r for r in rows if win and r["day"] == win["day"]), None),
                                     "records": rows, "live": live, "stats": op.stats(list(recs.values())), "reasons": op.REASONS}))
+
+
+_PICK_CHART_CACHE: dict = {}
+PICK_CHART_MAX, PICK_CHART_BARS = 80, 120      # Claude 어림값 — 하루 알림 종목 수와 화면 한 칸에 보이는 봉
+
+
+def _pick_chart_one(sym: str) -> "dict | None":
+    """한 종목의 최근 봉 + 흔적. 장중 3분, 장 끝난 뒤 30분 캐시. 일봉을 못 받으면 None(캐시 안 함)."""
+    import footprint as fp
+    hit = _PICK_CHART_CACHE.get(sym)
+    if hit and time.time() - hit[0] < (180 if _is_market_open_now("kr") else 1800):
+        return hit[1]
+    df = naver_kr.fetch_history(sym, days=400)
+    if df is None or df.empty:
+        return None
+    df = _downcast(df)
+    if len(df) < 2:
+        return None
+    t = df.tail(PICK_CHART_BARS)
+    v = {"last": str(df.index[-1].date()), "bars": [[round(float(x), 2) for x in r] for r in t[["Open", "High", "Low", "Close", "Volume"]].itertuples(index=False)],
+         "chg": round((float(df["Close"].iloc[-1]) / float(df["Close"].iloc[-2]) - 1) * 100, 1), "foot": fp.look(df)}
+    _PICK_CHART_CACHE[sym] = (time.time(), v)
+    return v
+
+
+def _pick_charts_blocking() -> dict:
+    import alert_board as ab
+    import one_pick as op
+    now = datetime.now(KST)
+    win = op.pick_window(now, _kr_trading)
+    day = win["day"] if win else now.strftime("%Y-%m-%d")
+    with _AB_LOCK:
+        log = [x for x in _ab_load()["alerts"] if x["label"] != AB_HIDE_LABEL and x["day"] == day and ab.is_kr(x["sym"])]
+    secs = ab.sections(log, [], [], [], [day])
+    items = secs[0]["items"] if secs else []
+    items.sort(key=lambda x: -len(x["labels"]))      # 여러 알림에 걸린 종목이 앞(같으면 먼저 온 순)
+    total, items = len(items), items[:PICK_CHART_MAX]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(8) as ex:
+        got = list(ex.map(_pick_chart_one, [x["sym"] for x in items]))
+    rows = [{"code": x["sym"], "ticker": None, "name": x["name"], "labels": x["labels"], **g} for x, g in zip(items, got) if g]
+    failed = len(items) - len(rows)
+    print(f"[pick-charts] {day} 알림 종목 {total} · 보냄 {len(rows)} · 일봉 실패 {failed}", flush=True)
+    return {"day": day, "total": total, "failed": failed, "rows": _with_tags(rows)}
+
+
+@app.get("/api/pick-charts")
+async def pick_charts_api():
+    """v5.548 그날 알림 온 국장 종목을 차트로 모아 준다(GET·저장 없음) — 원픽 고르기용. 표시 전용."""
+    try:
+        return JSONResponse(_clean_nan({"ok": True, **await asyncio.get_event_loop().run_in_executor(_executor, _pick_charts_blocking)}))
+    except Exception as e:
+        print(f"[pick-charts] ⚠️ 실패: {type(e).__name__}: {e}", flush=True)
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
 
 
 @app.put("/api/one-pick")

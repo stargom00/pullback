@@ -41,9 +41,15 @@ textarea{min-height:76px;resize:vertical}
 .rv{display:flex;gap:8px;margin-top:10px}.rv input{font-size:16px;padding:8px 10px}.rv button{flex:none;font:inherit;font-weight:600;border:1px solid var(--n-line2);border-radius:10px;background:none;color:inherit;padding:0 14px;cursor:pointer}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 2px;border-top:1px solid var(--n-line);text-align:right}th{font-weight:500;color:var(--n-muted);font-size:12px;border-top:0}td:first-child,th:first-child{text-align:left}
 .warn{color:var(--warn);font-weight:600}
+.pc{max-width:1180px;margin:0 auto 12px}.pc .chips{margin:0 0 10px}.gr{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.cd{background:var(--n-panel);border:1px solid var(--n-line);border-radius:14px;padding:10px 12px;min-width:0}.cd[data-on="1"]{border-color:var(--n-accent);box-shadow:0 0 0 1px var(--n-accent)}
+.cd canvas{display:block;width:100%;height:150px;margin:6px 0}.cd .hd b{font-size:16px;overflow-wrap:anywhere}.cd .hd a{color:inherit;text-decoration:none}
+.ft{font-size:13px;margin:0}.ft b{font-weight:600}.lb{font-size:12px;color:var(--n-muted);margin:2px 0 8px}.cd button{width:100%;font:inherit;font-size:14px;font-weight:600;min-height:38px;border:1px solid var(--n-line2);border-radius:10px;background:none;color:inherit;cursor:pointer}
+@media (max-width:560px){.gr{grid-template-columns:1fr}.cd canvas{height:170px}}
 </style></head>
-<body><div class="wrap">
-<h1>오늘의 원픽</h1><p class="sub" id="win">불러오는 중…</p>
+<body><div class="wrap" style="padding-bottom:0;max-width:1180px"><h1>오늘의 원픽</h1><p class="sub" id="win">불러오는 중…</p></div>
+<section class="pc" id="pc" style="padding:0 16px"><p class="mut" id="pcm">알림 온 종목 차트를 모으는 중…</p><div class="chips" id="pcs" hidden></div><div class="gr" id="pcg"></div></section>
+<div class="wrap" style="padding-top:6px">
 
 <div class="box" id="form" hidden>
   <label class="f" for="q">종목</label>
@@ -87,6 +93,13 @@ function recHtml(r){const d=r.days||[],one=d[0],s=sec(r.tag);
    (one?`<div class="rv"><input maxlength="500" id="rv-${esc(r.day)}" value="${esc(r.review)}" placeholder="돌아보기: 근거가 맞았나?" aria-label="${md(r.day)} 돌아보기"><button onclick="review('${esc(r.day)}',this)">저장</button></div>`:'')+'</div>'}
 function statHtml(s){if(!s||!s.n)return '';const row=(n,x)=>`<tr><td>${esc(n)}</td><td class="num">${x.n}</td><td class="num">${x.up}</td><td class="num ${cl(x.avg)}">${p(x.avg)}</td></tr>`;
   return (s.ready?'':`<p class="mut" style="margin:0 0 6px"><span class="warn">${s.n}/${s.min_n}번.</span> 아직 실력으로 읽기엔 적어요.</p>`)+`<table><tr><th></th><th>횟수</th><th>오른 날</th><th>평균</th></tr>${row('전체',s)}${s.by_reason.map(x=>row(x.reason,x)).join('')}</table>`}
+// v5.548 차트 모음 — 흔적(footprint.py) 한 줄. 보이는 것만 말한다(누가 샀는지는 모른다)
+function footHtml(f){const a=f.from_low<=30?'<b>바닥 근처</b>':f.from_low<=100?'올라오는 중':'많이 오른 뒤',m=f.main,h=`${a} <span class="mut">1년 저점 +${f.from_low}%</span>`;
+  if(!m)return h+'<br><span class="mut">최근 석 달 큰 거래 없음</span>';
+  return h+`<br>흔적 ${md(m.date)} <b>${Math.round(m.mult)}배</b> ${p(m.chg)}${m.wick?', 윗꼬리':m.up?'':', 음봉'}<br>${m.back===0?'<span class="mut">오늘 터짐, 지키는지는 며칠 봐야 알아요</span>':m.held?`<b>시작값 지킴</b>${m.dry?', 거래 마름':''}`:m.above?'시작값이 한 번 깨졌다가 지금은 위':'<span class="warn">시작값 깨짐, 지금도 아래</span>'}`}
+function sortRows(rows,k){const r=rows.slice();return k==='low'?r.sort((a,b)=>a.foot.from_low-b.foot.from_low):k==='foot'?r.sort((a,b)=>score(b)-score(a)):r}
+function score(r){const m=r.foot.main;return !m?-1:(m.held?1000:0)+(m.dry?500:0)+Math.min(m.mult,400)}
+function cardHtml(r,on){return `<div class="cd" data-on="${on?1:0}"><div class="hd"><b><a href="/chart?q=${esc(r.code)}">${esc(r.name)}</a></b><span class="num ${cl(r.chg)}">${p(r.chg)}</span></div><div class="sec">${esc(sec(r.tag))||'&nbsp;'}</div><canvas data-c="${esc(r.code)}" role="img" aria-label="${esc(r.name)} 일봉"></canvas><p class="ft">${footHtml(r.foot)}</p><p class="lb">${esc(r.labels.join(', '))}</p><button type="button" data-p="${esc(r.code)}">${on?'고른 종목':'고르기'}</button></div>`}
 // ── 순수 함수 끝 ──
 const $=id=>document.getElementById(id);let J=null,R=new Set(),dirty=false;
 function chips(){$('rs').innerHTML=J.reasons.map(r=>`<button type="button" aria-pressed="${R.has(r)}">${esc(r)}</button>`).join('');
@@ -109,8 +122,19 @@ async function load(){try{const r=await fetch('/api/one-pick',{cache:'no-store'}
   $('now').hidden=!J.live;$('now').innerHTML=nowHtml(J.live);
   const rows=J.records;$('list').className=rows.length?'':'mut';$('list').innerHTML=rows.length?rows.map(recHtml).join(''):'아직 없어요. 오늘 첫 종목을 골라 보세요.';
   $('stBox').hidden=!J.stats.n;$('st').innerHTML=statHtml(J.stats)}
+let PC=null,PK='all';
+function drawBars(cv,r){const w=cv.clientWidth,h=cv.clientHeight,d=window.devicePixelRatio||1;cv.width=w*d;cv.height=h*d;const x=cv.getContext('2d');x.scale(d,d);const b=r.bars,n=b.length,vh=30,ph=h-vh-6,hi=Math.max(...b.map(q=>q[1])),lo=Math.min(...b.map(q=>q[2])),mv=Math.max(...b.map(q=>q[4]))||1,st=getComputedStyle(document.documentElement),U=st.getPropertyValue('--up').trim(),D=st.getPropertyValue('--dn').trim(),G=st.getPropertyValue('--n-accent').trim(),Y=v=>3+(hi-v)/((hi-lo)||1)*(ph-6),s=w/n;
+  b.forEach((q,i)=>{const c=x.fillStyle=q[3]>=q[0]?U:D,X=i*s+s/2;x.fillRect(X-.4,Y(q[1]),.8,Math.max(1,Y(q[2])-Y(q[1])));const t=Y(Math.max(q[0],q[3]));x.fillRect(i*s+s*.15,t,Math.max(1,s*.7),Math.max(1,Y(Math.min(q[0],q[3]))-t));const v=q[4]/mv*vh;x.globalAlpha=.55;x.fillRect(i*s+s*.15,h-v,Math.max(1,s*.7),v);x.globalAlpha=1});
+  const m=r.foot.main;if(m&&m.back<n){const X=(n-1-m.back)*s+s/2;x.strokeStyle=G;x.setLineDash([3,3]);x.beginPath();x.moveTo(X,0);x.lineTo(X,h);x.stroke();x.beginPath();x.moveTo(X,Y(m.start));x.lineTo(w,Y(m.start));x.stroke();x.setLineDash([])}}
+function paintPC(){const cur=$('q').value.trim(),rows=sortRows(PC.rows,PK);$('pcm').textContent=PC.rows.length?`${md(PC.day)}에 알림 온 ${PC.total}종목${PC.total>PC.rows.length?` 중 ${PC.rows.length}개`:''}. 초록 점선은 흔적이 난 날과 그날 시작값이에요.`:`${md(PC.day)}에 알림 온 국내 종목이 아직 없어요.`;
+  $('pcs').hidden=!rows.length;$('pcs').innerHTML=[['all','알림 많은 순'],['low','바닥에서 가까운 순'],['foot','흔적 지키는 순']].map(([k,l])=>`<button type="button" data-k="${k}" aria-pressed="${k===PK}">${l}</button>`).join('');
+  $('pcs').querySelectorAll('button').forEach(b=>b.onclick=()=>{PK=b.dataset.k;paintPC()});
+  $('pcg').innerHTML=rows.map(r=>cardHtml(r,cur&&(cur===r.name||cur===r.code))).join('');const by=Object.fromEntries(rows.map(r=>[r.code,r]));$('pcg').querySelectorAll('canvas').forEach(c=>drawBars(c,by[c.dataset.c]));
+  $('pcg').querySelectorAll('button').forEach(b=>{b.disabled=!(J&&J.window);b.onclick=()=>{$('q').value=by[b.dataset.p].name;look();paintPC();$('form').scrollIntoView({behavior:'smooth',block:'start'})}})}
+async function charts(){try{const j=await (await fetch('/api/pick-charts',{cache:'no-store'})).json();if(!j.ok)throw new Error(j.error);PC=j;paintPC()}catch(e){$('pcm').textContent='차트 모음을 못 불러왔어요: '+(e.message||e)}}
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(PC)paintPC()},200)});
 // v5.530 /chart 계획에서 원픽으로 — 종목·이유·틀린 자리를 이어받는다(저장은 직접 누른다)
-(async()=>{const id=+new URLSearchParams(location.search).get('plan');await load();if(!id)return;history.replaceState(null,'','/pick');
+(async()=>{const id=+new URLSearchParams(location.search).get('plan');await load();charts();if(!id)return;history.replaceState(null,'','/pick');
   if(!J||!J.window){$('win').textContent+=' 계획은 저장돼 있으니 그때 차트 화면에서 다시 눌러 주세요.';return}
   try{const j=await (await fetch('/api/plans')).json(),x=j.ok&&j.plans.find(x=>x.id===id);if(!x)throw new Error('그 계획이 없어요');dirty=true;$('q').value=x.code;$('why').value=x.why||'';$('wp').value=Math.round(x.stop);look()}
   catch(e){$('sm').className='msg bad';$('sm').textContent='계획을 못 가져왔어요: '+e.message}})();
