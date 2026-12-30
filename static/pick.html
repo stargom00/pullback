@@ -96,9 +96,9 @@ function statHtml(s){if(!s||!s.n)return '';const row=(n,x)=>`<tr><td>${esc(n)}</
 // v5.548 차트 모음 — 흔적(footprint.py) 한 줄. 보이는 것만 말한다(누가 샀는지는 모른다)
 function footHtml(f){const a=f.from_low<=30?'<b>바닥 근처</b>':f.from_low<=100?'올라오는 중':'많이 오른 뒤',m=f.main,h=`${a} <span class="mut">1년 저점 +${f.from_low}%</span>`;
   if(!m)return h+'<br><span class="mut">최근 석 달 큰 거래 없음</span>';
-  return h+`<br>흔적 ${md(m.date)} <b>${Math.round(m.mult)}배</b> ${p(m.chg)}${m.wick?', 윗꼬리':m.up?'':', 음봉'}<br>${m.back===0?'<span class="mut">오늘 터짐, 지키는지는 며칠 봐야 알아요</span>':m.held?`<b>시작값 지킴</b>${m.dry?', 거래 마름':''}`:m.above?'시작값이 한 번 깨졌다가 지금은 위':'<span class="warn">시작값 깨짐, 지금도 아래</span>'}`}
+  return h+`<br>흔적 ${md(m.date)} <b>${Math.round(m.mult)}배</b> ${p(m.chg)}${m.wick?', 윗꼬리':m.up?'':', 음봉'}<br>${m.back===0?'<span class="mut">오늘 터짐, 지키는지는 며칠 봐야 알아요</span>':m.held?`시작값 지킴${m.dry?', 거래 마름':''}`:m.above?'시작값이 한 번 깨졌다가 지금은 위':'<span class="warn">시작값 깨짐, 지금도 아래</span>'}`}
 function sortRows(rows,k){const r=rows.slice();return k==='low'?r.sort((a,b)=>a.foot.from_low-b.foot.from_low):k==='foot'?r.sort((a,b)=>score(b)-score(a)):r}
-function score(r){const m=r.foot.main;return !m?-1:(m.held?1000:0)+(m.dry?500:0)+Math.min(m.mult,400)}
+function score(r){const k=r.foot.marks;return k.length?-k[k.length-1].back:-999}
 function cardHtml(r,on){return `<div class="cd" data-on="${on?1:0}"><div class="hd"><b><a href="/chart?q=${esc(r.code)}">${esc(r.name)}</a></b><span class="num ${cl(r.chg)}">${p(r.chg)}</span></div><div class="sec">${esc(sec(r.tag))||'&nbsp;'}</div><canvas data-c="${esc(r.code)}" role="img" aria-label="${esc(r.name)} 일봉"></canvas><p class="ft">${footHtml(r.foot)}</p><p class="lb">${esc(r.labels.join(', '))}</p><button type="button" data-p="${esc(r.code)}">${on?'고른 종목':'고르기'}</button></div>`}
 // ── 순수 함수 끝 ──
 const $=id=>document.getElementById(id);let J=null,R=new Set(),dirty=false;
@@ -127,7 +127,7 @@ function drawBars(cv,r){const w=cv.clientWidth,h=cv.clientHeight,d=window.device
   b.forEach((q,i)=>{const c=x.fillStyle=q[3]>=q[0]?U:D,X=i*s+s/2;x.fillRect(X-.4,Y(q[1]),.8,Math.max(1,Y(q[2])-Y(q[1])));const t=Y(Math.max(q[0],q[3]));x.fillRect(i*s+s*.15,t,Math.max(1,s*.7),Math.max(1,Y(Math.min(q[0],q[3]))-t));const v=q[4]/mv*vh;x.globalAlpha=.55;x.fillRect(i*s+s*.15,h-v,Math.max(1,s*.7),v);x.globalAlpha=1});
   const m=r.foot.main;if(m&&m.back<n){const X=(n-1-m.back)*s+s/2;x.strokeStyle=G;x.setLineDash([3,3]);x.beginPath();x.moveTo(X,0);x.lineTo(X,h);x.stroke();x.beginPath();x.moveTo(X,Y(m.start));x.lineTo(w,Y(m.start));x.stroke();x.setLineDash([])}}
 function paintPC(){const cur=$('q').value.trim(),rows=sortRows(PC.rows,PK);$('pcm').textContent=PC.rows.length?`${md(PC.day)}에 알림 온 ${PC.total}종목${PC.total>PC.rows.length?` 중 ${PC.rows.length}개`:''}. 초록 점선은 흔적이 난 날과 그날 시작값이에요.`:`${md(PC.day)}에 알림 온 국내 종목이 아직 없어요.`;
-  $('pcs').hidden=!rows.length;$('pcs').innerHTML=[['all','알림 많은 순'],['low','바닥에서 가까운 순'],['foot','흔적 지키는 순']].map(([k,l])=>`<button type="button" data-k="${k}" aria-pressed="${k===PK}">${l}</button>`).join('');
+  $('pcs').hidden=!rows.length;$('pcs').innerHTML=[['all','알림 많은 순'],['low','바닥에서 가까운 순'],['foot','최근에 거래 터진 순']].map(([k,l])=>`<button type="button" data-k="${k}" aria-pressed="${k===PK}">${l}</button>`).join('');
   $('pcs').querySelectorAll('button').forEach(b=>b.onclick=()=>{PK=b.dataset.k;paintPC()});
   $('pcg').innerHTML=rows.map(r=>cardHtml(r,cur&&(cur===r.name||cur===r.code))).join('');const by=Object.fromEntries(rows.map(r=>[r.code,r]));$('pcg').querySelectorAll('canvas').forEach(c=>drawBars(c,by[c.dataset.c]));
   $('pcg').querySelectorAll('button').forEach(b=>{b.disabled=!(J&&J.window);b.onclick=()=>{$('q').value=by[b.dataset.p].name;look();paintPC();$('form').scrollIntoView({behavior:'smooth',block:'start'})}})}

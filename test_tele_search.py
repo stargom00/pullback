@@ -112,4 +112,4 @@ def test_route_code_to_name(monkeypatch):
 def test_home_button_opens_news_tab():
     hub = open(os.path.join(ROOT, "static/hub.html"), encoding="utf-8").read()
     assert hub.count("goInfo('#news')") == 1 and "encodeURIComponent(q)+(h||'')" in hub
-    assert "['mine','news','co'].in" in open(os.path.join(ROOT, "static/chart.html"), encoding="utf-8").read()
+    assert "['foot','mine','news','co'].in" in open(os.path.join(ROOT, "static/chart.html"), encoding="utf-8").read()

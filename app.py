@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.549 [종목 화면에 "흔적" 탭 — 사용자 2026-12-30 "세력의 움직임을 중요하게 체크해. 무조건 … 특히 바닥에서 올라오는 주식일수록 더 비중있게 관찰해. 업데이트하도 잊지마"]
+  - /chart 흔적 탭: 1년 자리(저점·고점에서), 1년 안 큰 거래일(5배+)마다 양봉·윗꼬리·시작값을 지키나, 거래소 거래 경고와 주식 수가 느는 공시(GET /api/krx-notes). 차트에 동그라미 표시, 탭 위에 한 줄 요약.
+  - 측정(docs/first_money.md): 섹터에 돈이 처음 몰린 다음 날 사기 2개, 첫 흔적 뒤 사기 2개 모두 기각 → 원픽 차트 모음의 "흔적 지키는 순"을 "최근에 거래 터진 순"으로(지킴·마름에 점수를 주지 않는다).
+
 v5.548 [원픽: 그날 알림 온 종목을 차트로 모아 보기 — 사용자 2026-12-30 "아직도 오늘의 원픽이 어려움. 이건 차트를 모아놓고 흐름을 보고 고르고 싶은데 내가 밤에 그날 알림 온 종목들로 보면될라는지"]
   - /pick 위쪽에 차트 모음(120봉 + 거래량). 여러 알림에 걸린 순 / 바닥에서 가까운 순. "고르기"를 누르면 종목 칸이 채워진다. GET /api/pick-charts.
   - footprint.py(순수): 흔적 = 거래량이 평소의 5배 이상인 날, 그 뒤 시작값을 지키나, 거래가 말랐나(사용자 "세력의 움직임을 중요하게 체크해. 무조건"). 표시 전용 · 측정 전.
@@ -9954,7 +9958,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.548"
+VERSION = "v5.549"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -25312,8 +25316,10 @@ def _stock_chart_blocking(q: str, tf: str) -> dict:
     if df is None:
         return {"ok": False, "error": f"{r['name']} 가격을 못 받았어요. 잠시 뒤 다시 열어 주세요."}
     _lp_watch_mod()                     # scripts/screens를 sys.path에(stock_chart가 lowpoint를 쓴다)
+    import footprint
     import sr_now
     body = sc.payload(df, tf)
+    live = _downcast(df)
     through = _lp_watch_mod().confirmed_through(r["mkt"], datetime.now(KST).isoformat())
     done = df[[str(i)[:10] <= through for i in df.index]]
     done = _downcast(done) if len(done) else done
@@ -25328,7 +25334,7 @@ def _stock_chart_blocking(q: str, tf: str) -> dict:
         errors.append("손실 한도")
         print(f"[stock-chart] ⚠️ 손실 한도 계산 실패: {type(e).__name__}: {e}", flush=True)
     out = {"ok": True, **{k: r.get(k) for k in ("code", "name", "mkt", "ticker", "candidates")}, **body, "risk_limit": risk_limit, "atr": atr, "through": through, "prev": float(df["Close"].iloc[-2]) if len(df) > 1 else None,
-           "sr": {"up": zone(sr.get("resistance")), "dn": zone(sr.get("support"))}, "mine": _stock_mine(r["code"], days, errors), "errors": errors}
+           "sr": {"up": zone(sr.get("resistance")), "dn": zone(sr.get("support"))}, "foot": footprint.look(live, footprint.YEAR) if len(live) > 1 else None, "mine": _stock_mine(r["code"], days, errors), "errors": errors}
     out["mine"]["marks"] = [m for m in out["mine"]["marks"] if m["t"] <= body["bars"][-1][0]] if body["bars"] else []
     out["tag"] = (_with_tags([{"code": r["code"], "ticker": r["ticker"]}]) or [{}])[0].get("tag") if r["mkt"] == "KR" else None
     return out
@@ -25340,6 +25346,47 @@ async def stock_chart_api(q: str = "", tf: str = "D"):
     if tf not in ("D", "W", "M") or not q.strip():
         return JSONResponse({"ok": False, "error": "종목 이름이나 코드를 넣어 주세요"}, status_code=400)
     return JSONResponse(_clean_nan(await asyncio.get_event_loop().run_in_executor(_executor, _stock_chart_blocking, q.strip(), tf)))
+
+
+_KRX_NOTES_CACHE: dict = {}
+KRX_NOTES_PAGES = 5      # 한 쪽 20건 — 1년치에 넉넉한 어림값(코셈 1년 약 45건)
+
+
+def _krx_notes_blocking(code: str) -> dict:
+    """최근 1년 거래소 거래 경고·주식 수가 느는 공시 제목(네이버). 30분 캐시, 실패는 캐시하지 않는다."""
+    import footprint
+    import requests
+    hit = _KRX_NOTES_CACHE.get(code)
+    if hit and time.time() - hit[0] < 1800:
+        return hit[1]
+    since, rows, full = (datetime.now(KST) - timedelta(days=365)).strftime("%Y-%m-%d"), [], False
+    try:
+        for p in range(1, KRX_NOTES_PAGES + 1):
+            r = requests.get(f"https://m.stock.naver.com/api/stock/{code}/disclosure", params={"pageSize": 20, "page": p}, headers={"User-Agent": "Mozilla/5.0"}, timeout=8)
+            r.raise_for_status()
+            js = r.json()
+            if not isinstance(js, list):
+                raise ValueError("공시 응답 모양이 바뀜")
+            rows += js
+            if len(js) < 20 or str(js[-1].get("datetime"))[:10] < since:
+                full = True
+                break
+    except (requests.RequestException, ValueError) as e:
+        print(f"[krx-notes] ⚠️ {code} 공시 실패: {type(e).__name__}: {e}", flush=True)
+        return {"ok": False, "error": "공시를 못 받았어요. 잠시 뒤 다시 열어 주세요."}
+    v = {"ok": True, "since": since, "full": full, "read": len(rows), "items": footprint.notes(rows, since)}
+    print(f"[krx-notes] {code} 공시 {len(rows)}건 중 {len(v['items'])}건", flush=True)
+    _KRX_NOTES_CACHE[code] = (time.time(), v)
+    return v
+
+
+@app.get("/api/krx-notes")
+async def krx_notes_api(code: str = ""):
+    """종목 화면 흔적 탭의 거래소 기록(GET·읽기 전용)."""
+    import re as _re
+    if not _re.fullmatch(r"[0-9][0-9A-Z]{5}", code):
+        return JSONResponse({"ok": False, "error": "국내 종목 코드만 돼요"}, status_code=400)
+    return JSONResponse(await asyncio.get_event_loop().run_in_executor(_executor, _krx_notes_blocking, code))
 
 
 @app.get("/api/tele-search")

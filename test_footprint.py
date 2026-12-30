@@ -63,4 +63,43 @@ def test_page_text():
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-400:]
     a, b, s1, s2, c = json.loads(r.stdout)
-    assert "12배" in a and "시작값 지킴</b>, 거래 마름" in a and "바닥 근처" in a and "큰 거래 없음" in b and s1 == ["2", "1"] and s2 == ["1", "2"] and "&lt;x&gt;" in c
+    assert "12배" in a and "시작값 지킴, 거래 마름" in a and "바닥 근처" in a and "큰 거래 없음" in b and s1 == ["2", "1"] and s2 == ["1", "2"] and "&lt;x&gt;" in c
+
+
+def test_year_and_krx_notes():
+    d = _df(_base() + [[100, 116, 100, 114, 12000]] + _base(90))
+    assert not fp.look(d)["marks"] and len(fp.look(d, fp.YEAR)["marks"]) == 1
+    rows = [{"datetime": "2026-09-14T06:00:00", "title": "주식회사 코셈 [투자주의]소수계좌 거래집중 종목"}] * 2 + [
+        {"datetime": "2026-12-15T16:14:20", "title": "주식회사 코셈 주주명부폐쇄기간 또는 기준일 설정"}, {"datetime": "2026-10-06T06:53:47", "title": "주식회사 코셈 투자경고종목지정"},
+        {"datetime": "2024-03-25T06:00:00", "title": "[투자주의]단일계좌 거래량 상위종목"}, {"datetime": "2026-11-01T06:00:00", "title": "전환사채권발행결정"}]
+    n = fp.notes(rows, "2025-12-30")
+    assert [(x["date"], x["kind"]) for x in n] == [("2026-11-01", "주식 수"), ("2026-10-06", "거래소"), ("2026-09-14", "거래소")]
+
+
+def test_krx_notes_api(monkeypatch):
+    class R:
+        def __init__(self, js): self.js = js
+        def raise_for_status(self): pass
+        def json(self): return self.js
+    monkeypatch.setattr(app, "_KRX_NOTES_CACHE", {})
+    row = {"datetime": "2099-01-01T06:00:00", "title": "투자경고종목지정"}
+    monkeypatch.setattr("requests.get", lambda u, params=None, **k: R([row] * (20 if params["page"] == 1 else 3)))
+    v = app._krx_notes_blocking("360350")
+    assert v["ok"] and v["full"] and v["read"] == 23 and len(v["items"]) == 1
+    app._KRX_NOTES_CACHE.clear()
+    monkeypatch.setattr("requests.get", lambda *a, **k: R({"바뀜": 1}))
+    assert not app._krx_notes_blocking("360350")["ok"] and not app._KRX_NOTES_CACHE      # 실패를 "공시 없음"으로 보이지 않는다
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node 없음")
+def test_chart_tab_text():
+    src = open(os.path.join(ROOT, "static", "chart.html"), encoding="utf-8").read()
+    js = src[src.index("// ── 순수 함수("):src.index("// ── 순수 함수 끝")]
+    f = fp.look(_df(_base() + [[100, 116, 100, 114, 12000]] + [[112, 114, 110, 112, 900]] * 8), fp.YEAR)
+    N = {"full": True, "items": [{"date": "2026-10-06", "title": "<b>투자경고", "kind": "거래소"}]}
+    r = subprocess.run(["node", "-"], input=js + f"const F={json.dumps(f)};console.log(JSON.stringify([footShort(F),footHtml(F,'KR',{json.dumps(N)}),footHtml(F,'KR',null),footHtml({{...F,marks:[]}},'US'),footHtml(F,'KR',{{error:'못 받음'}})]))",
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-400:]
+    a, b, c, d, e = json.loads(r.stdout)
+    assert "큰 거래 1번, 마지막" in a and "12배" in a and "바닥 근처" in a
+    assert "지킴" in b and "&lt;b&gt;투자경고" in b and "5분의 1" in b and "읽는 중" in c and "거래소 기록" not in d and "없어요" in d and "못 받음" in e

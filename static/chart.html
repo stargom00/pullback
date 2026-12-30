@@ -50,6 +50,7 @@ button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .msg{font-size:13px;min-height:19px;margin:7px 0 0}.bad{color:var(--stop)}
 .rc{border-top:1px solid var(--n-line);padding:10px 0}.rc:first-of-type{border-top:0}.rc p{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.nw{display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden}.rc .r1{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .pn a{color:var(--n-accent)}.pn a.gh,.pn .gh{color:var(--n-text);background:none}
+.ft{margin:0;padding:8px 16px 0;font-size:13.5px}.ft button{border:0;background:none;padding:0;font:inherit;text-align:left;color:var(--n-text);text-decoration:underline;text-decoration-color:var(--n-line2);text-underline-offset:3px;cursor:pointer}
 table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{padding:5px 2px;text-align:right;border-top:1px solid var(--n-line);font-variant-numeric:tabular-nums}th{font-weight:500;color:var(--n-muted);border-top:0}td:first-child,th:first-child{text-align:left}
 iframe{border:0;width:100%;flex:1;min-height:640px}
 .home{max-width:640px;margin:0 auto;padding:4px 16px 30px}.home .it{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;text-decoration:none;color:inherit;border-top:1px solid var(--n-line)}.home .it:first-child{border-top:0}.home .bx{background:var(--n-panel);border-radius:16px;overflow:hidden}
@@ -68,7 +69,7 @@ iframe{border:0;width:100%;flex:1;min-height:640px}
 <main class="main" id="main" hidden>
   <section class="cb" aria-label="차트"><div class="tools" id="tools"></div><div id="wrap"><div id="lw"></div><svg id="ov" aria-hidden="true"></svg><div id="tags"></div><div id="leg"></div><div id="hint" hidden></div></div>
    <div class="cr">차트 부품: <a href="https://www.tradingview.com/" target="_blank" rel="noopener" class="ui-nochip">TradingView Lightweight Charts™</a></div></section>
-  <aside class="side"><div class="tabs" role="tablist" id="tabs"></div><div id="p-plan" class="pn"></div><div id="p-mine" class="pn" hidden></div><div id="p-news" class="pn" hidden></div><div id="p-co" hidden style="flex:1;display:flex"></div></aside>
+  <aside class="side"><p id="ft" class="ft"></p><div class="tabs" role="tablist" id="tabs"></div><div id="p-plan" class="pn"></div><div id="p-foot" class="pn" hidden></div><div id="p-mine" class="pn" hidden></div><div id="p-news" class="pn" hidden></div><div id="p-co" hidden style="flex:1;display:flex"></div></aside>
 </main>
 <script src="/static/vendor/lightweight-charts-5.4.0.js"></script>
 <script>
@@ -130,9 +131,17 @@ function newsHtml(j,kind){const L=j.items.filter(x=>!kind||x.kind===kind),K=['',
    `<div class="tools" style="padding:0 0 6px;border:0;gap:2px">${K.map(k=>`<button type="button" data-k="${k}" aria-pressed="${k===(kind||'')}">${k||'전체'}</button>`).join('')}</div>`+
    (L.length?L.map(x=>`<div class="rc"><div class="r1"><b>${esc(x.channel)}</b><span class="mut sm num">${md(x.at)} ${esc(x.at.slice(11,16))}</span></div>${x.unsure?'<span class="warn sm">확인 안 된 말</span>':''}<p class="nw">${esc(x.text)}</p>`+
     `<span class="mut sm">${esc(x.kind)}${x.also.length?`, 같은 글을 다른 ${x.also.length}곳도 올림`:''}</span>${/^https:\/\/t\.me\//.test(x.url)?` <a class="sm" href="${esc(x.url)}" target="_blank" rel="noopener">원문</a>`:''}</div>`).join(''):'<p class="mut">찾은 글이 없어요. 줄인 이름이나 티커로도 찾아 보세요.</p>')}
+// v5.549 흔적(footprint.py) — 보이는 것(큰 거래)만 말한다. 누가 샀는지, 산 쪽인지는 차트로 모른다
+function footShort(f){const k=f.marks,l=k[k.length-1];return `${f.from_low<=30?'바닥 근처':f.from_low<=100?'올라오는 중':'많이 오른 뒤'}, 1년 저점 +${f.from_low}%. `+(l?`큰 거래 ${k.length}번, 마지막 ${md(l.date)} ${Math.round(l.mult)}배`:'1년 동안 큰 거래 없음')}
+function footHtml(f,mkt,N){const L=[...f.marks].reverse(),st=m=>m.back<5?'<span class="mut">며칠 더 봐야 해요</span>':m.held?'지킴':m.above?'깨졌다가 위':'<span class="warn">깨짐</span>';
+  return `<h2>자리</h2><p>1년 최저가에서 <b class="num">+${f.from_low}%</b>, 최고가에서 <b class="num">${f.from_high}%</b>${f.bars<250?` <span class="mut sm">(상장한 지 ${f.bars}거래일)</span>`:''}</p>`+
+   `<h2>큰 거래가 난 날 (1년, 평소의 5배 이상)</h2>`+(L.length?`<table><tr><th>날</th><th>거래</th><th>그날</th><th>시작값</th><th>그 뒤</th></tr>${L.map(m=>`<tr><td>${esc(m.date.slice(2).replace(/-/g,'.'))}</td><td>${Math.round(m.mult)}배</td><td><span class="${m.chg>0?'up':m.chg<0?'dn':''}">${pct(m.chg)}</span>${m.wick?'<br><span class="mut sm">긴 윗꼬리</span>':m.up?'':'<br><span class="mut sm">음봉</span>'}</td><td>${price(m.start,mkt)}</td><td>${st(m)}</td></tr>`).join('')}</table>`:'<p class="mut">없어요.</p>')+
+   (L.length?`<p class="mut sm">시작값은 그 전날 종가예요. 지킴은 종가가 한 번도 그 아래로 안 갔다는 뜻이에요.${L[0].dry?' 마지막 큰 거래 뒤로 거래가 5분의 1 아래로 줄었어요.':''}</p>`:'')+
+   (mkt!=='KR'?'':`<h2>거래소 기록 (1년)</h2>`+(!N?'<p class="mut" role="status">공시를 읽는 중…</p>':N.error?`<p class="bad" role="status">${esc(N.error)}</p>`:(N.items.length?N.items.map(x=>`<div class="rc"><div class="r1"><span>${esc(x.title)}</span><span class="mut sm num">${esc(x.date.slice(2).replace(/-/g,'.'))}</span></div></div>`).join(''):'<p class="mut">거래 경고나 주식 수가 느는 공시가 없어요.</p>')+(N.full?'':'<p class="mut sm">공시가 많아서 최근 것만 읽었어요.</p>')))+
+   '<p class="mut sm">누가 샀는지, 산 쪽인지 판 쪽인지는 차트로 알 수 없어요. 재 보니 흔적만 보고 사는 방법은 이기지 못했어요. 더 살펴볼 이유로만 쓰세요.</p>'}
 // ── 순수 함수 끝 ──
 const $=id=>document.getElementById(id),LC=LightweightCharts,css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-let J=null,P=null,TF='D',TAB='plan',TOOL='',PT=[],SHOW={ma:1,bb:0,rsi:1,macd:0,sr:1,log:0},ch=null,cs=null,S={},DIRTY=true,DRAG=null,LOCK=false,CO='',NQ=null,NJ=null;
+let J=null,P=null,TF='D',TAB='plan',TOOL='',PT=[],SHOW={ft:1,ma:1,bb:0,rsi:1,macd:0,sr:1,log:0},ch=null,cs=null,S={},DIRTY=true,DRAG=null,LOCK=false,CO='',NQ=null,NJ=null;
 try{SHOW={...SHOW,...JSON.parse(localStorage.getItem('chartShow')||'{}')}}catch(e){}
 async function api(u,o){const r=await fetch(u,{cache:'no-store',...o});let j;try{j=await r.json()}catch(e){throw new Error('서버 응답을 못 읽었어요 ('+r.status+')')}if(!j.ok){const e=new Error(j.error||'실패 ('+r.status+')');e.code=j.code;throw e}return j}
 const send=(u,m,b)=>api(u,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
@@ -159,7 +168,8 @@ function build(){if(ch)ch.remove();$('lw').innerHTML='';const g=css('--n-line');
   if(SHOW.rsi){const s=line('rsi','#e39a2e',pn,1.5,{...f1,lastValueVisible:true});[30,70].forEach(v=>s.createPriceLine({price:v,color:css('--n-line2'),lineStyle:2,lineWidth:1,axisLabelVisible:false}));pn++}
   if(SHOW.macd){const s=line('macd','#3a8fd9',pn,1.5,{priceFormat:{type:'custom',formatter:v=>price(Math.abs(v),J.mkt).replace(/^/,v<0?'−':'')}});line('sig','#e39a2e',pn);s.createPriceLine({price:0,color:css('--n-line2'),lineWidth:1,axisLabelVisible:false});pn++}
   ch.panes().forEach((p,i)=>p.setStretchFactor(i?1:5));
-  const mk=J.mine.marks.map(m=>({time:m.t,position:m.side==='buy'?'belowBar':'aboveBar',shape:m.side==='buy'?'arrowUp':'arrowDown',color:m.side==='buy'?css('--buy'):css('--tgt'),text:(m.side==='buy'?'샀음 ':'팔았음 ')+price(m.px,J.mkt)}));if(mk.length)LC.createSeriesMarkers(cs,mk);
+  const mk=J.mine.marks.map(m=>({time:m.t,position:m.side==='buy'?'belowBar':'aboveBar',shape:m.side==='buy'?'arrowUp':'arrowDown',color:m.side==='buy'?css('--buy'):css('--tgt'),text:(m.side==='buy'?'샀음 ':'팔았음 ')+price(m.px,J.mkt)}));if(SHOW.ft&&TF==='D'&&J.foot)J.foot.marks.forEach((m,i,L)=>mk.push({time:m.date,position:'aboveBar',shape:'circle',color:css('--n-muted'),text:i&&L[i-1].back-m.back<8?'':Math.round(m.mult)+'배'}));      // 몰려 있으면 첫날에만 글자
+  mk.sort((a,b)=>a.time<b.time?-1:a.time>b.time?1:0);if(mk.length)LC.createSeriesMarkers(cs,mk);
   const n=J.bars.length,cw=$('lw').clientWidth,w=cw<560?60:TF==='D'?130:TF==='W'?110:80,gap=cw<560?128:180;ch.timeScale().setVisibleLogicalRange({from:n-w,to:n+w*gap/Math.max(200,cw-70-gap)});      // 이름표가 최근 봉을 가리지 않게 오른쪽을 비운다
 
   ch.subscribeCrosshairMove(p=>leg(p.logical));leg();DIRTY=true}
@@ -205,12 +215,12 @@ async function saveLine(label,p1,p2){setTool('');say('선을 저장하는 중…
 async function delLine(id){try{await api('/api/track-lines/'+id,{method:'DELETE'});await refresh();say('선을 지웠어요.')}catch(e){say('못 지웠어요: '+e.message,1)}}
 function say(t,bad){$('msg').textContent=t;$('msg').className='sm '+(bad?'bad':'mut')}
 function tools(){const b=(k,t,on,act)=>`<button type="button" data-k="${k}" aria-pressed="${!!on}"${act?' class="act"':''}>${t}</button>`;
-  $('tools').innerHTML=`<div>${[['D','일'],['W','주'],['M','월']].map(([k,t])=>b('tf:'+k,t,TF===k)).join('')}</div><div>${[['h','수평선'],['t','추세선'],['fib','피보나치']].map(([k,t])=>b('tool:'+k,t,TOOL===k,1)).join('')}</div><div>${[['ma','이평'],['bb','볼린저'],['sr','지지저항'],['rsi','RSI'],['macd','MACD'],['log','로그']].map(([k,t])=>b('show:'+k,t,SHOW[k])).join('')}</div>`;
+  $('tools').innerHTML=`<div>${[['D','일'],['W','주'],['M','월']].map(([k,t])=>b('tf:'+k,t,TF===k)).join('')}</div><div>${[['h','수평선'],['t','추세선'],['fib','피보나치']].map(([k,t])=>b('tool:'+k,t,TOOL===k,1)).join('')}</div><div>${[['ma','이평'],['bb','볼린저'],['sr','지지저항'],['ft','흔적'],['rsi','RSI'],['macd','MACD'],['log','로그']].map(([k,t])=>b('show:'+k,t,SHOW[k])).join('')}</div>`;
   $('tools').querySelectorAll('button').forEach(e=>e.onclick=()=>{const [a,k]=e.dataset.k.split(':');if(a==='tool')setTool(k);else if(a==='tf'){TF=k;PT=[];TOOL='';hint();load(J.code,1)}else{SHOW[k]=SHOW[k]?0:1;try{localStorage.setItem('chartShow',JSON.stringify(SHOW))}catch(x){}const r=ch.timeScale().getVisibleLogicalRange();build();ch.timeScale().setVisibleLogicalRange(r);tools()}})}
 /* ── 옆 칸 ── */
-function tabs(){$('tabs').innerHTML=[['plan','계획'],['mine','내 기록'],['news','소식'],['co','회사']].map(([k,t])=>`<button role="tab" aria-selected="${TAB===k}" data-t="${k}">${t}</button>`).join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
-  $('p-plan').hidden=TAB!=='plan';$('p-mine').hidden=TAB!=='mine';$('p-news').hidden=TAB!=='news';$('p-co').hidden=TAB!=='co'}
-function tab(t){TAB=t;history.replaceState(null,'',location.pathname+location.search+(t==='plan'?'':'#'+t));tabs();DIRTY=true;if(t==='news'&&NQ===null)news(J.mkt==='KR'?J.name:J.code);
+function tabs(){$('tabs').innerHTML=[['plan','계획'],['foot','흔적'],['mine','내 기록'],['news','소식'],['co','회사']].map(([k,t])=>`<button role="tab" aria-selected="${TAB===k}" data-t="${k}">${t}</button>`).join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+  $('p-plan').hidden=TAB!=='plan';$('p-foot').hidden=TAB!=='foot';$('p-mine').hidden=TAB!=='mine';$('p-news').hidden=TAB!=='news';$('p-co').hidden=TAB!=='co'}
+function tab(t){TAB=t;history.replaceState(null,'',location.pathname+location.search+(t==='plan'?'':'#'+t));tabs();DIRTY=true;if(t==='foot')foot();if(t==='news'&&NQ===null)news(J.mkt==='KR'?J.name:J.code);
   if(t==='co'&&CO!==J.code){CO=J.code;$('p-co').innerHTML=J.mkt==='KR'?`<iframe src="/company?q=${encodeURIComponent(J.code)}&embed=1" title="${esc(J.name)} 회사 정보"></iframe>`:'<p class="pn mut">미장 종목은 회사 정보를 아직 못 받아요.</p>'}}
 function plan(){const e=$('p-plan');if(LOCK){e.innerHTML=`<h2>${md(P.created_at)} 계획으로 샀어요</h2>${P.why?`<p>${esc(P.why)}</p>`:''}${vsHtml(P,J.mkt)}<p class="mut sm">산 뒤에는 계획을 고칠 수 없어요. 그래야 계획과 실제를 견줄 수 있어요.</p><div class="two"><a class="gh" href="/diary?plan=${P.id}">일지 고치기</a><a class="gh" href="/diary#list">팔았어요</a></div>`;return}
   const row=(k,i,x,t,one)=>`<div class="lg ${k}"><span>${t}</span><input class="in" data-in="${k}${i}" inputmode="decimal" value="${x.px?price(x.px,J.mkt):''}" aria-label="${t} 가격"><span class="pc"><input class="in" data-w="${k}${i}" inputmode="numeric" value="${x.w}" aria-label="${t} 비중"></span>${one?'<span></span>':`<button class="x" data-rm="${k}${i}" aria-label="${t} 빼기">×</button>`}</div>`,B=P.buys,T=P.targets;
@@ -240,6 +250,10 @@ async function news(q,kind){const el=$('p-news'),head=`<form id="nf" style="disp
   if(kind==null){NQ=q;NJ=null;el.innerHTML=head+'<p class="mut" role="status">텔레그램 채널에서 찾는 중…</p>';wire();let j,er;try{j=await api('/api/tele-search?q='+encodeURIComponent(q))}catch(e){er=e.message}if(NQ!==q)return;NJ=j;
     if(er){el.innerHTML=head+`<p class="bad" role="status">${esc(er)}</p>`;wire();return}}
   if(!NJ)return;el.innerHTML=head+newsHtml(NJ,kind||'');wire()}
+let FN=null,FC='';
+function footLine(){const e=$('ft');e.innerHTML=J.foot?`<button type="button">${esc(footShort(J.foot))}</button>`:'';if(J.foot)e.firstChild.onclick=()=>tab('foot');if(TAB==='foot')foot()}
+async function foot(){const c=J.code,draw=()=>{$('p-foot').innerHTML=J.foot?footHtml(J.foot,J.mkt,FC===J.code?FN:null):'<p class="mut">봉이 모자라요.</p>'};draw();if(J.mkt!=='KR'||(FC===c&&FN&&!FN.error))return;
+  let n;try{n=await api('/api/krx-notes?code='+c)}catch(e){n={error:e.message}}if(J.code!==c)return;FC=c;FN=n;draw()}
 function mine(){$('p-mine').innerHTML=mineHtml(J);$('p-mine').querySelectorAll('[data-dl]').forEach(b=>b.onclick=()=>{if(!b.dataset.a){b.dataset.a=1;b.textContent='지울까요?';return}delLine(b.dataset.dl)})}
 function head(){const b=J.bars,l=b[b.length-1],c=J.prev?(l[4]/J.prev-1)*100:0,      // 주·월봉이어도 등락은 늘 하루치
   tg=J.tag&&((J.tag.themes||[]).join(', ')||J.tag.industry),w=J.mine.watch;
@@ -249,7 +263,7 @@ function head(){const b=J.bars,l=b[b.length-1],c=J.prev?(l[4]/J.prev-1)*100:0,  
 async function fetchJ(q){return api(`/api/stock-chart?q=${encodeURIComponent(q)}&tf=${TF}`)}
 async function refresh(re){J=await fetchJ(J.code);if(re)pickPlan();const r=ch.timeScale().getVisibleLogicalRange();head();build();if(r)ch.timeScale().setVisibleLogicalRange(r);if(re)plan();mine();tools()}
 async function load(q,same){say(same?'':'불러오는 중…');try{J=await fetchJ(q)}catch(e){say(e.message,1);return}
-  say(J.errors.length?`일부를 못 읽었어요: ${J.errors.join(', ')}`:'',J.errors.length);document.title=J.name;$('home').hidden=true;$('main').hidden=false;if(!same){$('q').value='';pickPlan()}head();tools();build();if(!same){plan();tabs();const h=location.hash.slice(1);if(['mine','news','co'].includes(h))tab(h)}mine()}
+  say(J.errors.length?`일부를 못 읽었어요: ${J.errors.join(', ')}`:'',J.errors.length);document.title=J.name;$('home').hidden=true;$('main').hidden=false;if(!same){$('q').value='';pickPlan()}head();tools();build();footLine();if(!same){plan();tabs();const h=location.hash.slice(1);if(['foot','mine','news','co'].includes(h))tab(h)}mine()}
 addEventListener('pageshow',e=>{if(e.persisted&&J)refresh(1)});
 (async()=>{loop();const q=new URLSearchParams(location.search).get('q');if(q)return load(q);$('home').hidden=false;$('home').innerHTML='<p class="mut">내 종목을 불러오는 중…</p>';
   try{const j=await api('/api/my-stocks');$('home').innerHTML=homeHtml(j.items)+(j.errors.length?`<p class="warn sm">일부를 못 읽었어요: ${esc(j.errors.join(', '))}</p>`:'')}catch(e){$('home').innerHTML=`<p class="bad">못 불러왔어요: ${esc(e.message)}</p>`}})();
