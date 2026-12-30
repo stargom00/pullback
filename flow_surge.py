@@ -100,3 +100,31 @@ def steady(flows: dict, names: dict, day: str) -> "tuple[list, dict]":
                     "eok": round((f["eok"] if fo else 0.0) + (o["eok"] if oo else 0.0), 1)})
     out.sort(key=lambda x: (not x["both"], -x["eok"]))
     return out[:STEADY_KEEP], cnt
+
+
+# ── v5.547 한 달 수급 — 20거래일 외국인 + 기관 합이 플러스인 종목 ─────────────────────────────────────
+# 사용자 2026-12-30 "저렇게 한달동안 기관 외국인 합쳐서 +인 종목을 뽑을수있지? 어디서봐?"
+# 20일 = 그 대화에서 정한 한 달. 30억·12일·하루 50% = Claude 어림값(2026-12-29 자료로 1,320종목 중 합 + 734 · 30억 이상 261 · 둘 다 샀고 꾸준한 것 58개로 줄어드는 것을 보고 잡음).
+# 표시 전용 · 측정 전(이 목록이 뒤에 오르는지 잰 적 없다).
+MONTH_BARS, MONTH_MIN_EOK, MONTH_DAYS, MONTH_ONE_DAY = 20, 30.0, 12, 50.0
+
+
+def month(flows: dict, names: dict, day: str) -> list:
+    """줄 = {eok 합, foreign·organ 각각, days 합이 +인 날 수, five 최근 5일 합, vol_pct 거래량 대비 순매수 %, one_day_pct 가장 많이 산 하루가 합에서 차지하는 %, ret_pct 첫날 종가 대비, both, even}.
+    even = 꾸준함(MONTH_DAYS일 이상 샀고 하루에 MONTH_ONE_DAY% 이상 몰리지 않음). 20일이 안 되거나 그날 줄이 없으면 뺀다. 합 큰 순."""
+    out = []
+    for t, rows in flows.items():
+        r = (rows or [])[-MONTH_BARS:]
+        if len(r) < MONTH_BARS or r[-1]["date"] != day:
+            continue
+        f, o = [_amt(x, "foreign") for x in r], [_amt(x, "organ") for x in r]
+        c = [a + b for a, b in zip(f, o)]
+        s, vol = sum(c), sum(x["volume"] for x in r)
+        if s < MONTH_MIN_EOK or not vol:
+            continue
+        days, one = sum(1 for a in c if a > 0), max(c) / s * 100
+        out.append({"ticker": t, "code": t.split(".")[0], "name": names.get(t) or t, "close": r[-1]["close"], "eok": round(s, 1), "foreign": round(sum(f), 1), "organ": round(sum(o), 1),
+                    "days": days, "five": round(sum(c[-5:]), 1), "vol_pct": round(sum(x["foreign"] + x["organ"] for x in r) / vol * 100, 1),
+                    "one_day_pct": round(one), "ret_pct": round((r[-1]["close"] / r[0]["close"] - 1) * 100, 1),
+                    "both": sum(f) > 0 and sum(o) > 0, "even": days >= MONTH_DAYS and one < MONTH_ONE_DAY})
+    return sorted(out, key=lambda x: -x["eok"])

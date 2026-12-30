@@ -67,7 +67,7 @@ def test_home_tiles_v5460():
     for lab in ("<h2>시장</h2>", "<h2>종목</h2>", "<h2>결정</h2>", "<h2>공부</h2>"):
         assert HUB.count(lab) == 1, lab
     assert HUB.count('href="/market') == 0 and "tab=돈의흐름" not in HUB and HUB.count('id="more"') == 1
-    for u in ("'/api/sectors'", "'/api/theme-money'", "'/api/fib-pullback'", "'/api/watch-list'"):
+    for u in ("'/api/sector-board'", "'/api/theme-money'", "'/api/fib-pullback'", "'/api/watch-list'"):
         assert HUB.count(u) >= 1, u
     if not shutil.which("node"):
         pytest.skip("node 없음")

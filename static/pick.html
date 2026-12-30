@@ -115,5 +115,5 @@ async function load(){try{const r=await fetch('/api/one-pick',{cache:'no-store'}
   try{const j=await (await fetch('/api/plans')).json(),x=j.ok&&j.plans.find(x=>x.id===id);if(!x)throw new Error('그 계획이 없어요');dirty=true;$('q').value=x.code;$('why').value=x.why||'';$('wp').value=Math.round(x.stop);look()}
   catch(e){$('sm').className='msg bad';$('sm').textContent='계획을 못 가져왔어요: '+e.message}})();
 </script>
-<script src="/static/ui.js?v=5.546" defer></script>
+<script src="/static/ui.js?v=5.547" defer></script>
 </body></html>

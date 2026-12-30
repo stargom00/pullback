@@ -5,6 +5,11 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.547 [섹터 표가 안 열리던 것 + 한 달 수급 목록 /flow — 사용자 2026-12-30 "저렇게 한달동안 기관 외국인 합쳐서 +인 종목을 뽑을수있지? 어디서봐?"]
+  원인: v5.543의 섹터 한 표가 스캐너 섹터 요약 탭과 같은 주소(/api/sectors)를 써서 먼저 등록된 옛 쪽이 답했다. /sectors는 오류 줄만, 홈 시장 칸과 봇의 "오늘 터진 섹터"는 빈칸이었다.
+  - 새 주소 /api/sector-board. test_unique_routes.py가 같은 주소 두 번 등록을 막는다. 봇 v3.55.
+  - /flow: 시총 1,000억 이상에서 20거래일 외국인+기관 합이 +30억 이상인 종목. 산 날 수, 하루에 몰린 비율, 거래량 대비, 최근 5일, 한 달 등락. flow_surge.month(순수) · flow_month.json(마지막 판만) · SNAP_V 7.
+
 v5.546 [지수 화면 /jisu — 사용자 2026-12-30 "홈에서 지수먼저보기가 안열려"]
   원인: v5.543에서 화면을 합칠 때 할 일 "지수 먼저 보기"를 섹터 표로 이어 놓았다. 표는 열렸지만 지수는 회색 한 줄뿐이었다.
   - 코스피·코스닥 오늘 등락, 20·50일선 위/아래, 5·20일, 일봉 차트(3개월/1년). 장중엔 오늘 봉까지. 섹터 묶음의 둘째 탭, 수업 "지수부터 보기"도 여기로. index_view.py(순수), GET /api/jisu.
@@ -9710,7 +9715,7 @@ _BOT_READ_EXACT_PATHS = {
     "/api/pull-notes",          # v5.526 눌림 판단(GET만)
     "/api/diary/week",          # v5.512 주간 리포트 요약(GET만, 글·사진 없음)
     "/api/theme-calendar",      # v5.504 섹터 달력(GET만)
-    "/api/sectors",             # v5.543 섹터 한 표(GET만)
+    "/api/sector-board",        # v5.543 섹터 한 표(GET만) · v5.547 주소 바꿈(옛 /api/sectors와 겹쳤다)
     "/api/coach", "/api/strong-today",      # v5.541 코치 한 줄 · 1,000억 +15%(GET만)
     "/api/year-plan",           # v5.540 2027년 플랜 판(GET·숫자만)
     "/api/one-pick",            # v5.490 오늘의 원픽(GET만 — 쓰기 PUT은 로그인 필요, _is_bot_read_path가 GET만 통과시킨다)
@@ -9944,7 +9949,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.546"
+VERSION = "v5.547"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -26741,14 +26746,15 @@ async def sectors_page():
     return FileResponse("static/sectors.html", headers=_NO_CACHE_HEADERS)
 
 
-_sectors_cache = {"at": 0.0, "val": None}
+# 주소 주의(v5.547): /api/sectors는 스캐너 "섹터 요약" 탭의 옛 주소다. v5.543이 같은 주소를 써서 옛 쪽이 답했다 — 겹친 주소는 test_unique_routes.py가 막는다.
+_sector_board_cache = {"at": 0.0, "val": None}
 
 
-def _sectors_blocking() -> dict:
+def _sector_board_blocking() -> dict:
     """v5.543 섹터 한 표. 오늘 = 전 종목 시세 목록(마지막 거래일), 흐름 = 마지막 주도 섹터 판. 3분 캐시(실패는 캐시 안 함)."""
     import sector_board as sb
-    if _sectors_cache["val"] and time.time() - _sectors_cache["at"] < THEME_MONEY_LIVE_TTL:
-        return _sectors_cache["val"]
+    if _sector_board_cache["val"] and time.time() - _sector_board_cache["at"] < THEME_MONEY_LIVE_TTL:
+        return _sector_board_cache["val"]
     rows, st = naver_kr.fetch_market_rows()
     if st.get("failed_pages") or len(rows) < 1000:
         raise RuntimeError(f"시세 목록 {len(rows)}종목 · 실패 페이지 {st.get('failed_pages')}")
@@ -26769,17 +26775,17 @@ def _sectors_blocking() -> dict:
     val = {"day": day, "live": day not in lds, "flow_day": snap and snap["day"], "market": (snap or {}).get("market") or [], "verdict": (snap or {}).get("verdict"),
            "no_cal": cal is None, "money_error": money["error"] if money["rows"] is None else None,
            **sb.board(baskets, q, tc.ko(cal) if cal else None, money["rows"], snap, fls[max(fls)] if fls else None, {r["ticker"]: r["name"] for r in rows})}
-    _sectors_cache.update(at=time.time(), val=val)
+    _sector_board_cache.update(at=time.time(), val=val)
     return val
 
 
-@app.get("/api/sectors")
-async def sectors_api():
+@app.get("/api/sector-board")
+async def sector_board_api():
     """섹터 한 표(봇 읽기 개방 — GET·읽기 전용, 저장 없음)."""
     try:
-        return JSONResponse(_clean_nan({"ok": True, **await asyncio.get_event_loop().run_in_executor(_executor, _sectors_blocking)}))
+        return JSONResponse(_clean_nan({"ok": True, **await asyncio.get_event_loop().run_in_executor(_executor, _sector_board_blocking)}))
     except Exception as e:
-        print(f"[sectors] ⚠️ 실패: {type(e).__name__}: {e}", flush=True)
+        print(f"[sector-board] ⚠️ 실패: {type(e).__name__}: {e}", flush=True)
         return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
 
 
@@ -26904,6 +26910,7 @@ async def leaders_api(day: str = ""):
 # 외국인·기관 순매수 금액(수량×그날 종가) 5·20일 합. naver trend는 장 마감 뒤에야 그날 행이 생긴다 — 종목 절반 이상이 그날 행을
 # 가질 때만 저장하고, 아니면 30분 뒤 다시 본다. 표시 전용 · 측정 전.
 SECTOR_FLOW_PATH = _resolve_persistent_path("sector_flow.json")
+FLOW_MONTH_PATH = _resolve_persistent_path("flow_month.json")
 _SECTOR_FLOW_LOCK = _threading.RLock()
 _sector_flow_running = False
 _sector_flow_last_try = 0.0
@@ -26966,6 +26973,11 @@ def _sector_flow_build_blocking(day: str) -> str:
     parsed = {t: sc.parse_flow_rows(r) for t, r in rows_all.items() if r}
     surge = fsg.board(parsed, names, day)
     steady, steady_cnt = fsg.steady(parsed, names, day)      # v5.459 외국인·기관이 6일 이상 이어서 산 종목
+    # v5.547 한 달 수급 — 마지막 판만 따로 저장(날마다 쌓지 않는다)
+    month = fsg.month(parsed, names, day)
+    _json_write_atomic(FLOW_MONTH_PATH, {"day": day, "universe": universe, "n": len(all_tks), "n_ok": sum(1 for p_ in parsed.values() if len(p_) >= fsg.MONTH_BARS and p_[-1]["date"] == day),
+                                         "rule": {"bars": fsg.MONTH_BARS, "min_eok": fsg.MONTH_MIN_EOK, "days": fsg.MONTH_DAYS, "one_day_pct": fsg.MONTH_ONE_DAY}, "rows": month})
+    print(f"[flow-month] {day} 합이 +{fsg.MONTH_MIN_EOK:.0f}억 이상 {len(month)}종목 · 둘 다 산 것 {sum(1 for x in month if x['both'])} · 범위 {universe}", flush=True)
     surge_meta = {"universe": universe, "n": len(all_tks), "n_ok": sum(1 for p_ in parsed.values() if p_ and p_[-1]["date"] == day),
                   "n_failed": sum(1 for r in rows_all.values() if r is None),
                   "rule": {"mult": fsg.MULT, "min_eok": fsg.MIN_EOK, "min_base": fsg.MIN_BASE, "look": fsg.LOOK}}
@@ -28057,6 +28069,25 @@ async def insider_api(tickers: str = ""):
         return JSONResponse({"ok": True, "rows": {}})
     rows = await asyncio.get_event_loop().run_in_executor(_executor, _sec_insider_blocking, ts[:200])
     return JSONResponse({"ok": True, "rows": rows})
+
+
+@app.get("/flow")
+async def flow_page():
+    return FileResponse("static/flow.html", headers=_NO_CACHE_HEADERS)
+
+
+@app.get("/api/flow-month")
+async def flow_month_api():
+    """v5.547 한 달(20거래일) 동안 외국인+기관 합이 플러스인 종목(GET·읽기 전용). 밤 섹터 수급 판과 같이 만든다."""
+    try:
+        with open(FLOW_MONTH_PATH, encoding="utf-8") as f:
+            v = _json.load(f)
+    except FileNotFoundError:
+        return JSONResponse({"ok": True, "day": None, "rows": []})
+    except (OSError, ValueError) as e:
+        print(f"[flow-month] ⚠️ 읽기 실패: {type(e).__name__}: {e}", flush=True)
+        return JSONResponse({"ok": False, "error": f"읽기 실패: {e}"}, status_code=500)
+    return JSONResponse(_clean_nan({"ok": True, **v, "rows": _with_tags(v["rows"])}))
 
 
 @app.get("/api/sector-flow")

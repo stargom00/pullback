@@ -70,11 +70,11 @@ let J=null,K=location.hash==='#flow'?'flow':'today',O=null;
 function paint(){$('seg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===K));$('tb').innerHTML=tableHtml(J,K,O);
   $('tb').querySelectorAll('button[data-id]').forEach(b=>b.onclick=()=>{const id=b.dataset.id;O=O===id?null:id;paint();const e=[...$('tb').querySelectorAll('button[data-id]')].find(x=>x.dataset.id===id);if(e)e.focus({preventScroll:true})})}
 $('seg').querySelectorAll('button').forEach(b=>b.onclick=()=>{K=b.dataset.k;O=null;history.replaceState(null,'',K==='flow'?'#flow':location.pathname);paint()});
-(async()=>{try{const r=await fetch('/api/sectors',{cache:'no-store'});if(r.status===401){location.href='/';return}J=await r.json();if(!J.ok)throw new Error(J.error||r.status)}
+(async()=>{try{const r=await fetch('/api/sector-board',{cache:'no-store'});if(r.status===401){location.href='/';return}J=await r.json();if(!J.ok)throw new Error(J.error||r.status)}
   catch(e){$('sum').innerHTML=`<p class="warn">섹터 표를 못 불러왔어요: ${esc(e.message||e)}</p>`;return}
   $('sum').innerHTML=sumHtml(J);$('idx').textContent=idxText(J);
   const w=[J.no_cal?'달력 기록이 없어서 오늘 순서가 달력과 다를 수 있어요.':'',J.money_error?'돈 배수를 못 받았어요: '+J.money_error:''].filter(Boolean);$('warn').innerHTML=w.map(x=>`<p class="warn">${esc(x)}</p>`).join('');
   ['seg','tb','how'].forEach(k=>$(k).hidden=false);paint()})();
 </script>
-<script src="/static/ui.js?v=5.546" defer></script>
+<script src="/static/ui.js?v=5.547" defer></script>
 </body></html>

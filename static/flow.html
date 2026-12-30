@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>한 달 수급</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#eef2f0;--n-panel:#fff;--n-line:#e0e6e3;--n-line2:#cdd6d2;--n-text:#17262b;--n-muted:#586a6d;--n-accent:#1d6b58;--n-row:#f3f6f4;--on:#fff;--up:#c8402f;--dn:#2f62c8;--warn:#a35f00}
+:root[data-theme="dark"]{--n-bg:#101617;--n-panel:#182021;--n-line:#253031;--n-line2:#33403f;--n-text:#e6edea;--n-muted:#9aaaa8;--n-accent:#5ec2a4;--n-row:#1e2829;--on:#0d1a15;--up:#ef6f5e;--dn:#7ba4f3;--warn:#f2bb4e;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:920px;margin:0 auto;padding:14px 12px 96px}
+.sum{display:grid;gap:4px;margin:0 4px 12px}.sum p{margin:0;font-size:16px}.sum b{font-weight:700}.sum span{display:inline-block;min-width:92px;color:var(--n-muted);font-size:14px}
+.idx{font-size:13px;color:var(--n-muted);margin:0 4px 10px}
+.seg{display:flex;gap:4px;background:var(--n-panel);border-radius:13px;padding:4px;margin-bottom:10px}
+.seg button{flex:1;font:inherit;font-weight:600;border:0;background:none;color:var(--n-muted);padding:9px 6px;border-radius:10px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--n-accent);color:var(--on)}
+.tb{background:var(--n-panel);border-radius:16px;overflow:hidden}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+th{font-size:12px;font-weight:500;color:var(--n-muted);text-align:right;padding:4px 6px 8px}th:first-child,td:first-child{text-align:left;padding-left:14px}
+tr.h1 th{padding:10px 6px 0;text-align:center;font-weight:600}tr.h1 th:first-child{text-align:left}
+td{padding:9px 6px;border-top:1px solid var(--n-line);text-align:right;font-size:14px;white-space:nowrap}
+col.n{width:auto}col.v{width:15.5%}col.r{width:12.5%}
+.fl{background:var(--n-row)}
+td button{all:unset;cursor:pointer;display:block;width:100%;white-space:normal;font-weight:600;font-size:15px;line-height:1.3;overflow-wrap:anywhere;box-sizing:border-box}
+td button i{font-style:normal;color:var(--n-muted);font-weight:500;margin-right:6px;font-size:13px}
+.tg{display:block;font-size:11.5px;font-weight:600;color:var(--n-accent)}.tg.q{color:var(--n-muted);font-weight:500}
+.up{color:var(--up)}.dn{color:var(--dn)}.big{font-weight:700}
+.dt td{padding:2px 14px 14px;border-top:0;text-align:left;white-space:normal;background:var(--n-row);font-size:14px}.dt p{margin:8px 0 0}.dt b{font-weight:600}.dt a{color:inherit}
+.mut{color:var(--n-muted);font-size:13px}.warn{color:var(--warn);font-size:13.5px;margin:0 4px 10px}
+.how{margin:14px 4px 0;font-size:13.5px;color:var(--n-muted)}.how p{margin:0 0 5px}
+:is(button,a):focus-visible{outline:2px solid var(--n-accent);outline-offset:-2px}
+@media (min-width:700px){td{font-size:15px;padding:10px 12px}th{padding-right:12px;font-size:13px}td button{font-size:16px}.tg{display:inline;margin-left:8px;font-size:12.5px}}
+.chips{display:flex;gap:8px;margin:0 0 10px}.chips button{font:inherit;font-size:14px;border:1px solid var(--n-line2);background:var(--n-panel);color:var(--n-muted);border-radius:10px;padding:7px 12px;cursor:pointer}.chips button[aria-pressed=true]{border-color:var(--n-accent);color:var(--n-accent);font-weight:600}
+td a{color:inherit;text-decoration:none;font-weight:600;font-size:15px}td:first-child{white-space:normal;line-height:1.35}.tg{display:block;margin:0}col.n{width:auto}col.w{width:23%}col.x{width:14%}col.y{width:10%}@media (max-width:699px){td,th{padding-left:3px;padding-right:3px}td{font-size:13px}td:last-child,th:last-child{padding-right:10px}td .tg{font-size:11px}col.x{width:17%}col.r{width:12%}}
+</style></head><body>
+<main class="wrap">
+<div class="sum" id="sum"><p>불러오는 중…</p></div>
+<div class="chips" id="chips" hidden><button type="button" data-k="both">둘 다 산 것만</button><button type="button" data-k="even">꾸준히 산 것만</button></div>
+<div class="seg" id="seg" hidden><button type="button" data-k="eok">산 금액 큰 순</button><button type="button" data-k="vol_pct">거래에 비해 많이 산 순</button></div>
+<div class="tb" id="tb" hidden></div>
+<div class="how" id="how" hidden><p>시가총액 1,000억 이상에서 최근 20거래일 동안 외국인과 기관이 산 돈에서 판 돈을 뺀 값이 30억 이상인 종목이에요.</p><p><b>꾸준히</b>는 20일 중 12일 이상 샀고, 하루에 절반 이상 몰리지 않은 종목이에요. <b>비중</b>은 그 종목 거래량에서 순매수가 차지하는 비율, <b>등락</b>은 20일 동안 값이 움직인 폭이에요.</p><p>이 목록에 있다고 더 오른다는 증거는 아직 없어요. 섹터와 차트 자리를 먼저 보고, 마지막 확인에 쓰세요.</p></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+// ── 순수 함수(test_flow_month.py가 node로 실행) ──
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function eok(v){const a=Math.abs(v),t=a>=1e4?(a/1e4).toFixed(1)+'조':Math.round(a).toLocaleString('ko-KR')+'억';return `<span class="${v>0?'up':v<0?'dn':''}">${v>0?'+':v<0?'−':''}${t}</span>`}
+function pct(v){const x=Math.round(v);return `<span class="${x>0?'up':x<0?'dn':''}">${x>0?'+':x<0?'−':''}${Math.abs(x)}%</span>`}
+function pick(rows,f,k){return rows.filter(r=>(!f.both||r.both)&&(!f.even||r.even)).sort((a,b)=>b[k]-a[k])}
+function tagOf(r){const t=r.tag||{};return (t.themes||[]).slice(0,2).join(', ')||t.industry||''}
+function rowHtml(r){return `<tr><td><a class="ui-nochip" href="/chart?q=${esc(r.code)}">${esc(r.name)}</a>${tagOf(r)?`<span class="tg q">${esc(tagOf(r))}</span>`:''}</td><td class="big">${eok(r.eok)}<span class="tg q">외 ${eok(r.foreign)}<br>기 ${eok(r.organ)}</span></td><td>${r.days}일${r.one_day_pct>=50?'<span class="tg q">하루에 몰림</span>':''}</td><td>${eok(r.five)}</td><td>${r.vol_pct.toFixed(0)}%</td><td>${pct(r.ret_pct)}</td></tr>`}
+function tableHtml(rows){return rows.length?'<table><colgroup><col class="n"><col class="w"><col class="y"><col class="x"><col class="r"><col class="r"></colgroup><thead><tr><th>종목</th><th>20일 합</th><th>산 날</th><th>5일</th><th>비중</th><th>등락</th></tr></thead><tbody>'+rows.map(rowHtml).join('')+'</tbody></table>':'<p class="mut" style="padding:14px;margin:0">이 조건에 맞는 종목이 없어요.</p>'}
+// ── 순수 함수 끝 ──
+let J=null,F={both:true,even:true},K='eok';
+function paint(){const l=pick(J.rows,F,K);$('sum').innerHTML=`<p><span>${esc(J.day.slice(5))}까지</span><b>${l.length}종목</b></p>`+(J.universe==='mcap1000'?'':'<p class="warn">시가총액 목록을 못 받아 바구니 종목만 봤어요.</p>');
+  $('chips').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',F[b.dataset.k]));$('seg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===K));$('tb').innerHTML=tableHtml(l)}
+$('chips').querySelectorAll('button').forEach(b=>b.onclick=()=>{F[b.dataset.k]=!F[b.dataset.k];paint()});
+$('seg').querySelectorAll('button').forEach(b=>b.onclick=()=>{K=b.dataset.k;paint()});
+(async()=>{try{const r=await fetch('/api/flow-month',{cache:'no-store'});if(r.status===401){location.href='/';return}J=await r.json();if(!J.ok)throw new Error(J.error||r.status)}
+  catch(e){$('sum').innerHTML=`<p class="warn">한 달 수급을 못 불러왔어요: ${esc(e.message||e)}</p>`;return}
+  if(!J.day){$('sum').innerHTML='<p>아직 만든 목록이 없어요. 장이 끝난 뒤 밤에 만들어져요.</p>';return}
+  ['chips','seg','tb','how'].forEach(k=>$(k).hidden=false);paint()})();
+</script>
+<script src="/static/ui.js?v=5.547" defer></script>
+</body></html>

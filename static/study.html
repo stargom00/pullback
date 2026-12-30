@@ -76,5 +76,5 @@ async function save(){const n=N,b=$('sv'),m=$('m');b.disabled=true;m.className='
   fetch('/api/coach').then(r=>r.json()).then(c=>{const e=$('coach');e.hidden=false;e.innerHTML=c.ok?coachBox(c):`<p class="bad">습관표를 못 불러왔어요: ${esc(c.error)}</p>`;if(location.hash==='#coach')e.scrollIntoView()}).catch(e=>console.log('coach',e));
   const q=+new URLSearchParams(location.search).get('n');paint();show(q>=1&&q<=J.total?q:pickN(J))})();
 </script>
-<script src="/static/ui.js?v=5.546" defer></script>
+<script src="/static/ui.js?v=5.547" defer></script>
 </body></html>

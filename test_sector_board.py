@@ -42,7 +42,7 @@ def test_missing_sources_do_not_break():
 
 def test_routes():
     paths = {getattr(r, "path", None) for r in app.app.routes}
-    assert {"/sectors", "/pullback", "/market", "/api/sectors"} <= paths and "/api/sectors" in app._BOT_READ_EXACT_PATHS
+    assert {"/sectors", "/pullback", "/market", "/api/sector-board"} <= paths and "/api/sector-board" in app._BOT_READ_EXACT_PATHS
     ui = open(os.path.join(ROOT, "static", "ui.js"), encoding="utf-8").read()
     import re
     for p in set(re.findall(r"\['(/[a-z0-9]+)(?:#[a-z]+)?', '", ui[ui.index("const GROUPS"):ui.index("function groupOf")])):
