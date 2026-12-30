@@ -36,7 +36,7 @@ def blocks(day: str, trading: bool) -> list:
     if trading:
         return [
             {"key": "pre", "title": "아침", "when": "8:00", "tasks": [
-                _t("idx", "지수 먼저 보기", "/sectors", 2, "open"), _t("cal", "강했던 섹터", "/calendar", 2, "open"),
+                _t("idx", "지수 먼저 보기", "/jisu", 2, "open"), _t("cal", "강했던 섹터", "/calendar", 2, "open"),
                 _t("think", "기사 하나", "/lynch", 6, "auto"), _t("cands", "볼 종목 3개", "/screen#tmr", 5, "open")]},
             {"key": "study", "title": "공부", "when": "11:00", "tasks": lesson + [DRILL, REPLAY] + ([EXTRA[wd]] if wd in EXTRA else [])},
             {"key": "post", "title": "장 끝나고", "when": "3:40", "tasks": [

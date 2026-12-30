@@ -136,14 +136,14 @@ def test_hub_functions_in_node():
     assert "0/11" in h[0] and h[0].count('class="gr on"') == 1 and re.search(r'class="cur"><button[^>]*data-ck="idx"', h[0]) and re.search(r'class="cur"><button[^>]*data-ck="study"', h[1])
     assert "2/5" in h[1] and h[2].count('data-auto="1"') == 1 and re.search(r'class="cur"><button[^>]*data-ck="pulls"', h[2]) and "다 했어요!" in h[3]
     assert "1. 지수부터 보기" in h[0] and "0/24" in h[0] and "밀림 3" in h[5] and "못 읽었어요: 오늘의 수업" in h[4] and "한 달 공부" not in h[4]
-    assert due[0] == ["/sectors", "/calendar", "/lynch", "/screen#tmr"] and due[2] == ["/pulls", "/diary"] and due[3] == []
+    assert due[0] == ["/jisu", "/calendar", "/lynch", "/screen#tmr"] and due[2] == ["/pulls", "/diary"] and due[3] == []
 
 
 def test_step_bar_in_node():
     ui = open(os.path.join(ROOT, "static/ui.js"), encoding="utf-8").read()
     fn = ui[ui.index("  function stepBar("):ui.index("  async function steps(")]
     d = "2026-12-28"
-    c = [(J(480), "/sectors", ""), (J(480, checks={"idx": 1}), "/sectors", ""), (J(480), "/money", ""), (J(600), "/diary", ""), (J(940), "/diary", ""), (J(480), "/hub", ""), ({"ok": False}, "/pick", ""),
+    c = [(J(480), "/jisu", ""), (J(480, checks={"idx": 1}), "/jisu", ""), (J(480), "/money", ""), (J(600), "/diary", ""), (J(940), "/diary", ""), (J(480), "/hub", ""), ({"ok": False}, "/pick", ""),
          (J(940, checks={t: 1 for t in _tasks(d, True)}), "/diary", ""), (J(600, checks={t: 1 for t in ("idx", "cal", "think", "cands", "study", "drill", "replay")}), "/study", ""), (J(600), "/study", "")]
     o = _node(fn + f"\nconsole.log(JSON.stringify({json.dumps(c, ensure_ascii=False)}.map(x=>stepBar(...x))))")
     assert o[0] == {"count": "0/11", "text": "지수 먼저 보기", "btn": "했어요", "check": "idx"} and o[1] == {"count": "1/11", "text": "지수 먼저 보기 끝", "btn": "다음: 강했던 섹터", "href": "/calendar"}

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>지수</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스캐너">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script>
+try{document.documentElement.dataset.theme=localStorage.getItem('scannerTheme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--n-bg:#eef2f0;--n-panel:#fff;--n-line:#e0e6e3;--n-line2:#cdd6d2;--n-text:#17262b;--n-muted:#586a6d;--n-accent:#1d6b58;--n-row:#f3f6f4;--on:#fff;--up:#c8402f;--dn:#2f62c8;--warn:#a35f00}
+:root[data-theme="dark"]{--n-bg:#101617;--n-panel:#182021;--n-line:#253031;--n-line2:#33403f;--n-text:#e6edea;--n-muted:#9aaaa8;--n-accent:#5ec2a4;--n-row:#1e2829;--on:#0d1a15;--up:#ef6f5e;--dn:#7ba4f3;--warn:#f2bb4e;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--n-bg);color:var(--n-text);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding:14px 12px 110px}
+.sum{margin:0 4px 12px}.sum b{font-size:19px;font-weight:700}.sum p{margin:2px 0 0;color:var(--n-muted);font-size:14px}
+.seg{display:inline-flex;gap:4px;background:var(--n-panel);border-radius:12px;padding:4px;margin-bottom:10px}
+.seg button{font:inherit;font-weight:600;border:0;background:none;color:var(--n-muted);padding:7px 18px;border-radius:9px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--n-accent);color:var(--on)}
+.g{display:grid;gap:12px}@media (min-width:860px){.g{grid-template-columns:1fr 1fr}}
+.c{background:var(--n-panel);border-radius:16px;padding:14px 14px 10px;min-width:0}
+.c h2{margin:0;font-size:16px;font-weight:600}.px{font-size:27px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25}.px span{font-size:17px;margin-left:8px}
+.st{display:flex;flex-wrap:wrap;gap:4px 16px;margin:4px 0 8px;font-size:14px;color:var(--n-muted)}.st b{font-weight:600}
+.ch{height:300px}.up{color:var(--up)}.dn{color:var(--dn)}.warn{color:var(--warn)}
+.lg{font-size:12.5px;color:var(--n-muted);display:flex;gap:14px;margin-top:4px}.lg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.cr{margin:12px 4px 0;font-size:12.5px;color:var(--n-muted)}.cr a{color:inherit}
+:is(button,a):focus-visible{outline:2px solid var(--n-accent);outline-offset:2px}
+</style></head><body>
+<main class="wrap">
+<div class="sum" id="sum"><b>불러오는 중…</b></div>
+<div class="seg" role="group" aria-label="차트 길이"><button type="button" data-n="60">3개월</button><button type="button" data-n="250">1년</button></div>
+<div class="g" id="g"></div>
+<p class="cr">차트 부품: <a href="https://www.tradingview.com/" target="_blank" rel="noopener" class="ui-nochip">TradingView Lightweight Charts™</a></p>
+</main>
+<script src="/static/vendor/lightweight-charts-5.4.0.js"></script>
+<script>
+const $=id=>document.getElementById(id),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+// ── 순수 함수(test_index_view.py가 node로 실행) ──
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function pct(v,d){const t=Math.abs(v).toFixed(d);return `<b class="${+t===0?'':v>0?'up':'dn'}">${+t===0?'':v>0?'+':'−'}${t}%</b>`}
+function side(on){return `<b class="${on?'up':'dn'}">${on?'위':'아래'}</b>`}
+function sumHtml(j){return j.verdict?`<b>${esc(j.verdict.replace(' — ',': '))}</b><p>${esc(j.day.slice(5))} ${j.live?'장중 시세예요. 종가로 다시 보세요.':'종가'}</p>`:'<b class="warn">지수를 못 받았어요. 잠시 뒤 새로고침해 주세요.</b>'}
+function cardHtml(r,k){return r.error?`<section class="c"><h2>${esc(r.name)}</h2><p class="warn">${esc(r.error)}</p></section>`:`<section class="c"><h2>${esc(r.name)}</h2><div class="px">${r.close.toLocaleString('ko-KR',{minimumFractionDigits:2})}<span>${pct(r.chg_pct,2)}</span></div><div class="st"><span>20일선 ${side(r.above20)}</span><span>50일선 ${side(r.above50)}</span><span>5일 ${pct(r.ret5*100,1)}</span><span>20일 ${pct(r.ret20*100,1)}</span></div><div class="ch" id="ch${k}" role="img" aria-label="${esc(r.name)} 일봉"></div><div class="lg"><span><i style="background:#e07b1a"></i>20일선</span><span><i style="background:#2e8b57"></i>50일선</span></div></section>`}
+// ── 순수 함수 끝 ──
+let J=null,CH=[],N=60;try{if(localStorage.getItem('jisuN')==='250')N=250}catch(e){}
+function draw(){CH.forEach(c=>c.remove());CH=[];J.rows.forEach((r,k)=>{if(r.error)return;const L=LightweightCharts,ln=css('--n-line');
+  const c=L.createChart($('ch'+k),{autoSize:true,layout:{background:{color:'transparent'},textColor:css('--n-muted'),attributionLogo:false},grid:{vertLines:{visible:false},horzLines:{color:ln}},rightPriceScale:{borderVisible:false},timeScale:{borderVisible:false},handleScroll:false,handleScale:false,localization:{locale:'ko-KR'}});
+  const s=c.addSeries(L.CandlestickSeries,{upColor:css('--up'),downColor:css('--dn'),wickUpColor:css('--up'),wickDownColor:css('--dn'),borderVisible:false});
+  const bs=r.bars.slice(-N);s.setData(bs.map(b=>({time:b[0],open:b[1],high:b[2],low:b[3],close:b[4]})));
+  [[5,'#e07b1a'],[6,'#2e8b57']].forEach(([i,col])=>c.addSeries(L.LineSeries,{color:col,lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false}).setData(bs.filter(b=>b[i]!=null).map(b=>({time:b[0],value:b[i]}))));
+  c.timeScale().fitContent();CH.push(c)});
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===N))}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{N=+b.dataset.n;try{localStorage.setItem('jisuN',N)}catch(e){}if(J)draw()});
+(async()=>{try{const r=await fetch('/api/jisu',{cache:'no-store'});if(r.status===401){location.href='/';return}J=await r.json();if(!J.ok)throw new Error(J.error||r.status);
+  $('sum').innerHTML=sumHtml(J);$('g').innerHTML=J.rows.map(cardHtml).join('');draw()}
+  catch(e){$('sum').innerHTML=`<b class="warn">지수를 못 불러왔어요: ${esc(e.message||e)}</b>`}})();
+</script>
+<script src="/static/ui.js?v=5.546" defer></script>
+</body></html>

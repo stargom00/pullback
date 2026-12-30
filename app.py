@@ -5,6 +5,10 @@ RS 모멘텀: 3개월 수익률 백분위 - 12개월 수익률 백분위 (시장
 실행: uvicorn app:app --host 0.0.0.0 --port 8000
 
 [변경 이력]
+v5.546 [지수 화면 /jisu — 사용자 2026-12-30 "홈에서 지수먼저보기가 안열려"]
+  원인: v5.543에서 화면을 합칠 때 할 일 "지수 먼저 보기"를 섹터 표로 이어 놓았다. 표는 열렸지만 지수는 회색 한 줄뿐이었다.
+  - 코스피·코스닥 오늘 등락, 20·50일선 위/아래, 5·20일, 일봉 차트(3개월/1년). 장중엔 오늘 봉까지. 섹터 묶음의 둘째 탭, 수업 "지수부터 보기"도 여기로. index_view.py(순수), GET /api/jisu.
+
 v5.545 [섹터 수급: 겹치는 종목을 한 번만 — 사용자 2026-12-30 "돈들어온게 겹친다 … 로봇이랑 방산 / 더 비중이 큰쪽으로. 상위 거래대금이 겹치면 다음 종목이름을 보여줄까?"]
   원인: 바구니 여러 개에 낀 종목(691 중 150)의 순매수를 낀 섹터마다 더했다(LIG디펜스 = 로봇·우주항공·방산에 세 번). 이름만이 아니라 합계도 겹쳤다.
   - sector_main.py: 종목마다 본업 섹터 하나(Claude 판단). 섹터 수급의 합계·종목 수·대표 종목을 본업으로만 센다. 바구니 구성과 테마 돈·달력·흐름 점수는 그대로. SNAP_V 6 → 마지막 판 다시 만듦. 봇 v3.54.
@@ -9940,7 +9944,7 @@ async def _auth_gate(request: Request, call_next):
     return RedirectResponse("/login", status_code=302)
 
 
-VERSION = "v5.545"
+VERSION = "v5.546"
 CACHE_TTL = 600              # 모드별 결과 캐시 (10분)
 DATA_TTL = 600              # 시장별 원본 데이터 캐시 (10분) — 모드 전환 시 재호출 안 함
 REUSE_TTL = int(os.environ.get("REUSE_TTL", "1800"))  # 증분 재사용 허용 시간(30분) — 이보다 오래된 캐시는 전체 재수집
@@ -26695,6 +26699,41 @@ async def pullback_page():
 async def market_page():
     """v5.543 옛 주소 — /market#calendar 같은 북마크·봇 링크를 새 화면으로 보낸다."""
     return FileResponse("static/market.html", headers=_NO_CACHE_HEADERS)
+
+
+@app.get("/jisu")
+async def jisu_page():
+    """v5.546 지수 화면 — 할 일 "지수 먼저 보기"가 여는 곳."""
+    return FileResponse("static/jisu.html", headers=_NO_CACHE_HEADERS)
+
+
+_JISU_CACHE = {"at": 0.0, "val": None}
+
+
+def _jisu_blocking() -> dict:
+    """코스피·코스닥 일봉(naver siseJson, 장중엔 오늘 봉이 같이 온다). 30초 캐시 — 하나라도 실패하면 캐시 안 함."""
+    import index_view as iv
+    if _JISU_CACHE["val"] and time.time() - _JISU_CACHE["at"] < 30:
+        return _JISU_CACHE["val"]
+    now = datetime.now(KST)
+    today = now.strftime("%Y-%m-%d")
+    open_now = is_trading_day("kr", today) and 9 * 60 <= now.hour * 60 + now.minute < 15 * 60 + 35
+    val = iv.page([iv.view(n, naver_kr.fetch_index_history(c, days=480), today, open_now) for c, n in (("KOSPI", "코스피"), ("KOSDAQ", "코스닥"))])
+    bad = [v["name"] for v in val["rows"] if v.get("error")]
+    if bad:
+        print(f"[jisu] ⚠️ 지수 일봉 실패: {', '.join(bad)}", flush=True)
+    else:
+        _JISU_CACHE.update(at=time.time(), val=val)
+    return val
+
+
+@app.get("/api/jisu")
+async def jisu_api():
+    try:
+        return JSONResponse(_clean_nan({"ok": True, **await asyncio.get_event_loop().run_in_executor(_executor, _jisu_blocking)}))
+    except Exception as e:
+        print(f"[jisu] ⚠️ 실패: {type(e).__name__}: {e}", flush=True)
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
 
 
 @app.get("/sectors")

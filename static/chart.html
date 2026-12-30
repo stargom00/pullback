@@ -254,5 +254,5 @@ addEventListener('pageshow',e=>{if(e.persisted&&J)refresh(1)});
 (async()=>{loop();const q=new URLSearchParams(location.search).get('q');if(q)return load(q);$('home').hidden=false;$('home').innerHTML='<p class="mut">내 종목을 불러오는 중…</p>';
   try{const j=await api('/api/my-stocks');$('home').innerHTML=homeHtml(j.items)+(j.errors.length?`<p class="warn sm">일부를 못 읽었어요: ${esc(j.errors.join(', '))}</p>`:'')}catch(e){$('home').innerHTML=`<p class="bad">못 불러왔어요: ${esc(e.message)}</p>`}})();
 </script>
-<script src="/static/ui.js?v=5.543" defer></script>
+<script src="/static/ui.js?v=5.546" defer></script>
 </body></html>

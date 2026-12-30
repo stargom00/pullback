@@ -347,5 +347,5 @@ async function del(){const b=$('del');if(!armD){armD=true;b.textContent='정말 
 async function load(){try{J=await api('/api/diary');$('msg').textContent=''}catch(e){$('msg').textContent='일지를 못 불러왔어요: '+e.message;return false}if(!YM){YM=J.today.slice(0,7);SEL=J.today}if(!W){W=blank();try{const d=JSON.parse(localStorage.getItem('diaryDraft')||'null');if(d&&Array.isArray(d.photos))W={...W,...d,d:J.today}}catch(e){}composer($('wr'),W)}draw();drawD();return true}
 (async()=>{const h=location.hash.slice(1);tab(['cal','list','ana'].includes(h)?h:'cal');const Q=new URLSearchParams(location.search),add=Q.get('add'),pl=+Q.get('plan');if(!await load())return;prices();if(pl){history.replaceState(null,'',location.pathname+location.hash);await fromPlan(pl);return}if(add){history.replaceState(null,'',location.pathname+location.hash);openForm(null,{add:1});$('fq2').value=add;find(add)}})();
 </script>
-<script src="/static/ui.js?v=5.543" defer></script>
+<script src="/static/ui.js?v=5.546" defer></script>
 </body></html>
