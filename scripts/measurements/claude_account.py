@@ -22,6 +22,9 @@ def check(o):
         raise SystemExit(f"[중단] 주문 {o['id']} 가격 순서")
     if o["made_at"][:16] >= o["day"] + "T09:00":
         raise SystemExit(f"[중단] 주문 {o['id']} 장이 열린 뒤 적음")
+    c = o.get("cancel")                                    # [취소한 시각, 이유] — 장이 열리기 전에만
+    if c and (len(c) != 2 or not c[1] or c[0][:16] >= o["day"] + "T09:00"):
+        raise SystemExit(f"[중단] 주문 {o['id']} 취소가 늦거나 이유가 없음")
 
 
 def run(orders, bars, days):
@@ -49,7 +52,7 @@ def run(orders, bars, days):
         for o in [o for o in orders if o["day"] == d]:
             b = bars[o["code"]].get(d)
             px = b[0] * (1 + BUY) if b else 0
-            why = "거래 없음" if not b else "시가가 너무 높음" if b[0] > o["max_open"] else "시가가 손절 아래" if b[0] <= o["stop"] else "자리 없음" if len(pos) >= MAX_POS or o["code"] in pos else None
+            why = "취소: " + o["cancel"][1] if o.get("cancel") else "거래 없음" if not b else "시가가 너무 높음" if b[0] > o["max_open"] else "시가가 손절 아래" if b[0] <= o["stop"] else "자리 없음" if len(pos) >= MAX_POS or o["code"] in pos else None
             sh = 0 if why else math.floor(min(eq * RISK / (px - o["stop"] * (1 - SELL)), eq * CAP / px, cash / px))
             if why or sh < 1:
                 skipped.append([o["id"], o["name"], why or "1주도 못 삼"])
@@ -94,7 +97,10 @@ def selftest():
     assert a["closed"][0]["exit"] == D[5]                  # 올린 손절은 적은 다음 날부터
     assert run([o], up, D)["closed"][0]["ev"][-1][1] == "time"
     assert run([{**o, "max_open": 99}], up, D[:5])["skipped"][0][2] == "시가가 너무 높음" and run([o], up, D[:1])["eq"] == SEED
-    for bad in ({"stop": 0}, {"made_at": D[1] + "T09:01"}):
+    c = [D[0] + "T20:00", "소식"]
+    a = run([{**o, "cancel": c}], up, D[:5])
+    assert a["eq"] == SEED and not a["pos"] and a["skipped"][0][2] == "취소: 소식"
+    for bad in ({"cancel": [D[1] + "T09:00", "x"]}, {"cancel": [D[0], ""]}, {"stop": 0}, {"made_at": D[1] + "T09:01"}):
         try:
             check({**o, **bad})
         except SystemExit:
@@ -120,7 +126,7 @@ def main():
     print(json.dumps({x: r[x] for x in ("eq", "cash", "pos", "closed", "skipped")}, ensure_ascii=False, indent=1))
     if days:
         print(f"{days[0]}~{days[-1]} 계좌 {(r['eq'] / SEED - 1) * 100:+.2f}% · KODEX 200 {(k[days[-1]][1] / k[days[0]][0] - 1) * 100:+.2f}%")
-    print("기다리는 주문", [(o["day"], o["name"]) for o in st["orders"] if not days or o["day"] > days[-1]])
+    print("기다리는 주문", [(o["day"], o["name"]) for o in st["orders"] if not o.get("cancel") and (not days or o["day"] > days[-1])])
     n = len(r["closed"])
     print(f"끝난 매매 {n}/{NEED}" + (f" · 평균 {sum(x['r'] for x in r['closed']) / n:+.2f}R" if n else "") + ("" if n >= NEED else " — 아직 결론 없음"))
 
